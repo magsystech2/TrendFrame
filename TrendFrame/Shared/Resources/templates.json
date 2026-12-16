@@ -136,7 +136,7 @@
       "duration_seconds": 5,
       "camera": { "zoom_start": 1.04, "zoom_end": 1.12, "pan_x": 0, "pan_y": 0 },
       "intensity": "medium",
-      "effects": ["center_light", "edge_darken"],
+      "effects": ["focus_pull", "center_light", "edge_darken"],
       "beat_sync": false,
       "priority": false
     }
@@ -180,7 +180,7 @@
     "model_config": {
       "motion_type": "horizontal_pan",
       "duration_seconds": 6,
-      "camera": { "zoom_start": 1.2, "zoom_end": 1.2, "pan_x": 0.16, "pan_y": 0 },
+      "camera": { "zoom_start": 1.2, "zoom_end": 1.2, "pan_x": -0.16, "pan_y": 0 },
       "intensity": "low",
       "effects": ["floating_particles", "depth_parallax"],
       "beat_sync": false,
@@ -190,7 +190,7 @@
   {
     "id": "slow-burn",
     "name": "Slow Burn",
-    "tagline": "A cinematic push-in",
+    "tagline": "Pulls you into the moment",
     "best_for": "Cinematic scenes",
     "palette": ["#2B0F3A", "#FF6B3D", "#FFD27A"],
     "artwork": "landscape",
@@ -239,7 +239,7 @@
     "tagline": "A quiet climb into night",
     "best_for": "Night & skyline shots",
     "palette": ["#050A1F", "#283A6B", "#DDE7FF"],
-    "artwork": "landscape",
+    "artwork": "night",
     "is_trending": false,
     "is_new": false,
     "is_early_access": false,
@@ -249,9 +249,9 @@
     "model_config": {
       "motion_type": "upward_drift",
       "duration_seconds": 7,
-      "camera": { "zoom_start": 1.18, "zoom_end": 1.18, "pan_x": 0, "pan_y": 0.12 },
+      "camera": { "zoom_start": 1.18, "zoom_end": 1.18, "pan_x": 0, "pan_y": -0.12 },
       "intensity": "low",
-      "effects": ["cool_grade", "particle_drift"],
+      "effects": ["cool_grade", "moon_rise", "particle_drift"],
       "beat_sync": false,
       "priority": false
     }
@@ -321,7 +321,7 @@
       "duration_seconds": 6,
       "camera": { "zoom_start": 1.08, "zoom_end": 1.13, "pan_x": 0, "pan_y": 0 },
       "intensity": "medium",
-      "effects": ["ripple_rings", "particle_rings"],
+      "effects": ["soft_distortion", "ripple_rings", "particle_rings"],
       "beat_sync": false,
       "priority": false
     }
@@ -342,7 +342,7 @@
     "model_config": {
       "motion_type": "downward_drift",
       "duration_seconds": 7,
-      "camera": { "zoom_start": 1.18, "zoom_end": 1.18, "pan_x": 0, "pan_y": -0.12 },
+      "camera": { "zoom_start": 1.18, "zoom_end": 1.18, "pan_x": 0, "pan_y": 0.12 },
       "intensity": "low",
       "effects": ["star_overlay"],
       "beat_sync": false,
@@ -389,7 +389,7 @@
     "model_config": {
       "motion_type": "step_zoom",
       "duration_seconds": 5,
-      "camera": { "zoom_start": 1.0, "zoom_end": 1.35, "pan_x": 0, "pan_y": 0 },
+      "camera": { "zoom_start": 1.0, "zoom_end": 1.28, "pan_x": 0, "pan_y": 0 },
       "intensity": "high",
       "effects": ["soft_vignette"],
       "beat_sync": true,

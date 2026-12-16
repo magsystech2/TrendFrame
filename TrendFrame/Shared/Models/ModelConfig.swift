@@ -20,6 +20,7 @@ import Foundation
 struct ModelConfig: Codable, Hashable, Sendable {
     var motionType: MotionType
     /// Clip length. Keep most templates at 5–7 s: short enough to rewatch, long enough to land.
+    /// Beat-based motion with a `bpm` runs a whole number of beats instead (see `clipDuration`).
     var durationSeconds: Double
     var camera: Camera
     /// Scales how strong the effects (and shake-style motion) are.
@@ -28,7 +29,8 @@ struct ModelConfig: Codable, Hashable, Sendable {
     var effects: [Effect]
     /// Pulses land on a beat grid at `bpm`, ready to line up with a trending sound.
     var beatSync: Bool
-    /// Tempo for beat-based motion. Optional; 96 when missing.
+    /// Tempo for beat-based motion. Optional; 96 when missing. The clip holds
+    /// round(duration_seconds × bpm / 60) beats, each exactly 60 / bpm seconds long.
     var bpm: Double?
     /// Queue hint for the backend. The mock pipeline doesn't use it.
     var priority: Bool
@@ -41,17 +43,29 @@ struct ModelConfig: Codable, Hashable, Sendable {
         case bpm, priority
     }
 
+    /// How long the clip really runs. Beat-based motion with a `bpm` plays a whole number of
+    /// beats exactly on tempo, so a trending sound stays in sync to the last beat: that can make
+    /// it slightly longer or shorter than `durationSeconds` (128 bpm over 5 s gives 11 beats,
+    /// 5.16 s). Everything else runs for `durationSeconds`.
+    var clipDuration: Double {
+        guard motionType.isBeatBased, let bpm, bpm > 0 else { return durationSeconds }
+        return Double(MotionEngine.beatCount(self)) * 60 / bpm
+    }
+
     /// The camera move over the clip, on top of the automatic 9:16 crop.
     struct Camera: Codable, Hashable, Sendable {
         /// Zoom at the first and last frame (1 = the plain 9:16 crop). Pulse motions use them
-        /// as the resting and peak zoom; `in_out_scale` peaks mid-clip.
-        var zoomStart: Double
-        var zoomEnd: Double
+        /// as the resting and peak zoom; `in_out_scale` peaks mid-clip. A pan, or a zoom below
+        /// 1, needs no extra zoom here: `MotionEngine` adds the least that keeps the photo's
+        /// edge out of frame, the same on every frame.
+        var zoomStart: Double = 1
+        var zoomEnd: Double = 1
         /// How far the picture travels across the frame over the clip, as a fraction of the
-        /// frame: +x moves it right, +y moves it up (the camera moves the opposite way).
-        /// `float` uses them as the size of its sway instead.
-        var panX: Double
-        var panY: Double
+        /// frame: +x moves it right, +y moves it up (the camera moves the opposite way, so a
+        /// camera that pans left to right is a negative `pan_x`). `float` uses them as the
+        /// size of its sway instead.
+        var panX: Double = 0
+        var panY: Double = 0
         /// Optional roll at the first and last frame, in degrees clockwise.
         var rotationStart: Double?
         var rotationEnd: Double?
@@ -70,6 +84,51 @@ struct ModelConfig: Codable, Hashable, Sendable {
             case orbitDegrees = "orbit_degrees"
             case orbitRadius = "orbit_radius"
         }
+    }
+}
+
+// MARK: - Lenient decoding
+//
+// A catalog row from the server may leave a key out or send null (a new template with no
+// uses yet, a pan stored without `pan_y`). Only the keys a template can't be drawn without are
+// required; the rest fall back to neutral defaults, so the row still shows up. The decoders
+// live in extensions to keep the memberwise initializers.
+
+extension ModelConfig {
+    /// `motion_type` and a positive `duration_seconds` are required; everything else has a default.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        motionType = try c.decode(MotionType.self, forKey: .motionType)
+        durationSeconds = try c.decode(Double.self, forKey: .durationSeconds)
+        guard durationSeconds.isFinite, durationSeconds > 0 else {
+            throw DecodingError.dataCorruptedError(forKey: .durationSeconds, in: c,
+                                                   debugDescription: "duration_seconds must be positive")
+        }
+        camera = try c.decodeIfPresent(Camera.self, forKey: .camera) ?? Camera()
+        intensity = try c.decodeIfPresent(Intensity.self, forKey: .intensity) ?? .medium
+        effects = try c.decodeIfPresent([Effect].self, forKey: .effects) ?? []
+        beatSync = try c.decodeIfPresent(Bool.self, forKey: .beatSync) ?? false
+        bpm = try c.decodeIfPresent(Double.self, forKey: .bpm).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        priority = try c.decodeIfPresent(Bool.self, forKey: .priority) ?? false
+    }
+}
+
+extension ModelConfig.Camera {
+    /// Every key is optional: no zoom is 1, no pan is 0. A zoom of 0 or less counts as 1.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func zoom(_ key: CodingKeys) throws -> Double {
+            let value = try c.decodeIfPresent(Double.self, forKey: key) ?? 1
+            return value.isFinite && value > 0 ? value : 1
+        }
+        zoomStart = try zoom(.zoomStart)
+        zoomEnd = try zoom(.zoomEnd)
+        panX = try c.decodeIfPresent(Double.self, forKey: .panX) ?? 0
+        panY = try c.decodeIfPresent(Double.self, forKey: .panY) ?? 0
+        rotationStart = try c.decodeIfPresent(Double.self, forKey: .rotationStart)
+        rotationEnd = try c.decodeIfPresent(Double.self, forKey: .rotationEnd)
+        orbitDegrees = try c.decodeIfPresent(Double.self, forKey: .orbitDegrees)
+        orbitRadius = try c.decodeIfPresent(Double.self, forKey: .orbitRadius)
     }
 }
 
@@ -114,7 +173,26 @@ struct MotionType: Hashable, Sendable, Codable, ExpressibleByStringLiteral {
     static let spinIn: MotionType = "spin_in"
     static let dollyZoom: MotionType = "dolly_zoom"
 
-    /// Short name for the detail screen's motion chip.
+    /// The types this build animates. Any other plays as one eased move between the camera's
+    /// start and end values, or a gentle push-in when those are all equal.
+    static let known: Set<MotionType> = [
+        .cinematicPushIn, .pushInGlow, .slowZoomOut, .horizontalPan, .upwardDrift, .downwardDrift,
+        .lightReveal, .circularOrbit, .rhythmicPulse, .rhythmicZoom, .beatDrop, .inOutScale,
+        .radialExpansion, .strobeZoom, .stepZoom, .handheld, .float, .spinIn, .dollyZoom,
+    ]
+
+    var isKnown: Bool { Self.known.contains(self) }
+
+    /// Motion that lands on beats, so it runs a whole number of them at the config's `bpm`.
+    var isBeatBased: Bool {
+        [.rhythmicPulse, .rhythmicZoom, .beatDrop, .strobeZoom, .stepZoom].contains(self)
+    }
+
+    /// Motion that sets `MotionFrame.pulse`, which flashes and vignettes follow.
+    var hasPulse: Bool { isBeatBased || self == .inOutScale || self == .radialExpansion }
+
+    /// Short name for the detail screen's motion chip. Camera terms: `upward_drift` tilts the
+    /// camera up, so the picture moves down (a negative `pan_y`).
     var label: String {
         switch self {
         case .cinematicPushIn: "Push in"
@@ -223,6 +301,10 @@ struct Effect: Hashable, Sendable, Codable, ExpressibleByStringLiteral {
     static let softFade: Effect = "soft_fade"
     static let flash: Effect = "flash"
     static let dropFlash: Effect = "drop_flash"
+    // Lens and scene
+    static let focusPull: Effect = "focus_pull"
+    static let moonRise: Effect = "moon_rise"
+    static let softDistortion: Effect = "soft_distortion"
 
     /// Name for the detail screen.
     var label: String {

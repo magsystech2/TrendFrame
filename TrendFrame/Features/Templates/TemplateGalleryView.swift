@@ -31,7 +31,8 @@ struct TemplateGalleryView: View {
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
-    private var featured: MotionTemplate { TemplateCatalog.trending.first ?? TemplateCatalog.all[0] }
+    /// The hero: this week's top trend. Nil only if the catalog is empty.
+    private var featured: MotionTemplate? { TemplateCatalog.trending.first ?? TemplateCatalog.all.first }
 
     private var filtered: [MotionTemplate] {
         TemplateCatalog.all.filter { filter.matches($0) && ($0 != featured || filter != .all) }
@@ -42,7 +43,13 @@ struct TemplateGalleryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     weeklyHeader
-                    if filter == .all { featuredCard }
+                    if TemplateCatalog.all.isEmpty {
+                        // Only if the catalog failed to load: say so instead of a blank screen.
+                        ContentUnavailableView("No templates right now", systemImage: "sparkles.rectangle.stack",
+                                               description: Text("New templates drop every Monday. Check back soon."))
+                            .padding(.top, 40)
+                    }
+                    if filter == .all, let featured { featuredCard(featured) }
                     filterBar
                     LazyVGrid(columns: columns, spacing: 20) {
                         ForEach(filtered) { template in
@@ -155,7 +162,7 @@ struct TemplateGalleryView: View {
         }
     }
 
-    private var featuredCard: some View {
+    private func featuredCard(_ featured: MotionTemplate) -> some View {
         NavigationLink(value: featured) {
             VStack(alignment: .leading, spacing: 8) {
                 TagBadge(kind: .trending)

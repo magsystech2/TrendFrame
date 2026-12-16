@@ -44,13 +44,37 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
         case modelConfig = "model_config"
     }
 
-    /// Clip length in seconds.
-    var duration: Double { modelConfig.durationSeconds }
+    /// Clip length in seconds: what the preview loops over and the export runs for.
+    var duration: Double { modelConfig.clipDuration }
 
     var usesLabel: String {
         weeklyUses >= 1000
             ? String(format: "%.1fK", Double(weeklyUses) / 1000).replacingOccurrences(of: ".0K", with: "K")
             : "\(weeklyUses)"
+    }
+}
+
+extension MotionTemplate {
+    /// `id`, `name` and `model_config` are required. Every other column falls back to a plain
+    /// default (a new template with no uses yet, say), so the row still shows up.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        tagline = try c.decodeIfPresent(String.self, forKey: .tagline) ?? ""
+        bestFor = try c.decodeIfPresent(String.self, forKey: .bestFor) ?? "Any photo"
+        socialProof = try c.decodeIfPresent(String.self, forKey: .socialProof)
+        // A missing or malformed palette only changes the sample art's colors.
+        let colors = (try? c.decodeIfPresent([HexColor].self, forKey: .palette)) ?? []
+        palette = colors.isEmpty ? HexColor.fallbackPalette : colors
+        artwork = try c.decodeIfPresent(ArtworkStyle.self, forKey: .artwork) ?? .landscape
+        isTrending = try c.decodeIfPresent(Bool.self, forKey: .isTrending) ?? false
+        isNew = try c.decodeIfPresent(Bool.self, forKey: .isNew) ?? false
+        isEarlyAccess = try c.decodeIfPresent(Bool.self, forKey: .isEarlyAccess) ?? false
+        weeklyUses = try max(0, c.decodeIfPresent(Int.self, forKey: .weeklyUses) ?? 0)
+        providerHints = try c.decodeIfPresent([Provider].self, forKey: .providerHints) ?? []
+        creditCost = try max(1, c.decodeIfPresent(Int.self, forKey: .creditCost) ?? 1)
+        modelConfig = try c.decode(ModelConfig.self, forKey: .modelConfig)
     }
 }
 
@@ -60,11 +84,23 @@ enum ArtworkStyle: String, Codable, Hashable, Sendable {
     case landscape
     /// A backlit head-and-shoulders silhouette, for templates made for faces.
     case portrait
+    /// A starry sky over layered hills with no sun, for templates that bring their own moon.
+    case night
+
+    /// A style this build can't draw yet (say "pet", from a newer server) uses the landscape,
+    /// so the template still loads.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ArtworkStyle(rawValue: raw) ?? .landscape
+    }
 }
 
 /// An sRGB color, stored as "#RRGGBB".
 struct HexColor: Codable, Hashable, Sendable {
     let rgb: UInt32
+
+    /// Night sky, brand pink, warm light: for a row that comes without a palette.
+    static let fallbackPalette = [HexColor(0x1B1033), HexColor(0xFF3B5C), HexColor(0xFFD27A)]
 
     init(_ rgb: UInt32) { self.rgb = rgb }
 

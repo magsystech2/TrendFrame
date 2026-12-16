@@ -10,16 +10,18 @@ struct OnboardingView: View {
     @State private var controlsHeight: CGFloat = 170
 
     private struct Page {
-        let template: MotionTemplate
+        /// The template playing behind the page; nil only if the catalog is empty.
+        let template: MotionTemplate?
         let title: String
         let body: String
     }
 
     private let pages: [Page] = [
-        Page(template: TemplateCatalog.template(id: "memory-glow") ?? TemplateCatalog.all[0],
+        Page(template: TemplateCatalog.template(id: "memory-glow") ?? TemplateCatalog.all.first,
              title: "One photo.\nZero editing.",
              body: "Pick any photo. TrendFrame turns it into a moving, vertical video in seconds."),
-        Page(template: TemplateCatalog.template(id: "orbit") ?? TemplateCatalog.all[1],
+        Page(template: TemplateCatalog.template(id: "orbit") ?? TemplateCatalog.all.dropFirst().first
+                ?? TemplateCatalog.all.first,
              title: "Ride this week's\ntrends.",
              body: "Fresh motion templates drop every Monday. Post to TikTok, Reels and WhatsApp in one tap."),
     ]
@@ -100,7 +102,11 @@ struct OnboardingView: View {
         // Dynamic Island and the home indicator.
         .background {
             ZStack {
-                MotionPreview(image: ArtworkCache.image(for: page.template), config: page.template.modelConfig)
+                if let template = page.template {
+                    MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
+                } else {
+                    LinearGradient(colors: [Color(hex: 0x1B1033), Color(hex: 0xFF3B5C)], startPoint: .top, endPoint: .bottom)
+                }
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0.25),

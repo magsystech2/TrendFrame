@@ -68,14 +68,19 @@ TrendFrame/
 
 - **Templates are data.** `Shared/Resources/templates.json` holds 21 templates. Each has a `model_config` in the
   shape a Supabase JSONB column would store: motion type, duration, camera zoom and pan, intensity, effects and beat
-  sync. Unknown motion types, effects or intensities still decode, and a broken row is skipped and logged, so a newer
-  catalog can't crash an older app.
+  sync. Only `id`, `name`, `motion_type` and a positive `duration_seconds` are required: a row that leaves out
+  another key (or sends null) loads with a plain default. Unknown motion types, effects, intensities or artwork still
+  decode, a broken row is skipped and logged, and an empty catalog shows a message instead of crashing, so a newer
+  catalog can't break an older app.
 - **One source of motion.** `MotionEngine` turns a `model_config` into scale, offset and rotation at a time `t`, and
   `FrameComposer` turns that and the effects into a list of drawing steps. The SwiftUI preview and the video encoder
-  draw the same list, so the preview matches the export. Looping templates end exactly where they start.
-- **Fast exports.** Fixed color looks are applied to the photo once per clip, and frames are drawn on several cores
-  at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–1.8 s at 1080p, and 8–11 s at 4K for
-  the heaviest templates.
+  draw the same list, so the preview matches the export. Looping templates end exactly where they start. A pan or a
+  zoom below 1 gets just enough extra zoom, the same on every frame, to keep the photo's edge out of view, so a row can
+  use the spec's plain `zoom 1.0`. Beat templates run a whole number of beats exactly on their `bpm`.
+- **Fast exports.** Fixed color looks, the clarity version of the photo and the focus-pull blur are made once per
+  clip, wide-color camera photos are converted to 8-bit sRGB once instead of on every frame, and frames are drawn on
+  several cores at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–2.0 s at 1080p, and about
+  11 s at 4K for the heaviest templates.
 - **The mock pipeline makes real videos.** `MockGenerationService` simulates a 4–8 s cloud job (4–5 s on the
   Pro "priority queue") while `VideoRenderer` encodes an actual H.264 MP4: aspect-fill crop to 9:16, the template's
   motion and effects, and a watermark on the free plan, placed inside the safe zone so TikTok's buttons don't cover it.
@@ -98,7 +103,7 @@ TrendFrame/
 | Replace | With |
 |---|---|
 | `MockGenerationService` | A `VideoGenerationService` that uploads to Supabase Storage, inserts a job row, calls Kling/Seedance from an Edge Function, streams job status as `.progress` events, then downloads the MP4 and emits `.completed`. Nothing in the UI changes. |
-| `TemplateCatalog.all` | A fetch from a Supabase `templates` table with the same columns as `templates.json`: `model_config` as JSONB, plus `provider_hints` and `credit_cost`. `MotionTemplate` already decodes those snake_case keys. The Edge Function turns `model_config` into each provider's prompt or camera settings. `pan_x` and `pan_y` say how far the *picture* moves (+x right, +y up), so flip their signs for camera controls that move the camera instead. |
+| `TemplateCatalog.all` | A fetch from a Supabase `templates` table with the same columns as `templates.json`: `model_config` as JSONB, plus `provider_hints` and `credit_cost`. `MotionTemplate` already decodes those snake_case keys. The Edge Function turns `model_config` into each provider's prompt or camera settings. `pan_x` and `pan_y` say how far the *picture* moves (+x right, +y up), so flip their signs for camera controls that move the camera instead (the spec's "left-to-right pan" is `pan_x` −0.16). Beat templates hold round(`duration_seconds` × `bpm` / 60) beats. |
 | `PaywallView.purchase()` / `AppModel.isPro` | StoreKit 2 (`Product.products(for:)` with `SubscriptionPlan.productID`, plus `Transaction.currentEntitlements`). |
 | `ShareRow` destinations | TikTok OpenSDK / Instagram sharing APIs for direct posting. V1 opens the system share sheet from every tile, which already lists those apps. |
 
@@ -112,7 +117,9 @@ TrendFrame/
 - **The 21 templates.** A test program built from the app's own sources decodes the catalog and checks that unknown
   values decode and a broken row is skipped. It checks that no frame of any template leaves an edge of the video
   uncovered and that looping templates line up where they loop, and it exports every template at 1080p and the three
-  heaviest at 4K. In the Simulator: the gallery, the template specs in light and dark mode, and a 4K Beat Drop export.
+  heaviest at 4K. Fifteen more checks cover the code review's fixes, among them rows with missing keys, pans in spec
+  form, tempo, flashes on motion without a beat, clarity that builds, the focus pull, the 8-bit bake and frame counts.
+  In the Simulator: the gallery, the template specs in light and dark mode, and a 4K Beat Drop export.
 - **Automated runtime checks.** A Mac Catalyst test build of the same sources ran the real screens and the real
   generation pipeline. 35 checks pass, re-run after the template change: the daily quota and midnight reset, 1080p
   and 4K output at 9:16, the watermark on and off, cancel leaving nothing behind, history surviving a relaunch, and

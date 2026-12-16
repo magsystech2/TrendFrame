@@ -73,9 +73,11 @@ enum VideoRenderer {
         writer.startSession(atSourceTime: .zero)
 
         let watermark = settings.watermark ? makeWatermark(frameWidth: settings.size.width) : nil
-        let frameCount = max(1, Int(settings.duration * Double(settings.fps)))
-        // The template's color grade is the same on every frame: apply it to the photo once.
-        let photo = CGFrameRenderer.gradedPhoto(image, steps: FrameComposer.photoGrade(for: config))
+        // Rounded, not truncated: 4.1 s × 30 fps is 122.99999…, which must still be 123 frames.
+        let frameCount = max(1, Int((settings.duration * Double(settings.fps)).rounded()))
+        // The template's color grade (and any focus-pull blur) is the same on every frame:
+        // apply it to the photo once.
+        let photo = CGFrameRenderer.prepare(image, config: config, frameSize: settings.size)
         // Frames are drawn on several cores at once and handed to the encoder in order. A 4K
         // frame is 33 MB, so fewer of those are in flight at a time.
         let inFlight = max(1, min(ProcessInfo.processInfo.activeProcessorCount, width * height > 4_000_000 ? 3 : 6))
@@ -134,7 +136,7 @@ enum VideoRenderer {
     }
 
     /// Draws one frame straight into an encoder buffer.
-    private static func drawPixelBuffer(_ buffer: CVPixelBuffer, photo: CGImage, config: ModelConfig, at t: Double,
+    private static func drawPixelBuffer(_ buffer: CVPixelBuffer, photo: PreparedPhoto, config: ModelConfig, at t: Double,
                                         size: CGSize, watermark: CGImage?) {
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
@@ -150,8 +152,8 @@ enum VideoRenderer {
 
     /// Draws one frame: the photo aspect-filled into the 9:16 canvas (the automatic vertical
     /// crop) under the template's camera move and effects, then the watermark if needed.
-    /// `photo` already has the template's grade (see `CGFrameRenderer.gradedPhoto`).
-    static func drawFrame(in ctx: CGContext, photo: CGImage, config: ModelConfig, at t: Double, size: CGSize, watermark: CGImage?) {
+    /// `photo` already has the template's grade (see `CGFrameRenderer.prepare`).
+    static func drawFrame(in ctx: CGContext, photo: PreparedPhoto, config: ModelConfig, at t: Double, size: CGSize, watermark: CGImage?) {
         CGFrameRenderer.draw(FrameComposer.ops(for: config, at: t, size: size), photo: photo, in: ctx, size: size)
 
         if let watermark {
@@ -175,7 +177,7 @@ enum VideoRenderer {
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) else { return nil }
-        let photo = CGFrameRenderer.gradedPhoto(image, steps: FrameComposer.photoGrade(for: config))
+        let photo = CGFrameRenderer.prepare(image, config: config, frameSize: size)
         drawFrame(in: ctx, photo: photo, config: config, at: t, size: size, watermark: nil)
         return ctx.makeImage()
     }

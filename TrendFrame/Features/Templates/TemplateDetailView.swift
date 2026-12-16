@@ -152,31 +152,32 @@ struct TemplateDetailView: View {
         }
     }
 
-    /// One row when it fits; two rows, then one column, at larger text sizes.
+    /// One row when it fits; two rows, then one column, at larger text sizes. In the column,
+    /// a label too long for one line wraps instead of being cut off.
     private var chips: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { motionChip; durationChip; intensityChip; usesChip }
+            HStack(spacing: 8) { motionChip(); durationChip(); intensityChip(); usesChip() }
             VStack(spacing: 8) {
-                HStack(spacing: 8) { motionChip; durationChip }
-                HStack(spacing: 8) { intensityChip; usesChip }
+                HStack(spacing: 8) { motionChip(); durationChip() }
+                HStack(spacing: 8) { intensityChip(); usesChip() }
             }
-            VStack(spacing: 8) { motionChip; durationChip; intensityChip; usesChip }
+            VStack(spacing: 8) { motionChip(lines: 2); durationChip(lines: 2); intensityChip(lines: 2); usesChip(lines: 2) }
         }
     }
 
-    private var motionChip: some View {
+    private func motionChip(lines: Int = 1) -> some View {
         let motion = template.modelConfig.motionType.label
-        return infoChip(motion, systemImage: "camera.metering.center.weighted", spoken: "Motion: \(motion)")
+        return infoChip(motion, systemImage: "camera.metering.center.weighted", spoken: "Motion: \(motion)", lines: lines)
     }
 
-    private var durationChip: some View {
+    private func durationChip(lines: Int = 1) -> some View {
         let seconds = template.duration.formatted(.number.precision(.fractionLength(0...1)))
-        return infoChip("\(seconds)s", systemImage: "timer", spoken: "\(seconds) seconds")
+        return infoChip("\(seconds)s", systemImage: "timer", spoken: "\(seconds) seconds", lines: lines)
     }
 
-    private var intensityChip: some View {
+    private func intensityChip(lines: Int = 1) -> some View {
         let intensity = template.modelConfig.intensity.label
-        return infoChip(intensity, systemImage: "speedometer", spoken: "Intensity: \(intensity)")
+        return infoChip(intensity, systemImage: "speedometer", spoken: "Intensity: \(intensity)", lines: lines)
     }
 
     /// What the template is for and what it adds, from its `model_config`.
@@ -208,18 +209,20 @@ struct TemplateDetailView: View {
         }
     }
 
-    private var usesChip: some View {
-        infoChip(template.usesLabel, systemImage: "person.2.fill", spoken: "\(template.usesLabel) uses this week")
+    private func usesChip(lines: Int = 1) -> some View {
+        infoChip(template.usesLabel, systemImage: "person.2.fill", spoken: "\(template.usesLabel) uses this week", lines: lines)
     }
 
-    private func infoChip(_ title: String, systemImage: String, spoken: String) -> some View {
+    private func infoChip(_ title: String, systemImage: String, spoken: String, lines: Int) -> some View {
         Label(title, systemImage: systemImage)
             .font(.caption.weight(.medium))
             .labelStyle(.titleAndIcon)
-            .lineLimit(1)
+            .lineLimit(lines)
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(Color(.secondarySystemFill), in: Capsule())
+            // A capsule on one line; a rounded rectangle when the label may wrap.
+            .background(Color(.secondarySystemFill),
+                        in: lines == 1 ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: 15, style: .continuous)))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
     }
@@ -369,10 +372,22 @@ struct TemplateDetailView: View {
     }
 
     private func useSample() {
-        photoRequest = UUID()
-        isLoadingPhoto = false
-        guard let image = ArtworkCache.samplePhoto(for: template) else { return }
-        withAnimation(.easeInOut(duration: 0.35)) { sample = image }
+        let request = UUID()
+        photoRequest = request
+        if let cached = ArtworkCache.cachedSamplePhoto(for: template) {
+            isLoadingPhoto = false
+            withAnimation(.easeInOut(duration: 0.35)) { sample = cached }
+            return
+        }
+        // The first time, the full-size sample is drawn off the main thread.
+        isLoadingPhoto = true
+        Task {
+            let image = await ArtworkCache.samplePhoto(for: template)
+            guard photoRequest == request else { return } // a newer choice replaced this one
+            isLoadingPhoto = false
+            guard let image else { return }
+            withAnimation(.easeInOut(duration: 0.35)) { sample = image }
+        }
     }
 }
 
