@@ -6,11 +6,13 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Renders a real, shareable H.264 MP4 from one photo plus a `MotionStyle`.
+/// Renders a real, shareable H.264 MP4 from one photo plus a template's `model_config`.
 ///
 /// This is what makes the mock pipeline feel real: the user gets an actual vertical video
-/// they can post. When a cloud model is wired in, the mock service stops calling this and
-/// downloads the model's output instead; the thumbnail helper can stay.
+/// they can post. Every frame is drawn from the same `FrameComposer` steps as the live
+/// preview, so the export matches what the user previewed. When a cloud model is wired in,
+/// the mock service stops calling this and downloads the model's output instead; the
+/// thumbnail helper can stay.
 enum VideoRenderer {
     struct Settings: Sendable {
         var size: CGSize
@@ -34,7 +36,7 @@ enum VideoRenderer {
     /// Encodes the clip to `url`. Reports 0...1 progress; honors task cancellation.
     static func render(
         image: CGImage,
-        motion: MotionStyle,
+        config: ModelConfig,
         settings: Settings,
         to url: URL,
         progress: @Sendable (Double) -> Void
@@ -72,36 +74,51 @@ enum VideoRenderer {
 
         let watermark = settings.watermark ? makeWatermark(frameWidth: settings.size.width) : nil
         let frameCount = max(1, Int(settings.duration * Double(settings.fps)))
+        // The template's color grade is the same on every frame: apply it to the photo once.
+        let photo = CGFrameRenderer.gradedPhoto(image, steps: FrameComposer.photoGrade(for: config))
+        // Frames are drawn on several cores at once and handed to the encoder in order. A 4K
+        // frame is 33 MB, so fewer of those are in flight at a time.
+        let inFlight = max(1, min(ProcessInfo.processInfo.activeProcessorCount, width * height > 4_000_000 ? 3 : 6))
 
         do {
-            for index in 0..<frameCount {
-                try Task.checkCancellation()
-                while !input.isReadyForMoreMediaData {
-                    try await Task.sleep(nanoseconds: 2_000_000)
+            try await withThrowingTaskGroup(of: DrawnFrame.self) { group in
+                var started = 0, appended = 0
+                var drawn: [Int: CVPixelBuffer] = [:]
+                while appended < frameCount {
+                    try Task.checkCancellation()
+                    while started < frameCount, started - appended < inFlight {
+                        guard let pool = adaptor.pixelBufferPool else { throw RenderError.noPixelBuffer }
+                        var buffer: CVPixelBuffer?
+                        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+                        guard let buffer else { throw RenderError.noPixelBuffer }
+                        let frame = DrawnFrame(index: started, buffer: buffer)
+                        // Frame times run over 0..<1, like the preview's loop, so templates that
+                        // loop (orbit, pulse, breathe) repeat without a doubled frame.
+                        let t = Double(started) / Double(frameCount)
+                        group.addTask {
+                            try Task.checkCancellation()
+                            drawPixelBuffer(frame.buffer, photo: photo, config: config, at: t,
+                                            size: settings.size, watermark: watermark)
+                            return frame
+                        }
+                        started += 1
+                    }
+                    // Wait for the next frame in order, keeping any that finish early.
+                    while drawn[appended] == nil {
+                        guard let frame = try await group.next() else { throw RenderError.noPixelBuffer }
+                        drawn[frame.index] = frame.buffer
+                    }
+                    guard let buffer = drawn.removeValue(forKey: appended) else { continue }
+                    while !input.isReadyForMoreMediaData {
+                        try await Task.sleep(nanoseconds: 2_000_000)
+                    }
+                    let time = CMTime(value: CMTimeValue(appended), timescale: settings.fps)
+                    guard adaptor.append(buffer, withPresentationTime: time) else {
+                        throw RenderError.writerFailed(writer.error?.localizedDescription ?? "append")
+                    }
+                    appended += 1
+                    progress(Double(appended) / Double(frameCount))
                 }
-                guard let pool = adaptor.pixelBufferPool else { throw RenderError.noPixelBuffer }
-                var buffer: CVPixelBuffer?
-                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-                guard let buffer else { throw RenderError.noPixelBuffer }
-
-                CVPixelBufferLockBaseAddress(buffer, [])
-                if let ctx = CGContext(
-                    data: CVPixelBufferGetBaseAddress(buffer),
-                    width: width, height: height, bitsPerComponent: 8,
-                    bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
-                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-                ) {
-                    let t = Double(index) / Double(max(frameCount - 1, 1))
-                    drawFrame(in: ctx, image: image, frame: motion.frame(at: t), size: settings.size, watermark: watermark)
-                }
-                CVPixelBufferUnlockBaseAddress(buffer, [])
-
-                let time = CMTime(value: CMTimeValue(index), timescale: settings.fps)
-                guard adaptor.append(buffer, withPresentationTime: time) else {
-                    throw RenderError.writerFailed(writer.error?.localizedDescription ?? "append")
-                }
-                progress(Double(index + 1) / Double(frameCount))
             }
         } catch {
             writer.cancelWriting()
@@ -116,47 +133,31 @@ enum VideoRenderer {
         }
     }
 
-    /// Draws one frame: aspect-fill the photo into the 9:16 canvas (automatic vertical crop),
-    /// apply the motion transform, then a subtle vignette, flash and optional watermark.
-    static func drawFrame(in ctx: CGContext, image: CGImage, frame: MotionFrame, size: CGSize, watermark: CGImage?) {
-        let canvas = CGRect(origin: .zero, size: size)
-        ctx.setFillColor(CGColor(gray: 0, alpha: 1))
-        ctx.fill(canvas)
+    /// Draws one frame straight into an encoder buffer.
+    private static func drawPixelBuffer(_ buffer: CVPixelBuffer, photo: CGImage, config: ModelConfig, at t: Double,
+                                        size: CGSize, watermark: CGImage?) {
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let ctx = CGContext(
+            data: CVPixelBufferGetBaseAddress(buffer),
+            width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        ) else { return }
+        drawFrame(in: ctx, photo: photo, config: config, at: t, size: size, watermark: watermark)
+    }
 
-        let imageSize = CGSize(width: image.width, height: image.height)
-        let fill = max(size.width / imageSize.width, size.height / imageSize.height)
-        let drawn = CGSize(width: imageSize.width * fill, height: imageSize.height * fill)
-
-        ctx.saveGState()
-        ctx.interpolationQuality = .high
-        // CoreGraphics is y-up and rotates counter-clockwise, so flip y-offset and angle
-        // to match SwiftUI's `.offset` / `.rotationEffect` used by the live preview.
-        ctx.translateBy(x: size.width / 2 + frame.offset.x * size.width,
-                        y: size.height / 2 - frame.offset.y * size.height)
-        ctx.rotate(by: -frame.rotation * .pi / 180)
-        ctx.scaleBy(x: frame.scale, y: frame.scale)
-        ctx.draw(image, in: CGRect(x: -drawn.width / 2, y: -drawn.height / 2, width: drawn.width, height: drawn.height))
-        ctx.restoreGState()
-
-        // Gentle vignette for a more "graded" look.
-        if let vignette = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-            colors: [CGColor(gray: 0, alpha: 0), CGColor(gray: 0, alpha: 0.35)] as CFArray,
-            locations: [0.55, 1]
-        ) {
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            ctx.drawRadialGradient(vignette, startCenter: center, startRadius: 0, endCenter: center,
-                                   endRadius: hypot(size.width, size.height) / 2, options: [.drawsAfterEndLocation])
-        }
-
-        if frame.flash > 0.001 {
-            ctx.setFillColor(CGColor(gray: 1, alpha: min(frame.flash, 1)))
-            ctx.fill(canvas)
-        }
+    /// Draws one frame: the photo aspect-filled into the 9:16 canvas (the automatic vertical
+    /// crop) under the template's camera move and effects, then the watermark if needed.
+    /// `photo` already has the template's grade (see `CGFrameRenderer.gradedPhoto`).
+    static func drawFrame(in ctx: CGContext, photo: CGImage, config: ModelConfig, at t: Double, size: CGSize, watermark: CGImage?) {
+        CGFrameRenderer.draw(FrameComposer.ops(for: config, at: t, size: size), photo: photo, in: ctx, size: size)
 
         if let watermark {
             // Bottom-right corner of the "safe for text" zone (see SafeZoneOverlay): left of
             // the TikTok / Reels action buttons and above the caption area, so it stays visible.
+            // The context is y-up here.
             let rect = CGRect(
                 x: size.width * 0.80 - CGFloat(watermark.width),
                 y: size.height * 0.25,
@@ -168,13 +169,14 @@ enum VideoRenderer {
     }
 
     /// Renders a single still frame (used for history thumbnails).
-    static func still(image: CGImage, motion: MotionStyle, at t: Double, size: CGSize) -> CGImage? {
+    static func still(image: CGImage, config: ModelConfig, at t: Double, size: CGSize) -> CGImage? {
         guard let ctx = CGContext(
             data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) else { return nil }
-        drawFrame(in: ctx, image: image, frame: motion.frame(at: t), size: size, watermark: nil)
+        let photo = CGFrameRenderer.gradedPhoto(image, steps: FrameComposer.photoGrade(for: config))
+        drawFrame(in: ctx, photo: photo, config: config, at: t, size: size, watermark: nil)
         return ctx.makeImage()
     }
 
@@ -212,4 +214,11 @@ enum VideoRenderer {
         CTLineDraw(line, ctx)
         return ctx.makeImage()
     }
+}
+
+/// A frame drawn into an encoder buffer, on its way to the writer. `CVPixelBuffer` isn't
+/// `Sendable`; each buffer belongs to one task at a time (the drawing task, then the writer).
+private struct DrawnFrame: @unchecked Sendable {
+    let index: Int
+    let buffer: CVPixelBuffer
 }

@@ -1,46 +1,12 @@
 import Foundation
+import OSLog
 
-/// Mock catalog for V1. Replace `all` with a fetch from your backend; the rest of the
-/// app only depends on `[MotionTemplate]`.
+/// The template catalog. V1 reads the bundled `templates.json`, whose rows have the same
+/// shape as a Supabase `templates` table (with `model_config` as JSONB). To go live, replace
+/// `load()` with a fetch of those rows; the rest of the app only depends on `[MotionTemplate]`.
 enum TemplateCatalog {
-    static let all: [MotionTemplate] = [
-        MotionTemplate(id: "slow-burn", name: "Slow Burn", tagline: "A cinematic push into the moment",
-                       motion: .slowZoom, palette: [0x2B0F3A, 0xFF6B3D, 0xFFD27A],
-                       isTrending: true, isNew: false, isEarlyAccess: false, duration: 5, weeklyUses: 48_200),
-        MotionTemplate(id: "heartbeat", name: "Heartbeat", tagline: "Pulses on every beat drop",
-                       motion: .heartbeat, palette: [0x2A0010, 0xE5383B, 0xFFB3C1],
-                       isTrending: true, isNew: false, isEarlyAccess: false, duration: 5, weeklyUses: 39_700),
-        MotionTemplate(id: "orbit", name: "Orbit", tagline: "Slow circle around your subject",
-                       motion: .orbit, palette: [0x10002B, 0x7B2CBF, 0xE0AAFF],
-                       isTrending: true, isNew: false, isEarlyAccess: false, duration: 6, weeklyUses: 31_050),
-        MotionTemplate(id: "pull-away", name: "Pull Away", tagline: "The reveal everyone's posting",
-                       motion: .pullBack, palette: [0x0B1D3A, 0x3A7BD5, 0xBFE3FF],
-                       isTrending: true, isNew: false, isEarlyAccess: false, duration: 5, weeklyUses: 27_400),
-        MotionTemplate(id: "flashback", name: "Flashback", tagline: "Strobe flashes, memory vibes",
-                       motion: .flashback, palette: [0x000814, 0x003566, 0xFFC300],
-                       isTrending: false, isNew: true, isEarlyAccess: false, duration: 5, weeklyUses: 12_900),
-        MotionTemplate(id: "beat-cut", name: "Beat Cut", tagline: "Snap zooms that hit the rhythm",
-                       motion: .beatCut, palette: [0x001219, 0x0A9396, 0xE9D8A6],
-                       isTrending: false, isNew: true, isEarlyAccess: false, duration: 5, weeklyUses: 9_800),
-        MotionTemplate(id: "golden-drift", name: "Golden Drift", tagline: "Smooth sideways glide",
-                       motion: .drift, palette: [0x3D1E0F, 0xE0913A, 0xFFE8B0],
-                       isTrending: false, isNew: false, isEarlyAccess: false, duration: 6, weeklyUses: 18_300),
-        MotionTemplate(id: "rise-up", name: "Rise Up", tagline: "Tilt from ground to sky",
-                       motion: .rise, palette: [0x081C15, 0x2D6A4F, 0xB7E4C7],
-                       isTrending: false, isNew: false, isEarlyAccess: false, duration: 5, weeklyUses: 7_450),
-        MotionTemplate(id: "handheld-35", name: "Handheld 35mm", tagline: "Raw, film-camera energy",
-                       motion: .handheld, palette: [0x1C1C1C, 0x6B705C, 0xFFE8D6],
-                       isTrending: false, isNew: false, isEarlyAccess: false, duration: 5, weeklyUses: 15_600),
-        MotionTemplate(id: "dream-float", name: "Dream Float", tagline: "Weightless, soft and slow",
-                       motion: .dreamFloat, palette: [0x22223B, 0x9A8C98, 0xF2E9E4],
-                       isTrending: false, isNew: false, isEarlyAccess: false, duration: 6, weeklyUses: 6_200),
-        MotionTemplate(id: "spin-drop", name: "Spin Drop", tagline: "Spins in and lands the shot",
-                       motion: .spinDrop, palette: [0x03045E, 0x00B4D8, 0xCAF0F8],
-                       isTrending: false, isNew: true, isEarlyAccess: true, duration: 5, weeklyUses: 2_100),
-        MotionTemplate(id: "vertigo", name: "Vertigo", tagline: "Hitchcock dolly-zoom rush",
-                       motion: .vertigo, palette: [0x1A0B2E, 0xC2185B, 0xFF8A65],
-                       isTrending: false, isNew: true, isEarlyAccess: true, duration: 5, weeklyUses: 1_480),
-    ]
+    /// Every template, in gallery order. The first trending one is the featured hero.
+    static let all: [MotionTemplate] = load()
 
     static var trending: [MotionTemplate] { all.filter(\.isTrending) }
 
@@ -55,5 +21,46 @@ enum TemplateCatalog {
             matching: DateComponents(hour: 0, minute: 0, second: 0, weekday: 2),
             matchingPolicy: .nextTime
         ) ?? date.addingTimeInterval(7 * 24 * 3600)
+    }
+
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "TrendFrame", category: "catalog")
+
+    /// Decodes the catalog. A row that doesn't decode is logged and skipped, so one bad row
+    /// (from a newer server, say) can't empty the gallery. Debug builds stop on it instead.
+    static func load(from url: URL? = Bundle.main.url(forResource: "templates", withExtension: "json")) -> [MotionTemplate] {
+        guard let url, let data = try? Data(contentsOf: url) else {
+            log.fault("templates.json is missing from the app bundle")
+            assertionFailure("templates.json is missing from the app bundle")
+            return []
+        }
+        let rows: [Row]
+        do {
+            rows = try JSONDecoder().decode([Row].self, from: data)
+        } catch {
+            log.fault("templates.json isn't a list of templates: \(String(describing: error), privacy: .public)")
+            assertionFailure("templates.json didn't decode: \(error)")
+            return []
+        }
+        var templates: [MotionTemplate] = []
+        for (index, row) in rows.enumerated() {
+            switch row.result {
+            case .success(let template):
+                templates.append(template)
+            case .failure(let error):
+                log.error("Skipped template row \(index): \(String(describing: error), privacy: .public)")
+                assertionFailure("Template row \(index) didn't decode: \(error)")
+            }
+        }
+        log.info("Loaded \(templates.count) templates")
+        return templates
+    }
+
+    /// Decodes one row without failing the whole list.
+    private struct Row: Decodable {
+        let result: Result<MotionTemplate, Error>
+
+        init(from decoder: Decoder) throws {
+            result = Result(catching: { try MotionTemplate(from: decoder) })
+        }
     }
 }

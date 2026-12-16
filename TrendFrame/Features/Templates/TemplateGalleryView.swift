@@ -159,7 +159,7 @@ struct TemplateGalleryView: View {
         NavigationLink(value: featured) {
             VStack(alignment: .leading, spacing: 8) {
                 TagBadge(kind: .trending)
-                Text("#1 this week")
+                Text(featured.socialProof ?? "#1 this week")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.75))
                 Text(featured.name)
@@ -187,7 +187,7 @@ struct TemplateGalleryView: View {
             .frame(maxWidth: .infinity, minHeight: 300, alignment: .bottomLeading)
             .background {
                 ZStack {
-                    MotionPreview(image: ArtworkCache.image(for: featured), motion: featured.motion, duration: featured.duration)
+                    MotionPreview(image: ArtworkCache.image(for: featured), config: featured.modelConfig)
                     LinearGradient(
                         stops: [.init(color: .clear, location: 0.35), .init(color: .black.opacity(0.78), location: 1)],
                         startPoint: .top,
@@ -201,7 +201,7 @@ struct TemplateGalleryView: View {
         }
         .buttonStyle(PressableButtonStyle(scale: 0.98))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Featured. Trending, number 1 this week: \(featured.name). \(featured.tagline)")
+        .accessibilityLabel("Featured, trending: \(featured.name). \(featured.tagline). \(featured.socialProof ?? "Number 1 this week").")
         .accessibilityAddTraits(.isButton)
     }
 

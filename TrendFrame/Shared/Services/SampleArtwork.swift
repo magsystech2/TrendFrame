@@ -1,13 +1,16 @@
 import CoreGraphics
 import Foundation
 
-/// Procedurally drawn "sample photo" (sky, sun, layered hills) in a template's palette.
+/// Procedurally drawn sample photos in a template's palette: a landscape (sky, sun and
+/// layered hills) or a backlit head-and-shoulders portrait.
 ///
 /// Used for template thumbnails, onboarding, and the "Try a sample" button, so the app
 /// looks complete with no bundled image assets and works with an empty photo library.
 /// Pure CoreGraphics: no UIKit, so it also runs in macOS tests.
 enum SampleArtwork {
-    static func make(palette: [UInt32], size: CGSize) -> CGImage? {
+    private typealias Colors = (top: UInt32, mid: UInt32, glow: UInt32)
+
+    static func make(palette: [UInt32], style: ArtworkStyle = .landscape, size: CGSize) -> CGImage? {
         let width = Int(size.width), height = Int(size.height)
         guard width > 0, height > 0,
               let ctx = CGContext(
@@ -17,12 +20,21 @@ enum SampleArtwork {
               )
         else { return nil }
 
-        let w = size.width, h = size.height
-        let top = palette[safe: 0] ?? 0x111111
-        let mid = palette[safe: 1] ?? 0x555555
-        let glow = palette[safe: 2] ?? 0xFFFFFF
+        let colors: Colors = (palette[safe: 0] ?? 0x111111, palette[safe: 1] ?? 0x555555, palette[safe: 2] ?? 0xFFFFFF)
+        // Deterministic pseudo-random numbers, so every render of a template matches.
+        var random = SeededRandom(state: UInt64(truncatingIfNeeded: Int(colors.top) &* 31 &+ Int(colors.glow)))
+        switch style {
+        case .landscape: drawLandscape(in: ctx, size: size, colors: colors, random: &random)
+        case .portrait: drawPortrait(in: ctx, size: size, colors: colors, random: &random)
+        }
+        return ctx.makeImage()
+    }
 
-        // Sky (CoreGraphics is y-up: y = h is the top of the image).
+    /// Sky, stars, a sun and three ridges. CoreGraphics is y-up: y = h is the top.
+    private static func drawLandscape(in ctx: CGContext, size: CGSize, colors: Colors, random: inout SeededRandom) {
+        let w = size.width, h = size.height
+        let (top, mid, glow) = colors
+
         let sky = CGGradient(
             colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
             colors: [Palette.cg(top), Palette.cg(mid), Palette.cg(Palette.mix(mid, glow, 0.35))] as CFArray,
@@ -30,16 +42,10 @@ enum SampleArtwork {
         )!
         ctx.drawLinearGradient(sky, start: CGPoint(x: 0, y: h), end: CGPoint(x: 0, y: h * 0.3), options: [.drawsAfterEndLocation])
 
-        // Stars: deterministic pseudo-random so every render of a template matches.
-        var seed: UInt64 = UInt64(truncatingIfNeeded: Int(top) &* 31 &+ Int(glow))
-        func rand() -> CGFloat {
-            seed = seed &* 6364136223846793005 &+ 1442695040888963407
-            return CGFloat((seed >> 33) % 10_000) / 10_000
-        }
         for _ in 0..<70 {
-            let r = (0.6 + rand() * 1.6) * w / 1080
-            let p = CGPoint(x: rand() * w, y: h * (0.62 + rand() * 0.38))
-            ctx.setFillColor(CGColor(gray: 1, alpha: 0.25 + rand() * 0.5))
+            let r = (0.6 + random.next() * 1.6) * w / 1080
+            let p = CGPoint(x: random.next() * w, y: h * (0.62 + random.next() * 0.38))
+            ctx.setFillColor(CGColor(gray: 1, alpha: 0.25 + random.next() * 0.5))
             ctx.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
         }
 
@@ -76,8 +82,84 @@ enum SampleArtwork {
             ctx.setFillColor(Palette.cg(layer.color))
             ctx.fillPath()
         }
+    }
 
-        return ctx.makeImage()
+    /// A backlit head-and-shoulders silhouette against soft out-of-focus lights, for the
+    /// templates made for faces. CoreGraphics is y-up: y = h is the top.
+    private static func drawPortrait(in ctx: CGContext, size: CGSize, colors: Colors, random: inout SeededRandom) {
+        let w = size.width, h = size.height
+        let (top, mid, glow) = colors
+        let space = CGColorSpace(name: CGColorSpace.sRGB)
+
+        // Backdrop: the palette's darkest tone at the top, warming toward the bottom.
+        let backdrop = CGGradient(
+            colorsSpace: space,
+            colors: [Palette.cg(top), Palette.cg(Palette.mix(top, mid, 0.5)), Palette.cg(Palette.mix(top, mid, 0.8))] as CFArray,
+            locations: [0, 0.55, 1]
+        )!
+        ctx.drawLinearGradient(backdrop, start: CGPoint(x: 0, y: h), end: CGPoint(x: 0, y: 0), options: [])
+
+        // Out-of-focus lights behind the subject.
+        for _ in 0..<18 {
+            let r = (0.025 + 0.07 * random.next() * random.next()) * w
+            let p = CGPoint(x: random.next() * w, y: h * (0.3 + random.next() * 0.7))
+            let alpha = 0.07 + random.next() * 0.2
+            let disc = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
+            ctx.setFillColor(Palette.cg(glow, alpha: alpha))
+            ctx.fillEllipse(in: disc)
+            ctx.setStrokeColor(Palette.cg(glow, alpha: alpha * 0.8))
+            ctx.setLineWidth(r * 0.08)
+            ctx.strokeEllipse(in: disc.insetBy(dx: r * 0.04, dy: r * 0.04))
+        }
+
+        // Backlight behind the head.
+        let head = CGPoint(x: w * 0.5, y: h * 0.585)
+        let halo = CGGradient(
+            colorsSpace: space,
+            colors: [Palette.cg(Palette.mix(glow, 0xFFFFFF, 0.3), alpha: 0.95), Palette.cg(glow, alpha: 0.4), Palette.cg(glow, alpha: 0)] as CFArray,
+            locations: [0, 0.35, 1]
+        )!
+        ctx.drawRadialGradient(halo, startCenter: head, startRadius: 0, endCenter: head, endRadius: w * 0.72, options: [])
+
+        // Shoulders: arms falling away at the frame edges, rounded shoulder caps, and the
+        // trapezius sloping up to the neck.
+        let shoulders = CGMutablePath()
+        shoulders.move(to: CGPoint(x: -0.02 * w, y: -1))
+        shoulders.addLine(to: CGPoint(x: -0.02 * w, y: 0.25 * h))
+        shoulders.addCurve(to: CGPoint(x: 0.13 * w, y: 0.352 * h),
+                           control1: CGPoint(x: 0.0 * w, y: 0.32 * h), control2: CGPoint(x: 0.05 * w, y: 0.348 * h))
+        shoulders.addCurve(to: CGPoint(x: 0.42 * w, y: 0.405 * h),
+                           control1: CGPoint(x: 0.25 * w, y: 0.36 * h), control2: CGPoint(x: 0.36 * w, y: 0.385 * h))
+        shoulders.addLine(to: CGPoint(x: 0.58 * w, y: 0.405 * h))
+        shoulders.addCurve(to: CGPoint(x: 0.87 * w, y: 0.352 * h),
+                           control1: CGPoint(x: 0.64 * w, y: 0.385 * h), control2: CGPoint(x: 0.75 * w, y: 0.36 * h))
+        shoulders.addCurve(to: CGPoint(x: 1.02 * w, y: 0.25 * h),
+                           control1: CGPoint(x: 0.95 * w, y: 0.348 * h), control2: CGPoint(x: 1.0 * w, y: 0.32 * h))
+        shoulders.addLine(to: CGPoint(x: 1.02 * w, y: -1))
+        shoulders.closeSubpath()
+
+        // The silhouette, rim-lit by a glow-colored shadow. The transparency layer gives the
+        // head, neck and shoulders one shared outline.
+        ctx.saveGState()
+        ctx.setShadow(offset: .zero, blur: w * 0.07, color: Palette.cg(glow, alpha: 0.9))
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        ctx.setFillColor(Palette.cg(Palette.mix(top, 0x000000, 0.5)))
+        ctx.fillEllipse(in: CGRect(x: head.x - w * 0.145, y: head.y - h * 0.105, width: w * 0.29, height: h * 0.21))
+        ctx.fill(CGRect(x: w * 0.44, y: h * 0.38, width: w * 0.12, height: h * 0.13))
+        ctx.addPath(shoulders)
+        ctx.fillPath()
+        ctx.endTransparencyLayer()
+        ctx.restoreGState()
+    }
+}
+
+/// The sample art's deterministic pseudo-random numbers (a 64-bit LCG), in 0..<1.
+private struct SeededRandom {
+    var state: UInt64
+
+    mutating func next() -> CGFloat {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return CGFloat((state >> 33) % 10_000) / 10_000
     }
 }
 

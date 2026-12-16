@@ -32,6 +32,7 @@ xcrun simctl launch booted com.example.TrendFrame
 |---|---|
 | Full flow | Create → pick a template → **Library** (the Simulator ships with sample photos) or **Sample** → **Generate Video** |
 | Same photo, new template | Go back and open another template. Your photo comes with you; the circle button next to Generate changes it |
+| Template specs | Open any template: its motion, length, intensity, what it's best for and its effects sit under the name |
 | Pause the video | Tap the video on the result screen |
 | Share | Tap TikTok / Instagram / WhatsApp / More. In V1 each opens the system share sheet, where you pick the app |
 | Save to Photos | Asks for add-only access. If you said no, the button takes you to Settings |
@@ -58,17 +59,26 @@ TrendFrame/
 │  ├─ Paywall/               Simulated Pro purchase (weekly / monthly / yearly)
 │  └─ Settings/
 ├─ Shared/
-│  ├─ Models/                MotionTemplate, MotionStyle, TemplateCatalog (12 mock templates), Clip (@Model), plans
+│  ├─ Models/                MotionTemplate, ModelConfig, MotionEngine, TemplateCatalog, Clip (@Model), plans
+│  ├─ Resources/             templates.json: the 21 templates and their model_config
 │  ├─ Components/            MotionPreview, SafeZoneOverlay, LoopingPlayerView, ShareRow, design system
-│  └─ Services/              VideoRenderer (AVAssetWriter), SampleArtwork, ImageLoader, ClipStorage
+│  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, SampleArtwork, ImageLoader, ClipStorage
 └─ Assets.xcassets           App icon + accent color
 ```
 
-- **One source of motion.** `MotionStyle.frame(at:)` returns scale / offset / rotation / flash for a time `t`.
-  The SwiftUI live preview and the video encoder both use it, so the preview matches the export.
+- **Templates are data.** `Shared/Resources/templates.json` holds 21 templates. Each has a `model_config` in the
+  shape a Supabase JSONB column would store: motion type, duration, camera zoom and pan, intensity, effects and beat
+  sync. Unknown motion types, effects or intensities still decode, and a broken row is skipped and logged, so a newer
+  catalog can't crash an older app.
+- **One source of motion.** `MotionEngine` turns a `model_config` into scale, offset and rotation at a time `t`, and
+  `FrameComposer` turns that and the effects into a list of drawing steps. The SwiftUI preview and the video encoder
+  draw the same list, so the preview matches the export. Looping templates end exactly where they start.
+- **Fast exports.** Fixed color looks are applied to the photo once per clip, and frames are drawn on several cores
+  at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–1.8 s at 1080p, and 8–11 s at 4K for
+  the heaviest templates.
 - **The mock pipeline makes real videos.** `MockGenerationService` simulates a 4–8 s cloud job (4–5 s on the
-  Pro "priority queue") while `VideoRenderer` encodes an actual H.264 MP4: aspect-fill crop to 9:16, the motion,
-  a vignette, and a watermark on the free plan, placed inside the safe zone so TikTok's buttons don't cover it.
+  Pro "priority queue") while `VideoRenderer` encodes an actual H.264 MP4: aspect-fill crop to 9:16, the template's
+  motion and effects, and a watermark on the free plan, placed inside the safe zone so TikTok's buttons don't cover it.
   Free output is 1080×1920. Buying Pro switches exports to 4K (2160×3840); Settings → Resolution switches back.
 - **No half-finished files.** The encoder writes to a temporary file, which moves into `Documents/Clips` only when
   the job succeeds. Cancel and failures delete it, and a sweep at launch removes anything a killed app left behind.
@@ -77,7 +87,8 @@ TrendFrame/
 - **History** is a SwiftData `Clip` model that stores file *names*, not paths, so the files survive the app's
   container path changing between launches.
 - **Quota.** `AppModel` counts successful generations per calendar day in UserDefaults (3/day free). It also
-  refreshes at midnight and when the clock or time zone changes.
+  refreshes at midnight and when the clock or time zone changes. Templates carry a `credit_cost` (Orbit and Ripple
+  cost 2), but V1 doesn't use it yet: every generation counts as one.
 - **Accessibility.** VoiceOver labels on cards, chips and the player; 44 pt touch targets; videos start paused when
   Reduce Motion is on or *Auto-Play Video Previews* is off; the brand red behind white text is #E11D48 (4.7:1 contrast).
 - **Thumbnails** are drawn procedurally, so there are no image assets to manage and the app works with an empty photo library.
@@ -87,7 +98,7 @@ TrendFrame/
 | Replace | With |
 |---|---|
 | `MockGenerationService` | A `VideoGenerationService` that uploads to Supabase Storage, inserts a job row, calls Kling/Seedance from an Edge Function, streams job status as `.progress` events, then downloads the MP4 and emits `.completed`. Nothing in the UI changes. |
-| `TemplateCatalog.all` | A fetch from a `templates` table (`MotionTemplate` is already `Codable`). Map each `MotionStyle` to a model prompt or preset. |
+| `TemplateCatalog.all` | A fetch from a Supabase `templates` table with the same columns as `templates.json`: `model_config` as JSONB, plus `provider_hints` and `credit_cost`. `MotionTemplate` already decodes those snake_case keys. The Edge Function turns `model_config` into each provider's prompt or camera settings. `pan_x` and `pan_y` say how far the *picture* moves (+x right, +y up), so flip their signs for camera controls that move the camera instead. |
 | `PaywallView.purchase()` / `AppModel.isPro` | StoreKit 2 (`Product.products(for:)` with `SubscriptionPlan.productID`, plus `Transaction.currentEntitlements`). |
 | `ShareRow` destinations | TikTok OpenSDK / Instagram sharing APIs for direct posting. V1 opens the system share sheet from every tile, which already lists those apps. |
 
@@ -98,12 +109,16 @@ TrendFrame/
   a library photo with the system photo picker, generating a video (1080×1920 with the watermark), the share sheet,
   Save to Photos (permission prompt, then saved), History, Settings and the paywall. History, the free-video count
   and the onboarding flag all survived relaunching the app.
+- **The 21 templates.** A test program built from the app's own sources decodes the catalog and checks that unknown
+  values decode and a broken row is skipped. It checks that no frame of any template leaves an edge of the video
+  uncovered and that looping templates line up where they loop, and it exports every template at 1080p and the three
+  heaviest at 4K. In the Simulator: the gallery, the template specs in light and dark mode, and a 4K Beat Drop export.
 - **Automated runtime checks.** A Mac Catalyst test build of the same sources ran the real screens and the real
-  generation pipeline. 35 checks pass: the daily quota and midnight reset, 1080p and 4K output at 9:16, the
-  watermark on and off, cancel leaving nothing behind, history surviving a relaunch, and leftover files being cleaned
-  up. Screenshots were taken at iPhone 16 Pro and iPhone SE sizes, in light and dark mode.
+  generation pipeline. 35 checks pass, re-run after the template change: the daily quota and midnight reset, 1080p
+  and 4K output at 9:16, the watermark on and off, cancel leaving nothing behind, history surviving a relaunch, and
+  leftover files being cleaned up. Screenshots were taken at iPhone 16 Pro and iPhone SE sizes, in light and dark mode.
 - **iOS 17 compile check.** Every source file typechecks for iOS 17 with no errors or warnings.
 
 Not covered yet: running on iOS 17 or 18 (only the iOS 27.3 Simulator was installed, so older versions were checked
-at compile time only), taking a photo with the camera, Dynamic Type at runtime, and background behavior on a real
-device.
+at compile time only), taking a photo with the camera, Dynamic Type at runtime, and export speed and background
+behavior on a real device.

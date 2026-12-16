@@ -61,7 +61,7 @@ struct GenerationProgressView: View {
     private var card: some View {
         // Up to 300pt tall, and the first thing to shrink on short screens (iPhone SE,
         // large text) so the header and stage list always fit.
-        MotionPreview(image: Image(uiImage: photo), motion: template.motion, duration: template.duration)
+        MotionPreview(image: Image(uiImage: photo), config: template.modelConfig)
             .aspectRatio(9 / 16, contentMode: .fit)
             .frame(maxHeight: 300)
             .layoutPriority(1)

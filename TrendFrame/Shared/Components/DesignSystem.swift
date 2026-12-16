@@ -24,8 +24,8 @@ extension Color {
 }
 
 extension MotionTemplate {
-    var colors: [Color] { palette.map { Color(hex: $0) } }
-    var accent: Color { Color(hex: palette[safe: 1] ?? 0xFF3B5C) }
+    var colors: [Color] { palette.map { Color(hex: $0.rgb) } }
+    var accent: Color { Color(hex: palette[safe: 1]?.rgb ?? 0xFF3B5C) }
     var gradient: LinearGradient {
         LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
