@@ -1,0 +1,159 @@
+import SwiftData
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage("tf.hasCompletedOnboarding") private var hasCompletedOnboarding = true
+    @AppStorage("tf.showSafeZones") private var showSafeZones = true
+
+    @State private var showPaywall = false
+    @State private var confirmClear = false
+
+    var body: some View {
+        @Bindable var app = app
+
+        NavigationStack {
+            Form {
+                Section {
+                    membershipRow
+                }
+
+                Section {
+                    Picker("Resolution", selection: qualityBinding) {
+                        ForEach(ExportQuality.allCases) { quality in
+                            HStack {
+                                Text(quality.label)
+                                if quality.requiresPro && !app.isPro {
+                                    Image(systemName: "lock.fill").foregroundStyle(.secondary)
+                                }
+                            }
+                            .tag(quality)
+                        }
+                    }
+                    LabeledContent("Aspect ratio", value: "9:16 vertical")
+                    LabeledContent("Watermark", value: app.isPro ? "Off" : "On (free plan)")
+                    Toggle("Show safe-zone guides", isOn: $showSafeZones)
+                } header: {
+                    Text("Export")
+                } footer: {
+                    Text("Safe-zone guides show where TikTok and Reels buttons and captions cover your video.")
+                }
+
+                Section("Preferences") {
+                    Toggle("Haptics", isOn: $app.hapticsEnabled)
+                    Button("Replay Intro") { hasCompletedOnboarding = false }
+                }
+
+                Section {
+                    Button("Clear History", role: .destructive) { confirmClear = true }
+                } footer: {
+                    Text("Removes clips from TrendFrame. Videos you saved to Photos stay.")
+                }
+
+                Section("About") {
+                    LabeledContent("Version", value: Self.versionString)
+                    Link("Terms of Use", destination: URL(string: "https://example.com/terms")!)
+                    Link("Privacy Policy", destination: URL(string: "https://example.com/privacy")!)
+                }
+
+                #if DEBUG
+                Section {
+                    Toggle("Simulate Pro", isOn: $app.isPro)
+                    Button("Reset today's free videos") { app.resetDailyUsage() }
+                } header: {
+                    Text("Developer")
+                } footer: {
+                    Text("Debug builds only. Use these to test both plans in the Simulator.")
+                }
+                #endif
+            }
+            .navigationTitle("Settings")
+            .sheet(isPresented: $showPaywall) {
+                PaywallView().environment(app)
+            }
+            .confirmationDialog("Clear all clips?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Clear History", role: .destructive, action: clearHistory)
+            } message: {
+                Text("This can't be undone.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var membershipRow: some View {
+        if app.isPro {
+            HStack(spacing: 14) {
+                Image(systemName: "crown.fill")
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(Color.brandFill.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading) {
+                    Text("TrendFrame Pro").font(.headline)
+                    Text("Unlimited · 4K · No watermark").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+        } else {
+            Button {
+                showPaywall = true
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "crown.fill")
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(Color.brandFill.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    // Concrete colors: inside a Form button, hierarchical styles like
+                    // `.secondary` are derived from the tint and turn pale accent.
+                    VStack(alignment: .leading) {
+                        Text("Upgrade to Pro").font(.headline).foregroundStyle(Color.primary)
+                        Text("\(app.remainingFreeGenerations) of \(AppModel.freeDailyLimit) free videos left today")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color(.tertiaryLabel))
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    /// Choosing 4K on the free plan opens the paywall. The choice is kept, so it takes
+    /// effect as soon as Pro is active; until then the picker shows 1080p.
+    private var qualityBinding: Binding<ExportQuality> {
+        Binding(
+            get: { app.effectiveQuality },
+            set: { newValue in
+                app.exportQuality = newValue
+                if newValue.requiresPro && !app.isPro { showPaywall = true }
+            }
+        )
+    }
+
+    private func clearHistory() {
+        // Row-by-row delete (not the batch `delete(model:)`), so `@Query` and any
+        // live `Clip` objects are notified on iOS 17.
+        let clips = (try? modelContext.fetch(FetchDescriptor<Clip>())) ?? []
+        for clip in clips {
+            modelContext.delete(clip)
+        }
+        try? modelContext.save()
+        ClipStorage.removeAll()
+    }
+
+    private static var versionString: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(version) (\(build))"
+    }
+}
+
+#Preview {
+    SettingsView()
+        .environment(AppModel())
+        .modelContainer(for: Clip.self, inMemory: true)
+}

@@ -1,0 +1,244 @@
+import SwiftUI
+import UIKit
+
+/// Home screen: this week's trends, a featured hero, filters and the template grid.
+struct TemplateGalleryView: View {
+    enum Filter: String, CaseIterable, Identifiable {
+        case all = "All"
+        case trending = "Trending"
+        case new = "New"
+        case earlyAccess = "Early Access"
+
+        var id: String { rawValue }
+
+        func matches(_ template: MotionTemplate) -> Bool {
+            switch self {
+            case .all: true
+            case .trending: template.isTrending
+            case .new: template.isNew
+            case .earlyAccess: template.isEarlyAccess
+            }
+        }
+    }
+
+    @Environment(AppModel.self) private var app
+    @State private var filter: Filter = .all
+    @State private var showPaywall = false
+    /// The user's photo. It lives here so it carries over from one template to the next.
+    @State private var photo: UIImage?
+    @Namespace private var zoom
+    @Namespace private var filterPill
+
+    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+
+    private var featured: MotionTemplate { TemplateCatalog.trending.first ?? TemplateCatalog.all[0] }
+
+    private var filtered: [MotionTemplate] {
+        TemplateCatalog.all.filter { filter.matches($0) && ($0 != featured || filter != .all) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    weeklyHeader
+                    if filter == .all { featuredCard }
+                    filterBar
+                    LazyVGrid(columns: columns, spacing: 20) {
+                        ForEach(filtered) { template in
+                            NavigationLink(value: template) {
+                                TemplateCardView(template: template)
+                                    .zoomSource(id: template.id, in: zoom)
+                            }
+                            .buttonStyle(PressableButtonStyle())
+                        }
+                    }
+                    .animation(.spring(response: 0.45, dampingFraction: 0.85), value: filter)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
+            }
+            .navigationTitle("TrendFrame")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if !app.isPro {
+                        // Plain text: system toolbars (Liquid Glass) don't draw custom
+                        // shapes inside button labels, so the quota lives in the header.
+                        Button("Go Pro") { showPaywall = true }
+                            .fontWeight(.bold)
+                    }
+                }
+            }
+            .navigationDestination(for: MotionTemplate.self) { template in
+                TemplateDetailView(template: template, photo: $photo)
+                    .zoomDestination(id: template.id, in: zoom)
+            }
+            .sheet(isPresented: $showPaywall) {
+                PaywallView().environment(app)
+            }
+        }
+    }
+
+    // MARK: Sections
+
+    /// "Trending this week" + next-drop countdown, with the plan / free-quota pill.
+    /// Falls back to a stacked layout when the row is too wide (small phones, large text).
+    private var weeklyHeader: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                weeklyLabels
+                Spacer(minLength: 0)
+                planPill
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                weeklyLabels
+                planPill
+            }
+        }
+    }
+
+    private var weeklyLabels: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label("Trending this week", systemImage: "flame.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                Text("New drop in")
+                RefreshCountdown()
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.primary)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    @ViewBuilder
+    private var planPill: some View {
+        if app.isPro {
+            Label("Pro", systemImage: "crown.fill")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .background(Color.brandFill, in: Capsule())
+                .accessibilityLabel("TrendFrame Pro. Unlimited videos.")
+        } else {
+            Button {
+                showPaywall = true
+            } label: {
+                HStack(spacing: 8) {
+                    HStack(spacing: 3) {
+                        ForEach(0..<AppModel.freeDailyLimit, id: \.self) { index in
+                            Circle()
+                                .fill(index < app.remainingFreeGenerations ? Color.accentColor : Color(.tertiaryLabel))
+                                .frame(width: 7, height: 7)
+                        }
+                    }
+                    // Same short form at zero, so the header stays one row on 6.1" phones.
+                    Text("\(app.remainingFreeGenerations) free left")
+                        .font(.footnote.weight(.semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 34)
+                .background(Color(.secondarySystemFill), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel("\(app.remainingFreeGenerations) of \(AppModel.freeDailyLimit) free videos left today")
+            .accessibilityHint("Shows TrendFrame Pro plans")
+        }
+    }
+
+    private var featuredCard: some View {
+        NavigationLink(value: featured) {
+            VStack(alignment: .leading, spacing: 8) {
+                TagBadge(kind: .trending)
+                Text("#1 this week")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.75))
+                Text(featured.name)
+                    .font(.system(.largeTitle, weight: .heavy))
+                    .fontWidth(.expanded)
+                    .foregroundStyle(.white)
+                    .minimumScaleFactor(0.8)
+                HStack(alignment: .bottom) {
+                    Text(featured.tagline)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(2)
+                    Spacer(minLength: 8)
+                    Text("Try it")
+                        .font(.subheadline.weight(.bold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .background(.white, in: Capsule())
+                        .foregroundStyle(.black)
+                }
+            }
+            .padding(20)
+            // At least 300pt tall, and taller when large text needs the room; the
+            // animated artwork fills whatever size that ends up being.
+            .frame(maxWidth: .infinity, minHeight: 300, alignment: .bottomLeading)
+            .background {
+                ZStack {
+                    MotionPreview(image: ArtworkCache.image(for: featured), motion: featured.motion, duration: featured.duration)
+                    LinearGradient(
+                        stops: [.init(color: .clear, location: 0.35), .init(color: .black.opacity(0.78), location: 1)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .zoomSource(id: featured.id, in: zoom)
+        }
+        .buttonStyle(PressableButtonStyle(scale: 0.98))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Featured. Trending, number 1 this week: \(featured.name). \(featured.tagline)")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Filter.allCases) { item in
+                    Button {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { filter = item }
+                    } label: {
+                        Text(item.rawValue)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .foregroundStyle(filter == item ? Color(.systemBackground) : .primary)
+                            .background {
+                                if filter == item {
+                                    Capsule()
+                                        .fill(Color.primary)
+                                        .matchedGeometryEffect(id: "pill", in: filterPill)
+                                } else {
+                                    Capsule().fill(Color(.secondarySystemFill))
+                                }
+                            }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(filter == item ? .isSelected : [])
+                }
+            }
+        }
+        .scrollClipDisabled()
+        .sensoryFeedback(.selection, trigger: filter) { _, _ in app.hapticsEnabled }
+    }
+}
+
+#Preview {
+    TemplateGalleryView()
+        .environment(AppModel())
+}
