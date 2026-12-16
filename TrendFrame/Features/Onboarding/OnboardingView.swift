@@ -16,7 +16,7 @@ struct OnboardingView: View {
     }
 
     private let pages: [Page] = [
-        Page(template: TemplateCatalog.template(id: "slow-burn") ?? TemplateCatalog.all[0],
+        Page(template: TemplateCatalog.template(id: "memory-glow") ?? TemplateCatalog.all[0],
              title: "One photo.\nZero editing.",
              body: "Pick any photo. TrendFrame turns it into a moving, vertical video in seconds."),
         Page(template: TemplateCatalog.template(id: "orbit") ?? TemplateCatalog.all[1],
@@ -100,7 +100,7 @@ struct OnboardingView: View {
         // Dynamic Island and the home indicator.
         .background {
             ZStack {
-                MotionPreview(image: ArtworkCache.image(for: page.template), motion: page.template.motion, duration: page.template.duration)
+                MotionPreview(image: ArtworkCache.image(for: page.template), config: page.template.modelConfig)
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0.25),

@@ -6,7 +6,7 @@ struct TemplateCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            MotionPreview(image: ArtworkCache.image(for: template), motion: template.motion, duration: template.duration)
+            MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
                 .aspectRatio(9 / 16, contentMode: .fit)
                 .overlay(alignment: .bottom) {
                     LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)

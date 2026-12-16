@@ -81,7 +81,7 @@ struct TemplateDetailView: View {
         let image = chosenPhoto.map { Image(uiImage: $0) } ?? ArtworkCache.image(for: template)
         let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
 
-        return MotionPreview(image: image, motion: template.motion, duration: template.duration)
+        return MotionPreview(image: image, config: template.modelConfig)
             .id(chosenPhoto) // restart the loop + crossfade when the photo changes
             .transition(.opacity)
             // A definite 9:16 size: exactly the framing that gets exported.
@@ -129,10 +129,21 @@ struct TemplateDetailView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+            if let socialProof = template.socialProof {
+                Label {
+                    Text(socialProof)
+                } icon: {
+                    Image(systemName: "flame.fill").foregroundStyle(.tint)
+                }
+                .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
+            }
             chips
                 .padding(.top, 4)
+            specs
+                .padding(.top, 6)
             Text(CameraPicker.isAvailable
-                 ? "Portraits and close-ups work best. We crop to 9:16 automatically."
+                 ? "We crop your photo to 9:16 automatically."
                  : "Camera isn't available here (e.g. in the Simulator). Use Library or Sample.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -144,25 +155,57 @@ struct TemplateDetailView: View {
     /// One row when it fits; two rows, then one column, at larger text sizes.
     private var chips: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { motionChip; durationChip; ratioChip; usesChip }
+            HStack(spacing: 8) { motionChip; durationChip; intensityChip; usesChip }
             VStack(spacing: 8) {
                 HStack(spacing: 8) { motionChip; durationChip }
-                HStack(spacing: 8) { ratioChip; usesChip }
+                HStack(spacing: 8) { intensityChip; usesChip }
             }
-            VStack(spacing: 8) { motionChip; durationChip; ratioChip; usesChip }
+            VStack(spacing: 8) { motionChip; durationChip; intensityChip; usesChip }
         }
     }
 
     private var motionChip: some View {
-        infoChip(template.motion.label, systemImage: "camera.metering.center.weighted", spoken: "Motion: \(template.motion.label)")
+        let motion = template.modelConfig.motionType.label
+        return infoChip(motion, systemImage: "camera.metering.center.weighted", spoken: "Motion: \(motion)")
     }
 
     private var durationChip: some View {
-        infoChip("\(Int(template.duration))s", systemImage: "timer", spoken: "\(Int(template.duration)) seconds")
+        let seconds = template.duration.formatted(.number.precision(.fractionLength(0...1)))
+        return infoChip("\(seconds)s", systemImage: "timer", spoken: "\(seconds) seconds")
     }
 
-    private var ratioChip: some View {
-        infoChip("9:16", systemImage: "rectangle.portrait", spoken: "Vertical, 9 by 16")
+    private var intensityChip: some View {
+        let intensity = template.modelConfig.intensity.label
+        return infoChip(intensity, systemImage: "speedometer", spoken: "Intensity: \(intensity)")
+    }
+
+    /// What the template is for and what it adds, from its `model_config`.
+    private var specs: some View {
+        let effects = template.modelConfig.effects.map(\.label)
+        return Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
+            specRow("Best for", value: template.bestFor, systemImage: "person.crop.square")
+            if !effects.isEmpty {
+                specRow("Effects", value: effects.joined(separator: " · "), systemImage: "sparkles")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(effects.isEmpty
+            ? "Best for: \(template.bestFor)."
+            : "Best for: \(template.bestFor). Effects: \(effects.joined(separator: ", ")).")
+    }
+
+    private func specRow(_ title: String, value: String, systemImage: String) -> some View {
+        GridRow {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.subheadline.weight(.medium))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var usesChip: some View {

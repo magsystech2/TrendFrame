@@ -116,7 +116,7 @@ struct MockGenerationService: VideoGenerationService {
             do {
                 try await VideoRenderer.render(
                     image: request.image,
-                    motion: request.template.motion,
+                    config: request.template.modelConfig,
                     settings: settings,
                     to: partialURL,
                     progress: { renderProgress.value = $0 }
@@ -145,7 +145,8 @@ struct MockGenerationService: VideoGenerationService {
             try ClipStorage.moveIntoLibrary(partialURL, as: videoName)
 
             if let still = VideoRenderer.still(
-                image: request.image, motion: request.template.motion, at: 0.5,
+                image: request.image, config: request.template.modelConfig,
+                at: MotionEngine.thumbnailTime(for: request.template.modelConfig),
                 size: CGSize(width: 540, height: 960)
             ) {
                 try VideoRenderer.writeJPEG(still, to: ClipStorage.url(for: thumbName))
