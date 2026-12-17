@@ -10,7 +10,15 @@ struct GenerationProgressView: View {
     let progress: Double
     let isPriority: Bool
     let cardNamespace: Namespace.ID
+    /// The look being generated. The card plays it, so it morphs into the result without a
+    /// color jump.
+    var look: LookID = .original
+    /// The photo's print context, so the card draws Old photo's marks as the export will.
+    var print: PrintContext = .none
     let onCancel: () -> Void
+
+    /// `photo` as `FinishedMotionPreview` draws it, when the template screen hasn't made it already.
+    @State private var lookPhoto: CGImage?
 
     var body: some View {
         ZStack {
@@ -61,7 +69,11 @@ struct GenerationProgressView: View {
     private var card: some View {
         // Up to 300pt tall, and the first thing to shrink on short screens (iPhone SE,
         // large text) so the header and stage list always fit.
-        MotionPreview(image: Image(uiImage: photo), config: template.modelConfig)
+        cardPreview
+            .task(id: look) {
+                guard look.resolved != .original, lookPhoto == nil else { return }
+                lookPhoto = await FinishedMotionPreview.renderablePhoto(for: photo)
+            }
             .aspectRatio(9 / 16, contentMode: .fit)
             .frame(maxHeight: 300)
             .layoutPriority(1)
@@ -80,6 +92,20 @@ struct GenerationProgressView: View {
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .matchedGeometryEffect(id: "card", in: cardNamespace)
             .shadow(color: .black.opacity(0.4), radius: 30, y: 20)
+    }
+
+    /// The template's motion on the photo, in the look being generated.
+    @ViewBuilder
+    private var cardPreview: some View {
+        if look.resolved == .original {
+            MotionPreview(image: Image(uiImage: photo), config: template.modelConfig)
+        } else if let image = lookPhoto ?? FinishedMotionPreview.cachedRenderablePhoto(for: photo) {
+            // The export's own renderer plus the look, as on the template screen.
+            FinishedMotionPreview(photo: image, config: template.modelConfig, look: look, print: print)
+        } else {
+            // The photo is being prepared for the look: a moment.
+            Color.black
+        }
     }
 
     private var stageList: some View {

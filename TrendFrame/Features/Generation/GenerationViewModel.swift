@@ -16,6 +16,9 @@ final class GenerationViewModel {
     private(set) var phase: Phase = .running
     private(set) var stage: GenerationStage = .uploading
     private(set) var progress: Double = 0
+    /// The last run failed because the app left the foreground while the clip was being
+    /// finished (`GenerationError.interrupted`). `GenerationFlowView` runs it again on return.
+    private(set) var wasInterrupted = false
 
     @ObservationIgnored private let service: VideoGenerationService
     /// Set by Cancel. The run can still finish during the dismiss animation; a cancelled
@@ -46,14 +49,24 @@ final class GenerationViewModel {
         isCancelled = true
     }
 
-    func run(template: MotionTemplate, photo: UIImage, app: AppModel, context: ModelContext) async {
+    /// Generates a clip from `photo` and saves it, finished with `finish`: the template
+    /// screen's look, or on "Export again" the shown clip's finish.
+    ///
+    /// `photoInfo` is what the photo had done to it and its print context (`PhotoSession`); it
+    /// goes with the clip, and "Export again" runs with the same one, so the new clip draws the
+    /// same marks and shows the same Photo row.
+    func run(template: MotionTemplate, photo: UIImage, finish: ClipFinish, photoInfo: ClipPhotoInfo = .unknown,
+             app: AppModel, context: ModelContext) async {
         isCancelled = false
+        wasInterrupted = false
         phase = .running
         stage = .uploading
         progress = 0
 
         // Keep encoding if the user switches apps mid-render: iOS fails an AVAssetWriter
-        // whose app is suspended while it writes.
+        // whose app is suspended while it writes. (The finish after the master draws on the
+        // GPU, which iOS refuses in the background: that part fails as `interrupted`, and the
+        // flow runs it again on return.)
         beginBackgroundWork()
         defer { endBackgroundWork() }
 
@@ -69,7 +82,9 @@ final class GenerationViewModel {
             image: cgImage,
             quality: app.effectiveQuality,
             watermark: !app.isPro,
-            priority: app.isPro
+            priority: app.isPro,
+            finish: finish,
+            photoInfo: photoInfo
         )
 
         do {
@@ -83,9 +98,12 @@ final class GenerationViewModel {
 
                 case .completed(let output):
                     guard !isCancelled, !Task.isCancelled else {
-                        ClipStorage.remove(output.videoFileName, output.thumbnailFileName)
+                        // The master too: nothing of an unsaved clip stays in the library.
+                        ClipStorage.remove(Array(output.allFileNames))
                         return
                     }
+                    // The master is clean: the finished file has the watermark when the plan
+                    // was free, because the finish drew it.
                     let clip = Clip(
                         templateID: template.id,
                         templateName: template.name,
@@ -94,7 +112,12 @@ final class GenerationViewModel {
                         duration: output.duration,
                         pixelWidth: Int(output.pixelSize.width),
                         pixelHeight: Int(output.pixelSize.height),
-                        hasWatermark: request.watermark
+                        hasWatermark: request.watermark,
+                        masterFileName: output.masterFileName,
+                        masterHasWatermark: false,
+                        finishData: output.finishData,
+                        // nil (unknown) when there is nothing to remember: no fix, no faces, no seed.
+                        photoInfoData: photoInfo.fixes.isEmpty && photoInfo.print == .none ? nil : photoInfo.encoded()
                     )
                     context.insert(clip)
                     try? context.save()
@@ -107,7 +130,10 @@ final class GenerationViewModel {
         } catch is CancellationError {
             // User cancelled; the service already cleaned up partial files.
         } catch {
-            if !isCancelled { phase = .failed(error.localizedDescription) }
+            if !isCancelled {
+                wasInterrupted = (error as? GenerationError) == .interrupted
+                phase = .failed(error.localizedDescription)
+            }
         }
     }
 

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(FinishCoordinator.self) private var finishCoordinator
     @Environment(\.modelContext) private var modelContext
     @AppStorage("tf.hasCompletedOnboarding") private var hasCompletedOnboarding = true
     @AppStorage("tf.showSafeZones") private var showSafeZones = true
@@ -55,6 +56,7 @@ struct SettingsView: View {
                     LabeledContent("Version", value: Self.versionString)
                     Link("Terms of Use", destination: URL(string: "https://example.com/terms")!)
                     Link("Privacy Policy", destination: URL(string: "https://example.com/privacy")!)
+                    NavigationLink("Acknowledgements") { AcknowledgementsView() }
                 }
 
                 #if DEBUG
@@ -134,6 +136,8 @@ struct SettingsView: View {
     }
 
     private func clearHistory() {
+        // Stop every edit's render first, so none lands a file or touches a clip after this.
+        finishCoordinator.cancelAll()
         // Row-by-row delete (not the batch `delete(model:)`), so `@Query` and any
         // live `Clip` objects are notified on iOS 17.
         let clips = (try? modelContext.fetch(FetchDescriptor<Clip>())) ?? []
@@ -141,6 +145,7 @@ struct SettingsView: View {
             modelContext.delete(clip)
         }
         try? modelContext.save()
+        // The whole library folder: every clip's `allFileNames`, masters included.
         ClipStorage.removeAll()
     }
 
@@ -155,5 +160,6 @@ struct SettingsView: View {
 #Preview {
     SettingsView()
         .environment(AppModel())
+        .environment(FinishCoordinator())
         .modelContainer(for: Clip.self, inMemory: true)
 }

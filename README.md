@@ -2,7 +2,7 @@
 
 One photo → one trending motion template → a vertical 9:16 video ready for TikTok, Reels and WhatsApp.
 
-SwiftUI · Swift Concurrency · SwiftData · iOS 17+ · no third-party dependencies · no network calls.
+SwiftUI · Swift Concurrency · SwiftData · iOS 17+ · no third-party code · one bundled third-party model (DDColor, see below) · no network calls.
 
 ## Run it in the Simulator
 
@@ -31,6 +31,9 @@ xcrun simctl launch booted com.example.TrendFrame
 | What | How |
 |---|---|
 | Full flow | Create → pick a template → **Library** (the Simulator ships with sample photos) or **Sample** → **Generate Video** |
+| Frame the photo | On the template screen, drag the preview to move your photo and pinch to zoom before you generate. **Reset** (top right of the preview) goes back to the automatic crop. A vertical drag that starts on the preview moves the photo, so scroll the page from anywhere else |
+| Free and Pro templates | 4 templates are free (The Reveal, Slow Burn, Heartbeat, Orbit). The other 17 show a lock: you can open one and watch its preview, but **Unlock with Pro** replaces the photo buttons until you subscribe. Set `is_free` in `templates.json` to change which are free. Settings → Developer → *Simulate Pro* off shows the free view |
+| AI Studio (Pro) | The **AI** tab: pick a photo, describe the motion in words, choose Kling or Seedance, Generate. Free users see the screen dimmed with **Unlock AI Studio**. Simulated: the prompt picks the closest template from the library (`AIPromptMatcher`) and the on-device renderer makes the clip |
 | Same photo, new template | Go back and open another template. Your photo comes with you; the circle button next to Generate changes it |
 | Template specs | Open any template: its motion, length, intensity, what it's best for and its effects sit under the name |
 | Pause the video | Tap the video on the result screen |
@@ -68,14 +71,19 @@ TrendFrame/
 
 - **Templates are data.** `Shared/Resources/templates.json` holds 21 templates. Each has a `model_config` in the
   shape a Supabase JSONB column would store: motion type, duration, camera zoom and pan, intensity, effects and beat
-  sync. Unknown motion types, effects or intensities still decode, and a broken row is skipped and logged, so a newer
-  catalog can't crash an older app.
+  sync. Only `id`, `name`, `motion_type` and a positive `duration_seconds` are required: a row that leaves out
+  another key (or sends null) loads with a plain default. Unknown motion types, effects, intensities or artwork still
+  decode, a broken row is skipped and logged, and an empty catalog shows a message instead of crashing, so a newer
+  catalog can't break an older app.
 - **One source of motion.** `MotionEngine` turns a `model_config` into scale, offset and rotation at a time `t`, and
   `FrameComposer` turns that and the effects into a list of drawing steps. The SwiftUI preview and the video encoder
-  draw the same list, so the preview matches the export. Looping templates end exactly where they start.
-- **Fast exports.** Fixed color looks are applied to the photo once per clip, and frames are drawn on several cores
-  at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–1.8 s at 1080p, and 8–11 s at 4K for
-  the heaviest templates.
+  draw the same list, so the preview matches the export. Looping templates end exactly where they start. A pan or a
+  zoom below 1 gets just enough extra zoom, the same on every frame, to keep the photo's edge out of view, so a row can
+  use the spec's plain `zoom 1.0`. Beat templates run a whole number of beats exactly on their `bpm`.
+- **Fast exports.** Fixed color looks, the clarity version of the photo and the focus-pull blur are made once per
+  clip, wide-color camera photos are converted to 8-bit sRGB once instead of on every frame, and frames are drawn on
+  several cores at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–2.0 s at 1080p, and about
+  11 s at 4K for the heaviest templates.
 - **The mock pipeline makes real videos.** `MockGenerationService` simulates a 4–8 s cloud job (4–5 s on the
   Pro "priority queue") while `VideoRenderer` encodes an actual H.264 MP4: aspect-fill crop to 9:16, the template's
   motion and effects, and a watermark on the free plan, placed inside the safe zone so TikTok's buttons don't cover it.
@@ -98,9 +106,47 @@ TrendFrame/
 | Replace | With |
 |---|---|
 | `MockGenerationService` | A `VideoGenerationService` that uploads to Supabase Storage, inserts a job row, calls Kling/Seedance from an Edge Function, streams job status as `.progress` events, then downloads the MP4 and emits `.completed`. Nothing in the UI changes. |
-| `TemplateCatalog.all` | A fetch from a Supabase `templates` table with the same columns as `templates.json`: `model_config` as JSONB, plus `provider_hints` and `credit_cost`. `MotionTemplate` already decodes those snake_case keys. The Edge Function turns `model_config` into each provider's prompt or camera settings. `pan_x` and `pan_y` say how far the *picture* moves (+x right, +y up), so flip their signs for camera controls that move the camera instead. |
+| `TemplateCatalog.all` | A fetch from a Supabase `templates` table with the same columns as `templates.json`: `model_config` as JSONB, plus `provider_hints` and `credit_cost`. `MotionTemplate` already decodes those snake_case keys. The Edge Function turns `model_config` into each provider's prompt or camera settings. `pan_x` and `pan_y` say how far the *picture* moves (+x right, +y up), so flip their signs for camera controls that move the camera instead (the spec's "left-to-right pan" is `pan_x` −0.16). Beat templates hold round(`duration_seconds` × `bpm` / 60) beats. |
+| `AIPromptMatcher` (AI tab) | The backend call: send the prompt, the photo and `AIVideoModel.provider` to the Edge Function, then stream progress as `.progress` events like any other generation. `AIVideoModel.credits` is what a clip would cost; `GenerationRequest` doesn't carry the prompt yet, so add it there when the provider path exists. |
 | `PaywallView.purchase()` / `AppModel.isPro` | StoreKit 2 (`Product.products(for:)` with `SubscriptionPlan.productID`, plus `Transaction.currentEntitlements`). |
 | `ShareRow` destinations | TikTok OpenSDK / Instagram sharing APIs for direct posting. V1 opens the system share sheet from every tile, which already lists those apps. |
+
+## Text, looks, Restore and Colorize
+
+- **Text options.** Add text to a clip with 6 styles (Clean, Bold, Outline, Label, Neon, Classic), 8 colors, 3
+  placements (Top, Middle, Bottom) and 5 animations (None, Fade, Rise, Pop, Typewriter). The preview and the export
+  draw the same frames.
+- **Looks.** Original, **B&W** and **Old photo** (an aged print: soft glow, faded edges, a crack and specks).
+- **Restore and Colorize** (the Photo card on the template screen). Both run on the device, are free and need no
+  network.
+  - Restore fixes faded, dusty or scratched prints. Colorize is offered only for black-and-white and single-tone
+    (sepia) photos, so it never replaces the colors of a color photo.
+  - Colorize runs **DDColor-tiny** (`DDColorTiny.mlpackage`, 56 MB, Core ML, 8-bit palettized weights, iOS 17+). Xcode
+    compiles it into the app, so the app grows by about 56 MB. It lives in `TrendFrame/Shared/Services/Photo/Colorize/`.
+  - Memory: about 1.2 GB peak on the GPU and about 0.5 GB on the CPU (measured on a Mac; not measured on an iPhone).
+    The app uses the GPU when at least 1.5 GB is available and the CPU otherwise, retries once on the CPU if a GPU
+    prediction fails, and frees the model when it goes to the background or gets a memory warning. Expect Colorize to
+    be tight on 3 GB and 4 GB iPhones.
+  - **The colors are an AI guess**, not the photo's real colors. Skin tones tend toward orange, and clothes and
+    flowers can come out wrong. Photos wider than 1.5:1 are padded before the model sees them.
+
+### Attribution and license
+
+Colorize uses DDColor-tiny: Kang, Yang, Ouyang, Ren, Li and Xie, "DDColor: Towards Photo-Realistic Image Colorization
+via Dual Decoders", ICCV 2023. Code: https://github.com/piddnad/DDColor (commit 2adb63f2). Weights:
+https://huggingface.co/piddnad/ddcolor_paper_tiny (commit cf9fd99c). Both are Apache License 2.0. TrendFrame
+converted the model to Core ML and compressed it (NOTICE lists the changes). The license and the notice are in
+`TrendFrame/Shared/Resources/Licenses/DDColor-LICENSE.txt` and `DDColor-NOTICE.txt`, and the app shows them under
+**Settings → Acknowledgements**.
+
+## Running the tests
+
+The repo has no test target. The test programs and the Mac Catalyst harness live in a scratch folder **outside this
+repo** and are not part of it. Each test program compiles the app's own source files with `swiftc` and runs on the
+Mac: for example one for the photo screen's state machine (239 checks), one for Colorize with the real model (54
+checks) and an iOS 17 typecheck of the whole app. Ask whoever handed you this project for that folder. To check the
+build yourself, use the `xcodebuild` command above; it must finish with 0 errors, and the built app must contain
+`DDColorTiny.mlmodelc`.
 
 ## What has been tested
 
@@ -112,13 +158,22 @@ TrendFrame/
 - **The 21 templates.** A test program built from the app's own sources decodes the catalog and checks that unknown
   values decode and a broken row is skipped. It checks that no frame of any template leaves an edge of the video
   uncovered and that looping templates line up where they loop, and it exports every template at 1080p and the three
-  heaviest at 4K. In the Simulator: the gallery, the template specs in light and dark mode, and a 4K Beat Drop export.
+  heaviest at 4K. Fifteen more checks cover the code review's fixes, among them rows with missing keys, pans in spec
+  form, tempo, flashes on motion without a beat, clarity that builds, the focus pull, the 8-bit bake and frame counts.
+  In the Simulator: the gallery, the template specs in light and dark mode, and a 4K Beat Drop export.
 - **Automated runtime checks.** A Mac Catalyst test build of the same sources ran the real screens and the real
   generation pipeline. 35 checks pass, re-run after the template change: the daily quota and midnight reset, 1080p
   and 4K output at 9:16, the watermark on and off, cancel leaving nothing behind, history surviving a relaunch, and
   leftover files being cleaned up. Screenshots were taken at iPhone 16 Pro and iPhone SE sizes, in light and dark mode.
 - **iOS 17 compile check.** Every source file typechecks for iOS 17 with no errors or warnings.
 
-Not covered yet: running on iOS 17 or 18 (only the iOS 27.3 Simulator was installed, so older versions were checked
-at compile time only), taking a photo with the camera, Dynamic Type at runtime, and export speed and background
-behavior on a real device.
+- **Colorize with the real model.** The bundled model builds into the iOS Simulator app (the compiled model is
+  byte-identical to the converted one), and a Mac test program runs it end to end.
+
+**Not tested:**
+- A real iPhone: Colorize speed and memory, the GPU-to-CPU fallback, background behavior and export speed.
+- iOS 17 and iOS 18 at runtime (only the iOS 27.3 Simulator was installed; older versions were checked at compile
+  time only).
+- Taking a photo with the camera.
+- Dynamic Type at runtime, including the Acknowledgements screen.
+- VoiceOver.

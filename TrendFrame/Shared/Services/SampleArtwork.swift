@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// Procedurally drawn sample photos in a template's palette: a landscape (sky, sun and
-/// layered hills) or a backlit head-and-shoulders portrait.
+/// layered hills), the same hills at night with no sun, or a backlit head-and-shoulders portrait.
 ///
 /// Used for template thumbnails, onboarding, and the "Try a sample" button, so the app
 /// looks complete with no bundled image assets and works with an empty photo library.
@@ -25,13 +25,16 @@ enum SampleArtwork {
         var random = SeededRandom(state: UInt64(truncatingIfNeeded: Int(colors.top) &* 31 &+ Int(colors.glow)))
         switch style {
         case .landscape: drawLandscape(in: ctx, size: size, colors: colors, random: &random)
+        case .night: drawLandscape(in: ctx, size: size, colors: colors, random: &random, sun: false)
         case .portrait: drawPortrait(in: ctx, size: size, colors: colors, random: &random)
         }
         return ctx.makeImage()
     }
 
-    /// Sky, stars, a sun and three ridges. CoreGraphics is y-up: y = h is the top.
-    private static func drawLandscape(in ctx: CGContext, size: CGSize, colors: Colors, random: inout SeededRandom) {
+    /// Sky, stars, a sun and three ridges. CoreGraphics is y-up: y = h is the top. Without the
+    /// sun, only a faint glow is left on the horizon.
+    private static func drawLandscape(in ctx: CGContext, size: CGSize, colors: Colors, random: inout SeededRandom,
+                                      sun showsSun: Bool = true) {
         let w = size.width, h = size.height
         let (top, mid, glow) = colors
 
@@ -57,9 +60,16 @@ enum SampleArtwork {
             colors: [Palette.cg(glow, alpha: 0.55), Palette.cg(glow, alpha: 0)] as CFArray,
             locations: [0, 1]
         )!
-        ctx.drawRadialGradient(halo, startCenter: sun, startRadius: sunR * 0.8, endCenter: sun, endRadius: sunR * 3.2, options: [])
-        ctx.setFillColor(Palette.cg(Palette.mix(glow, 0xFFFFFF, 0.25)))
-        ctx.fillEllipse(in: CGRect(x: sun.x - sunR, y: sun.y - sunR, width: sunR * 2, height: sunR * 2))
+        if showsSun {
+            ctx.drawRadialGradient(halo, startCenter: sun, startRadius: sunR * 0.8, endCenter: sun, endRadius: sunR * 3.2, options: [])
+            ctx.setFillColor(Palette.cg(Palette.mix(glow, 0xFFFFFF, 0.25)))
+            ctx.fillEllipse(in: CGRect(x: sun.x - sunR, y: sun.y - sunR, width: sunR * 2, height: sunR * 2))
+        } else {
+            ctx.setAlpha(0.45)
+            ctx.drawRadialGradient(halo, startCenter: CGPoint(x: sun.x, y: h * 0.44), startRadius: 0,
+                                   endCenter: CGPoint(x: sun.x, y: h * 0.44), endRadius: sunR * 3.4, options: [])
+            ctx.setAlpha(1)
+        }
 
         // Three ridge layers, back to front, getting darker.
         let layers: [(base: CGFloat, amp: CGFloat, freq: CGFloat, phase: CGFloat, color: UInt32)] = [

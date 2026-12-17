@@ -19,6 +19,9 @@ struct MotionFrame: Equatable, Sendable {
     var pulse: Double = 0
     /// 1 at a beat drop, decaying after it; 0 for motions without a drop.
     var drop: Double = 0
+    /// Zoom the engine added on top of the template's own, the same on every frame of a clip,
+    /// so a pan or a zoom below 1 never shows the photo's edge. Already part of `scale`.
+    var overscan: Double = 1
 }
 
 /// Turns a template's `model_config` into camera motion.
@@ -33,12 +36,39 @@ enum MotionEngine {
     /// Camera motion at normalized time `t` (0...1) through the clip, for a frame whose
     /// width divided by its height is `aspect`.
     static func frame(for config: ModelConfig, at t: Double, aspect: Double = 9.0 / 16.0) -> MotionFrame {
+        frame(for: config, at: t, aspect: aspect, overscan: overscan(for: config, aspect: aspect))
+    }
+
+    /// The same, with the clip's `overscan` already worked out (it's one value per clip, so
+    /// callers drawing many frames compute it once).
+    static func frame(for config: ModelConfig, at t: Double, aspect: Double, overscan: Double) -> MotionFrame {
         var frame = rawFrame(config, t: min(max(t, 0), 1))
+        frame.scale *= overscan
+        frame.overscan = overscan
+        // Rotation can need a touch more on some frames; this lets a spin-in still land at
+        // its own zoom instead of carrying its widest frame's zoom through the whole clip.
         frame.scale = max(frame.scale, coverageScale(for: frame, aspect: aspect))
         return frame
     }
 
-    /// Beats in the clip at the template's tempo (96 bpm when it has none); at least one.
+    /// The extra zoom a clip needs so its pans, sways and zoom-outs keep the photo covering
+    /// the frame: 1 when the template's own zoom already does (every bundled template), more
+    /// for a row in plain spec form like a pan at zoom 1.0. One value for the whole clip, so
+    /// the move never pumps in and out to hide an edge. Rotation is left to the per-frame check.
+    static func overscan(for config: ModelConfig, aspect: Double) -> Double {
+        let samples = 48
+        var needed = 1.0
+        for i in 0...samples {
+            var frame = rawFrame(config, t: Double(i) / Double(samples))
+            frame.rotation = 0
+            needed = max(needed, coverageScale(for: frame, aspect: aspect) / max(frame.scale, 0.01))
+        }
+        return needed
+    }
+
+    /// Beats in the clip: `duration_seconds` at the template's tempo (96 bpm when it has none),
+    /// rounded to a whole number so the loop has no seam; at least one. Beat-based clips then
+    /// run exactly this many beats (`ModelConfig.clipDuration`), so every beat is on tempo.
     static func beatCount(_ config: ModelConfig) -> Int {
         max(1, Int((config.durationSeconds * (config.bpm ?? 96) / 60).rounded()))
     }
@@ -127,8 +157,8 @@ enum MotionEngine {
             return MotionFrame(scale: zs + (ze - zs) * e + 0.05 * kick, pulse: kick)
 
         case .stepZoom:
-            // Snaps to a tighter crop on each beat, with a small overshoot.
-            let step = min(floor(t * Double(beats)), Double(beats - 1)) / Double(beats)
+            // Snaps to a tighter crop on each beat, with a small overshoot; the last step is zoom_end.
+            let step = min(floor(t * Double(beats)), Double(beats - 1)) / Double(max(beats - 1, 1))
             let kick = Easing.kick(t, beats: beats)
             return MotionFrame(scale: zs + (ze - zs) * step + 0.03 * kick, pulse: kick)
 
@@ -163,8 +193,14 @@ enum MotionEngine {
         default:
             // Push in, pull out, pans, tilts, light reveal, and any type this build doesn't
             // know: one eased move between the camera's start and end values.
+            var end = ze
+            if !config.motionType.isKnown, zs == ze, camera.panX == 0, camera.panY == 0, rs == re {
+                // A newer type whose motion lives in keys this build doesn't read: a gentle
+                // push-in, so the clip still moves.
+                end = zs * 1.08
+            }
             return MotionFrame(
-                scale: zs + (ze - zs) * e,
+                scale: zs + (end - zs) * e,
                 offset: CGPoint(x: camera.panX * (e - 0.5), y: -camera.panY * (e - 0.5)),
                 rotation: rs + (re - rs) * e
             )
@@ -190,7 +226,7 @@ enum MotionEngine {
             )
         }
 
-        let since = (t - dropTime) * config.durationSeconds // seconds since the drop
+        let since = (t - dropTime) * config.clipDuration // seconds since the drop
         let drop = exp(-since * 2.2)
         let kick = Easing.kick(t, beats: beats)
         return MotionFrame(

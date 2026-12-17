@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 
 // MARK: - Drawing steps
@@ -52,6 +53,15 @@ enum DrawOp {
     /// The photo, aspect-filled into the frame, under `transform`, with the template's
     /// `FrameComposer.photoGrade` applied.
     case photo(transform: CGAffineTransform, alpha: Double, blend: FrameBlend)
+    /// The same photo out of focus: a Gaussian blur of `radius` frame points. The export
+    /// blurs it once per clip (`CGFrameRenderer.prepare`), the preview as it draws.
+    case softPhoto(transform: CGAffineTransform, alpha: Double, radius: Double)
+    /// The same photo with more local contrast: drawn over itself in soft light at `clarity`.
+    /// The export makes it once per clip, the preview as it draws.
+    case clearPhoto(transform: CGAffineTransform, alpha: Double, clarity: Double)
+    /// The photo under `transform`, only inside the ring from `inner` to `outer` around
+    /// `center`: a band of slightly magnified image that reads as the picture bending.
+    case photoBand(transform: CGAffineTransform, center: CGPoint, inner: Double, outer: Double, alpha: Double)
     /// One color over the whole frame.
     case fill(RGBA, blend: FrameBlend)
     /// A radial gradient from `center` out to `radius`, keeping its last color beyond.
@@ -66,8 +76,10 @@ enum DrawOp {
     /// Steps that would draw nothing are dropped before rendering.
     var isVisible: Bool {
         switch self {
-        case .photo(_, let alpha, _), .grain(_, _, let alpha, _):
+        case .photo(_, let alpha, _), .softPhoto(_, let alpha, _), .clearPhoto(_, let alpha, _), .grain(_, _, let alpha, _):
             alpha > 0.002
+        case .photoBand(_, _, let inner, let outer, let alpha):
+            alpha > 0.002 && outer > inner
         case .fill(let color, _):
             color.a > 0.002
         case .radial(_, _, let stops, _), .linear(_, _, let stops, _), .streak(_, _, _, let stops, _):
@@ -78,9 +90,8 @@ enum DrawOp {
 
 /// A look applied to the photo itself, before any motion. Grades don't change over the clip,
 /// so the export bakes them into the photo once and the preview applies them as it draws.
+/// (Looks that build over the clip, like clarity, are drawing steps instead.)
 enum GradeStep: Equatable {
-    /// The photo drawn over itself (clarity: more local contrast).
-    case selfBlend(alpha: Double, blend: FrameBlend)
     /// One color over the whole photo.
     case fill(RGBA, blend: FrameBlend)
 }
@@ -99,14 +110,31 @@ enum FrameComposer {
         guard size.width > 0, size.height > 0 else { return [] }
         let t = min(max(t, 0), 1)
         let aspect = Double(size.width / size.height)
-        let frame = MotionEngine.frame(for: config, at: t, aspect: aspect)
+        let overscan = MotionEngine.overscan(for: config, aspect: aspect)
+        let frame = MotionEngine.frame(for: config, at: t, aspect: aspect, overscan: overscan)
         let fx = EffectContext(config: config, t: t, size: size, frame: frame)
         let on = Set(config.effects)
         let photo = photoTransform(frame, size: size)
         // Black first, so a photo with transparency looks the same in the preview and the export.
         var ops: [DrawOp] = [.fill(.black(1), blend: .normal), .photo(transform: photo, alpha: 1, blend: .normal)]
 
-        // Echoes of where the camera just was. Fixed color looks are in `photoGrade`.
+        // Photo passes. Fixed color looks are in `photoGrade`.
+        if let clarity = clarity(for: config) {
+            // Builds as the transformation lands, so the clip ends sharper than it starts:
+            // the clearer photo fades in over the plain one, then takes its place.
+            if fx.progress >= 1 {
+                ops[1] = .clearPhoto(transform: photo, alpha: 1, clarity: clarity)
+            } else {
+                ops.append(.clearPhoto(transform: photo, alpha: fx.progress, clarity: clarity))
+            }
+        }
+        if on.contains(.focusPull) {
+            // Opens out of focus; the lens finds the subject as the light gathers on it.
+            ops.append(.softPhoto(transform: photo, alpha: 1 - Easing.smoothstep(0.04, 0.6, t),
+                                  radius: focusBlur(for: config, frameWidth: size.width)))
+        }
+        if on.contains(.softDistortion) { ops += distortion(fx, photo: photo) }
+        // Echoes of where the camera just was.
         if on.contains(.motionBlur) { ops += motionBlur(fx, aspect: aspect) }
 
         // Color that changes over the clip: starts muted and comes into full color.
@@ -117,6 +145,9 @@ enum FrameComposer {
         // Exposure.
         if on.contains(.gradualLight) { ops += gradualLight(fx) }
         if on.contains(.brightnessLift) { ops += brightnessLift(fx) }
+
+        // Scene.
+        if on.contains(.moonRise) { ops += moonRise(fx) }
 
         // Light.
         if on.contains(.lensGlow) { ops += lensGlow(fx) }
@@ -152,11 +183,18 @@ enum FrameComposer {
             let edges = (1 - Easing.smoothstep(0, 0.14, t)) + Easing.smoothstep(0.86, 1, t)
             ops.append(.fill(.black(0.5 * fx.k * edges), blend: .normal))
         }
+        let hasPulse = config.motionType.hasPulse
         if on.contains(.flash) {
-            ops.append(.fill(.white(min(0.9, 0.55 * fx.k * frame.pulse)), blend: .normal))
+            // Motion without a beat of its own still flashes on one.
+            let pulse = hasPulse ? frame.pulse : Easing.kick(t, beats: MotionEngine.beatCount(config))
+            ops.append(.fill(.white(min(0.9, 0.55 * fx.k * pulse)), blend: .normal))
         }
         if on.contains(.dropFlash) {
-            let flash = max(0.8 * fx.k * pow(frame.drop, 4), 0.08 * frame.pulse * (1 - frame.drop))
+            // Motion without a drop of its own gets one at mid-clip.
+            let drop = config.motionType == .beatDrop
+                ? frame.drop
+                : (t < 0.5 ? 0 : exp(-(t - 0.5) * config.clipDuration * 2.2))
+            let flash = max(0.8 * fx.k * pow(drop, 4), 0.08 * (hasPulse ? frame.pulse : 0) * (1 - drop))
             ops.append(.fill(.white(min(0.9, flash)), blend: .normal))
         }
 
@@ -168,10 +206,6 @@ enum FrameComposer {
         let on = Set(config.effects)
         let k = config.intensity.strength
         var steps: [GradeStep] = []
-        if on.contains(.clarity) {
-            // Soft light of the photo over itself: more local contrast, so it reads sharper.
-            steps.append(.selfBlend(alpha: min(1, 0.4 * k), blend: .softLight))
-        }
         if on.contains(.colorLift) {
             // The warmth it ends on. Early frames are muted on top of this (see `ops`).
             steps.append(.fill(.rgb(255, 176, 120, 0.22 * k), blend: .softLight))
@@ -194,6 +228,17 @@ enum FrameComposer {
             steps.append(.fill(.rgb(255, 190, 120, 0.07 * k), blend: .screen))
         }
         return steps
+    }
+
+    /// How strong `clarity` gets: the soft-light opacity of the photo over itself. Nil when
+    /// the template has no clarity.
+    static func clarity(for config: ModelConfig) -> Double? {
+        config.effects.contains(.clarity) ? min(1, 0.4 * config.intensity.strength) : nil
+    }
+
+    /// How out of focus `focus_pull` starts, in frame points: a Gaussian blur radius.
+    static func focusBlur(for config: ModelConfig, frameWidth: CGFloat) -> Double {
+        Double(frameWidth) * 0.02 * config.intensity.strength
     }
 
     /// The photo's rect when aspect-filled into a frame of `size`: the automatic 9:16 crop.
@@ -227,7 +272,7 @@ private struct EffectContext {
     var h: Double { Double(size.height) }
     /// Effect strength from the template's intensity.
     var k: Double { config.intensity.strength }
-    var seconds: Double { t * config.durationSeconds }
+    var seconds: Double { t * config.clipDuration }
     var eased: Double { Easing.inOut(t) }
     var center: CGPoint { CGPoint(x: w / 2, y: h / 2) }
     var diagonal: Double { hypot(w, h) }
@@ -269,7 +314,8 @@ private extension FrameComposer {
     /// Where a point floating in the scene lands after the camera move. `depth` above 1 is
     /// nearer the lens than the photo, so it moves (and spreads) more: that's the parallax.
     static func project(_ point: CGPoint, _ fx: EffectContext, depth: Double) -> CGPoint {
-        let base = max(0.5, min(fx.config.camera.zoomStart, fx.config.camera.zoomEnd))
+        // The clip's overscan is zoom the viewer never sees as motion, so it isn't parallax.
+        let base = max(0.5, min(fx.config.camera.zoomStart, fx.config.camera.zoomEnd)) * fx.frame.overscan
         let zoom = pow(fx.frame.scale / base, depth)
         return CGPoint(
             x: fx.center.x + (point.x - fx.center.x) * zoom + fx.frame.offset.x * fx.w * depth,
@@ -280,9 +326,10 @@ private extension FrameComposer {
     static func motionBlur(_ fx: EffectContext, aspect: Double) -> [DrawOp] {
         // Echoes of where the camera just was: invisible on slow moves, a zoom or spin blur
         // on fast ones (beat kicks, the spin-in).
-        let duration = max(fx.config.durationSeconds, 0.1)
+        let duration = max(fx.config.clipDuration, 0.1)
         return [(0.045, 0.30), (0.09, 0.15)].map { lag, alpha in
-            let past = MotionEngine.frame(for: fx.config, at: max(0, fx.t - lag / duration), aspect: aspect)
+            let past = MotionEngine.frame(for: fx.config, at: max(0, fx.t - lag / duration), aspect: aspect,
+                                          overscan: fx.frame.overscan)
             return .photo(transform: photoTransform(past, size: fx.size), alpha: alpha * fx.k, blend: .normal)
         }
     }
@@ -458,22 +505,81 @@ private extension FrameComposer {
         return ops
     }
 
-    static func ripples(_ fx: EffectContext, rings: Bool, dots: Bool) -> [DrawOp] {
+    /// A ripple on screen: how far it has spread, how wide its crest is, its age (0 → 1) and
+    /// which of the clip's ripples it is.
+    struct Ripple {
+        let radius: Double, width: Double, age: Double, slot: Double
+    }
+
+    static func rippleOrigin(_ fx: EffectContext) -> CGPoint {
+        CGPoint(x: fx.w * 0.5, y: fx.h * 0.46)
+    }
+
+    static func liveRipples(_ fx: EffectContext) -> [Ripple] {
         let perClip = Double(MotionEngine.rippleCount)
-        let origin = CGPoint(x: fx.w * 0.5, y: fx.h * 0.46)
         let reach = 0.62 * fx.diagonal
-        var ops: [DrawOp] = []
         // Each ring lives for two emission periods, so two are on screen at once; counting
         // from the wrapped time keeps the loop seamless.
-        for generation in 0..<2 {
+        return (0..<2).compactMap { generation in
             let born = floor(fx.t * perClip) - Double(generation)
             let age = (fx.t * perClip - born) / 2
-            guard age >= 0, age < 1 else { continue }
+            guard age >= 0, age < 1 else { return nil }
             // Which of the clip's ripples this is, counted so the last frame matches the first.
             let count = MotionEngine.rippleCount
-            let slot = Double((Int(born) % count + count) % count)
-            let radius = reach * Easing.outCubic(age)
-            let width = fx.w * (0.018 + 0.035 * age)
+            return Ripple(radius: reach * Easing.outCubic(age), width: fx.w * (0.018 + 0.035 * age),
+                          age: age, slot: Double((Int(born) % count + count) % count))
+        }
+    }
+
+    static func distortion(_ fx: EffectContext, photo: CGAffineTransform) -> [DrawOp] {
+        // Where a ripple passes, the image inside its crest is pushed out a few points, like
+        // light bending through a wave: a wide, faint band and a narrow, stronger one, so the
+        // bend has soft edges.
+        let origin = rippleOrigin(fx)
+        var ops: [DrawOp] = []
+        for ripple in liveRipples(fx) where ripple.radius > 1 {
+            let push = fx.w * 0.014 * fx.k * (1 - ripple.age) // points the image moves outward
+            for (spread, share, alpha) in [(2.2, 0.5, 0.5), (1.1, 1.0, 0.8)] {
+                let magnify = 1 + min(0.25, push * share / ripple.radius)
+                let bend = CGAffineTransform(translationX: origin.x, y: origin.y)
+                    .scaledBy(x: magnify, y: magnify)
+                    .translatedBy(x: -origin.x, y: -origin.y)
+                ops.append(.photoBand(transform: photo.concatenating(bend), center: origin,
+                                      inner: max(0, ripple.radius - ripple.width * spread),
+                                      outer: ripple.radius + ripple.width * spread * 0.7,
+                                      alpha: alpha * min(1, 3 * (1 - ripple.age))))
+            }
+        }
+        return ops
+    }
+
+    static func moonRise(_ fx: EffectContext) -> [DrawOp] {
+        // A full moon climbing out of the haze, high enough to stay in the sky of most photos
+        // (it can't hide behind what's in them). It's far away, so the camera's own move
+        // shifts it less than the photo.
+        let center = project(CGPoint(x: fx.w * 0.7, y: fx.h * (0.42 - 0.25 * fx.eased)), fx, depth: 0.35)
+        let r = fx.w * 0.08
+        let a = min(1, 0.95 * fx.k) * Easing.smoothstep(0, 0.3, fx.t)
+        let face = RGBA.rgb(246, 248, 255, a)
+        var ops: [DrawOp] = [
+            glow(center, radius: r * 6, color: .rgb(150, 182, 255, 0.24 * a), core: 0.22),
+            .radial(center: center, radius: r, stops: [
+                GradientStop(0, face), GradientStop(0.86, face), GradientStop(1, face.alpha(0)),
+            ], blend: .screen),
+        ]
+        // Faint gray seas, so it reads as the moon rather than a lamp.
+        for (dx, dy, size) in [(-0.3, -0.18, 0.38), (0.24, 0.1, 0.3), (-0.04, 0.36, 0.24)] {
+            ops.append(glow(CGPoint(x: center.x + dx * r, y: center.y + dy * r), radius: r * size,
+                            color: .rgb(120, 132, 160, 0.3 * a), core: 0.5, blend: .multiply))
+        }
+        return ops
+    }
+
+    static func ripples(_ fx: EffectContext, rings: Bool, dots: Bool) -> [DrawOp] {
+        let origin = rippleOrigin(fx)
+        var ops: [DrawOp] = []
+        for ripple in liveRipples(fx) {
+            let (radius, width, age, slot) = (ripple.radius, ripple.width, ripple.age, ripple.slot)
             let a = 0.45 * fx.k * pow(1 - age, 1.6)
             if rings {
                 // A faint shadow just inside the bright edge reads as the image bending.
@@ -550,12 +656,59 @@ enum GrainTile {
 
 // MARK: - CoreGraphics renderer
 
+/// The photo as the export draws it, made once per clip by `CGFrameRenderer.prepare`.
+/// (`CGImage` is immutable, so frames on several threads can share it.)
+struct PreparedPhoto: @unchecked Sendable {
+    /// With the template's grade, in 8-bit sRGB.
+    let image: CGImage
+    /// Out of focus, for `focus_pull`; nil when the template doesn't pull focus.
+    var soft: CGImage?
+    /// With clarity, for `clarity`; nil when the template has none.
+    var clear: CGImage?
+}
+
 /// Draws composer steps with CoreGraphics: the video export and the history thumbnails.
 enum CGFrameRenderer {
-    /// The photo with a template's grade applied, at the photo's own size. The export calls
-    /// this once per clip and draws every frame from the result.
+    /// Everything a clip draws its photo from, made once: the graded photo, and an
+    /// out-of-focus copy when the template pulls focus, blurred for frames of `frameSize`.
+    static func prepare(_ photo: CGImage, config: ModelConfig, frameSize: CGSize) -> PreparedPhoto {
+        let graded = gradedPhoto(photo, steps: FrameComposer.photoGrade(for: config))
+        var prepared = PreparedPhoto(image: graded)
+        if config.effects.contains(.focusPull), graded.width > 0 {
+            // The blur is set in frame points, and each photo pixel covers `fill` of them.
+            let rect = FrameComposer.photoRect(photoSize: CGSize(width: graded.width, height: graded.height), in: frameSize)
+            let fill = max(Double(rect.width) / Double(graded.width), 0.0001)
+            prepared.soft = softened(graded, radius: FrameComposer.focusBlur(for: config, frameWidth: frameSize.width) / fill)
+        }
+        if let clarity = FrameComposer.clarity(for: config) {
+            prepared.clear = clarified(graded, amount: clarity)
+        }
+        return prepared
+    }
+
+    /// The photo drawn over itself in soft light at `amount`: more local contrast.
+    static func clarified(_ photo: CGImage, amount: Double) -> CGImage? {
+        guard let ctx = CGContext(
+            data: nil, width: photo.width, height: photo.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        ) else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: photo.width, height: photo.height)
+        ctx.draw(photo, in: rect)
+        ctx.setAlpha(CGFloat(amount))
+        ctx.setBlendMode(.softLight)
+        ctx.draw(photo, in: rect)
+        return ctx.makeImage()
+    }
+
+    /// The photo with a template's grade applied, at the photo's own size, in 8-bit sRGB.
+    /// An ungraded photo that's already 8-bit sRGB is returned as is. Anything else (a 16-bit
+    /// wide-color camera photo, say) is redrawn once here, so no frame has to convert it again:
+    /// the same pixels in about half the export time.
     static func gradedPhoto(_ photo: CGImage, steps: [GradeStep]) -> CGImage {
-        guard !steps.isEmpty,
+        let isPlainSRGB = photo.bitsPerComponent == 8 && photo.bitsPerPixel == 32
+            && photo.colorSpace?.name == CGColorSpace.sRGB
+        guard !steps.isEmpty || !isPlainSRGB,
               let ctx = CGContext(
                 data: nil, width: photo.width, height: photo.height, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -564,26 +717,30 @@ enum CGFrameRenderer {
         else { return photo }
         let rect = CGRect(x: 0, y: 0, width: photo.width, height: photo.height)
         ctx.draw(photo, in: rect)
-        for step in steps {
+        for case let .fill(color, blend) in steps {
             ctx.saveGState()
-            switch step {
-            case let .selfBlend(alpha, blend):
-                ctx.setAlpha(CGFloat(alpha))
-                ctx.setBlendMode(blend.cgBlendMode)
-                ctx.draw(photo, in: rect)
-            case let .fill(color, blend):
-                ctx.setBlendMode(blend.cgBlendMode)
-                ctx.setFillColor(color.cgColor)
-                ctx.fill(rect)
-            }
+            ctx.setBlendMode(blend.cgBlendMode)
+            ctx.setFillColor(color.cgColor)
+            ctx.fill(rect)
             ctx.restoreGState()
         }
         return ctx.makeImage() ?? photo
     }
 
-    /// Draws one frame's steps. `photo` is the graded photo from `gradedPhoto`.
-    static func draw(_ ops: [DrawOp], photo: CGImage, in ctx: CGContext, size: CGSize) {
-        let photoRect = FrameComposer.photoRect(photoSize: CGSize(width: photo.width, height: photo.height), in: size)
+    /// A Gaussian blur of `radius` pixels, with the edges clamped so they don't darken.
+    static func softened(_ photo: CGImage, radius: Double) -> CGImage? {
+        guard radius >= 0.5 else { return photo }
+        let input = CIImage(cgImage: photo)
+        let blurred = input.clampedToExtent().applyingGaussianBlur(sigma: radius).cropped(to: input.extent)
+        let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+        return CIContext(options: [.outputColorSpace: sRGB, .cacheIntermediates: false])
+            .createCGImage(blurred, from: input.extent, format: .BGRA8, colorSpace: sRGB)
+    }
+
+    /// Draws one frame's steps from the clip's prepared photo.
+    static func draw(_ ops: [DrawOp], photo: PreparedPhoto, in ctx: CGContext, size: CGSize) {
+        let image = photo.image
+        let photoRect = FrameComposer.photoRect(photoSize: CGSize(width: image.width, height: image.height), in: size)
         let frameRect = CGRect(origin: .zero, size: size)
 
         ctx.saveGState()
@@ -595,14 +752,22 @@ enum CGFrameRenderer {
             ctx.saveGState()
             switch op {
             case let .photo(transform, alpha, blend):
-                ctx.setAlpha(CGFloat(alpha))
-                ctx.setBlendMode(blend.cgBlendMode)
-                ctx.interpolationQuality = .high
-                ctx.concatenate(transform)
-                // Flip about the photo's own rect, so it draws upright in y-down space.
-                ctx.translateBy(x: 0, y: photoRect.minY + photoRect.maxY)
-                ctx.scaleBy(x: 1, y: -1)
-                ctx.draw(photo, in: photoRect)
+                drawPhoto(image, rect: photoRect, transform: transform, alpha: alpha, blend: blend, in: ctx)
+
+            case let .softPhoto(transform, alpha, _):
+                // Blurred once, in `prepare`, by the same radius.
+                guard let soft = photo.soft else { break }
+                drawPhoto(soft, rect: photoRect, transform: transform, alpha: alpha, blend: .normal, in: ctx)
+
+            case let .clearPhoto(transform, alpha, _):
+                // Made once, in `prepare`, at the same clarity.
+                guard let clear = photo.clear else { break }
+                drawPhoto(clear, rect: photoRect, transform: transform, alpha: alpha, blend: .normal, in: ctx)
+
+            case let .photoBand(transform, center, inner, outer, alpha):
+                ctx.addPath(band(center: center, inner: inner, outer: outer))
+                ctx.clip(using: .evenOdd)
+                drawPhoto(image, rect: photoRect, transform: transform, alpha: alpha, blend: .normal, in: ctx)
 
             case let .fill(color, blend):
                 ctx.setBlendMode(blend.cgBlendMode)
@@ -649,6 +814,29 @@ enum CGFrameRenderer {
             ctx.restoreGState()
         }
         ctx.restoreGState()
+    }
+
+    /// The photo under `transform`, upright in the y-down frame space `draw` sets up.
+    private static func drawPhoto(_ image: CGImage, rect: CGRect, transform: CGAffineTransform, alpha: Double,
+                                  blend: FrameBlend, in ctx: CGContext) {
+        ctx.setAlpha(CGFloat(alpha))
+        ctx.setBlendMode(blend.cgBlendMode)
+        ctx.interpolationQuality = .high
+        ctx.concatenate(transform)
+        // Flip about the photo's own rect, so it draws upright in y-down space.
+        ctx.translateBy(x: 0, y: rect.minY + rect.maxY)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.draw(image, in: rect)
+    }
+
+    /// The ring between two circles, for an even-odd clip.
+    static func band(center: CGPoint, inner: Double, outer: Double) -> CGPath {
+        let path = CGMutablePath()
+        path.addEllipse(in: CGRect(x: center.x - outer, y: center.y - outer, width: outer * 2, height: outer * 2))
+        if inner > 0 {
+            path.addEllipse(in: CGRect(x: center.x - inner, y: center.y - inner, width: inner * 2, height: inner * 2))
+        }
+        return path
     }
 
     private static func gradient(_ stops: [GradientStop]) -> CGGradient? {

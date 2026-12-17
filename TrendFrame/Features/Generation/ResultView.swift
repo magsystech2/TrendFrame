@@ -1,32 +1,64 @@
+import SwiftData
 import SwiftUI
 import UIKit
 
-/// Finished clip: looping vertical player with safe-zone guides, one-tap sharing,
-/// save to Photos, and a watermark upsell for free users.
+/// Finished clip: looping vertical player with safe-zone guides, an Edit row (text and look),
+/// one-tap sharing, save to Photos, and a watermark upsell.
+///
+/// What the card plays follows §3.3: the finished file, or, while an edit renders, the master
+/// through that edit (`FinishCoordinator.previewSource`). Share and Save wait for the new file
+/// ("Preparing… 62%"), a failed edit shows Try Again and Discard Edit, and a Pro user whose clip
+/// still has the watermark re-finishes it in place at 1080p (§2.3, §9.5).
 struct ResultView: View {
     let clip: Clip
     let cardNamespace: Namespace.ID
     let onDone: () -> Void
-    /// Renders the same photo again with the current plan (no watermark once Pro).
+    /// Renders the same photo again with the current plan (no watermark once Pro), keeping the
+    /// clip's finish. Used for 4K, and for a master that has the watermark baked in.
     var onExportAgain: (() -> Void)?
 
     @Environment(AppModel.self) private var app
+    @Environment(FinishCoordinator.self) private var coordinator
+    @Environment(\.modelContext) private var modelContext
     @AppStorage("tf.showSafeZones") private var showSafeZones = true
     @State private var showPaywall = false
     @State private var appeared = false
+    @State private var editLaunch: ClipEditLaunch?
+    /// The height of the controls under the card, measured, so the card takes the rest.
+    @State private var controlsHeight: CGFloat = 330
 
     var body: some View {
         VStack(spacing: 16) {
             header
 
-            ClipPlayerCard(clip: clip, showSafeZones: showSafeZones)
-                .matchedGeometryEffect(id: "card", in: cardNamespace)
-                .frame(maxHeight: .infinity)
-                .padding(.horizontal, 24)
+            // The card fills the height the controls leave, but never less than `minCardHeight`:
+            // on a small phone, at large text sizes or with the failure banner up, the screen
+            // scrolls instead of squeezing the video.
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(spacing: 16) {
+                        ClipPlayerCard(clip: clip, source: coordinator.previewSource(for: clip), showSafeZones: showSafeZones)
+                            .matchedGeometryEffect(id: "card", in: cardNamespace)
+                            .frame(height: max(Self.minCardHeight, proxy.size.height - controlsHeight - 16 - 8))
+                            .padding(.horizontal, 24)
 
-            controls
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 24)
+                        controls
+                            .background(
+                                GeometryReader { controlsProxy in
+                                    let height = controlsProxy.size.height
+                                    Color.clear
+                                        .onAppear { controlsHeight = height }
+                                        .onChange(of: height) { _, new in controlsHeight = new }
+                                }
+                            )
+                            .opacity(appeared ? 1 : 0)
+                            .offset(y: appeared ? 0 : 24)
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                // The card's shadow reaches past the scroll view's edge.
+                .scrollClipDisabled()
+            }
         }
         .padding(.bottom, 8)
         .background(Color(.systemBackground).ignoresSafeArea())
@@ -36,7 +68,10 @@ struct ResultView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallView().environment(app)
         }
+        .clipEditor(for: clip, launch: $editLaunch)
     }
+
+    private static let minCardHeight: CGFloat = 200
 
     private var header: some View {
         HStack {
@@ -59,93 +94,36 @@ struct ResultView: View {
     }
 
     private var controls: some View {
-        VStack(spacing: 14) {
-            Toggle(isOn: $showSafeZones.animation(.easeInOut)) {
-                Label("Safe-zone guides", systemImage: "rectangle.dashed")
-                    .font(.subheadline.weight(.medium))
-            }
-            .tint(.accentColor)
-
-            ShareRow(url: clip.videoURL, title: "\(clip.templateName) · TrendFrame", thumbnailURL: clip.thumbnailURL)
-
-            SaveToPhotosButton(url: clip.videoURL)
-
-            if clip.hasWatermark {
-                if app.isPro, let onExportAgain {
-                    upsellButton(
-                        app.effectiveQuality == .uhd4K ? "Export again in 4K, no watermark" : "Export again without watermark",
-                        systemImage: "arrow.clockwise",
-                        action: onExportAgain
-                    )
-                } else if !app.isPro {
-                    upsellButton("Remove watermark & export in 4K with Pro", systemImage: "crown.fill") {
-                        showPaywall = true
-                    }
-                }
-            }
+        ClipControls(clip: clip, showSafeZones: $showSafeZones, onEdit: { editLaunch = ClipEditLaunch(tab: $0) }) {
+            upsell
         }
         .padding(.horizontal, 20)
     }
 
-    private func upsellButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.footnote.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
+    /// The watermark upsell (§2.3). Free: the paywall. Pro: at 4K a new generation that keeps the
+    /// clip's finish; at 1080p with a clean master an instant re-finish, no generation; a master
+    /// with the watermark baked in (a clip from before finishing existed) still needs a new
+    /// generation.
+    @ViewBuilder
+    private var upsell: some View {
+        if clip.hasWatermark {
+            if !app.isPro {
+                ClipUpsellButton(title: "Remove watermark & export in 4K with Pro", systemImage: "crown.fill") {
+                    showPaywall = true
+                }
+            } else if app.effectiveQuality == .uhd4K || clip.masterIsWatermarked {
+                if let onExportAgain {
+                    ClipUpsellButton(
+                        title: app.effectiveQuality == .uhd4K ? "Export again in 4K, no watermark" : "Export again without watermark",
+                        systemImage: "arrow.clockwise",
+                        action: onExportAgain
+                    )
+                }
+            } else if coordinator.shownProgress(for: clip) == nil {
+                ClipUpsellButton(title: "Export again without watermark", systemImage: "arrow.clockwise") {
+                    coordinator.removeWatermark(from: clip, isPro: app.isPro, context: modelContext)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(Color.accentColor)
-    }
-}
-
-/// Rounded 9:16 looping player + optional safe-zone overlay. Shared with History.
-/// Tap to pause or play. It starts paused when Reduce Motion or "Auto-Play Video
-/// Previews" is off, since several templates spin, zoom or flash.
-struct ClipPlayerCard: View {
-    let clip: Clip
-    var showSafeZones: Bool
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// nil until the user taps; then their choice wins over the autoplay default.
-    @State private var userWantsPlayback: Bool?
-
-    private var isPlaying: Bool {
-        userWantsPlayback ?? (!reduceMotion && UIAccessibility.isVideoAutoplayEnabled)
-    }
-
-    var body: some View {
-        LoopingPlayerView(url: clip.videoURL, isPlaying: isPlaying)
-            .background(Color.black)
-            .overlay {
-                if showSafeZones {
-                    SafeZoneOverlay().transition(.opacity)
-                }
-            }
-            .overlay {
-                if !isPlaying {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 64, height: 64)
-                        .background(.black.opacity(0.45), in: Circle())
-                        .transition(.scale(scale: 0.8).combined(with: .opacity))
-                }
-            }
-            .aspectRatio(9 / 16, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .onTapGesture(perform: togglePlayback)
-            .shadow(color: .black.opacity(0.25), radius: 24, y: 14)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(clip.templateName) video preview")
-            .accessibilityValue(isPlaying ? "Playing" : "Paused")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(isPlaying ? "Double-tap to pause" : "Double-tap to play")
-            .accessibilityAction(.default, togglePlayback)
-    }
-
-    private func togglePlayback() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { userWantsPlayback = !isPlaying }
     }
 }

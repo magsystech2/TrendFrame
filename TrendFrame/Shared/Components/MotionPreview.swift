@@ -29,7 +29,7 @@ struct MotionPreview: View {
     }
 
     private func loopTime(at date: Date) -> Double {
-        let duration = max(config.durationSeconds, 0.1)
+        let duration = max(config.clipDuration, 0.1)
         return max(0, date.timeIntervalSince(start)).truncatingRemainder(dividingBy: duration) / duration
     }
 }
@@ -47,29 +47,28 @@ enum CanvasFrameRenderer {
             var ctx = context
             switch op {
             case let .photo(transform, alpha, blend):
+                drawPhoto(photo, grade: grade, rect: photoRect, transform: transform, alpha: alpha, blend: blend, in: ctx)
+
+            case let .softPhoto(transform, alpha, radius):
+                // The export blurs its photo once by the same radius (`CGFrameRenderer.prepare`).
                 ctx.opacity = alpha
-                ctx.blendMode = blend.graphicsBlendMode
-                ctx.transform = transform.concatenating(ctx.transform)
-                if grade.isEmpty {
-                    ctx.draw(photo, in: photoRect)
-                } else {
-                    // The grade applies to the photo alone, like the export's baked photo.
-                    ctx.drawLayer { layer in
-                        layer.draw(photo, in: photoRect)
-                        for step in grade {
-                            var stepContext = layer
-                            switch step {
-                            case let .selfBlend(alpha, blend):
-                                stepContext.opacity = alpha
-                                stepContext.blendMode = blend.graphicsBlendMode
-                                stepContext.draw(photo, in: photoRect)
-                            case let .fill(color, blend):
-                                stepContext.blendMode = blend.graphicsBlendMode
-                                stepContext.fill(Path(photoRect), with: .color(color.color))
-                            }
-                        }
-                    }
+                ctx.drawLayer { layer in
+                    layer.addFilter(.blur(radius: radius))
+                    drawPhoto(photo, grade: grade, rect: photoRect, transform: transform, alpha: 1, blend: .normal, in: layer)
                 }
+
+            case let .clearPhoto(transform, alpha, clarity):
+                // The export makes this photo once by the same recipe (`CGFrameRenderer.clarified`).
+                ctx.opacity = alpha
+                ctx.drawLayer { layer in
+                    drawPhoto(photo, grade: grade, rect: photoRect, transform: transform, alpha: 1, blend: .normal, in: layer)
+                    drawPhoto(photo, grade: grade, rect: photoRect, transform: transform, alpha: clarity, blend: .softLight, in: layer)
+                }
+
+            case let .photoBand(transform, center, inner, outer, alpha):
+                ctx.clip(to: Path(CGFrameRenderer.band(center: center, inner: inner, outer: outer)),
+                         style: FillStyle(eoFill: true))
+                drawPhoto(photo, grade: grade, rect: photoRect, transform: transform, alpha: alpha, blend: .normal, in: ctx)
 
             case let .fill(color, blend):
                 ctx.blendMode = blend.graphicsBlendMode
@@ -107,6 +106,29 @@ enum CanvasFrameRenderer {
         }
     }
 
+    /// The photo under `transform`, with the template's grade applied to the photo alone,
+    /// like the export's baked photo.
+    private static func drawPhoto(_ photo: GraphicsContext.ResolvedImage, grade: [GradeStep], rect: CGRect,
+                                  transform: CGAffineTransform, alpha: Double, blend: FrameBlend,
+                                  in context: GraphicsContext) {
+        var ctx = context
+        ctx.opacity = alpha
+        ctx.blendMode = blend.graphicsBlendMode
+        ctx.transform = transform.concatenating(ctx.transform)
+        guard !grade.isEmpty else {
+            ctx.draw(photo, in: rect)
+            return
+        }
+        ctx.drawLayer { layer in
+            layer.draw(photo, in: rect)
+            for case let .fill(color, blend) in grade {
+                var step = layer
+                step.blendMode = blend.graphicsBlendMode
+                step.fill(Path(rect), with: .color(color.color))
+            }
+        }
+    }
+
     private static func gradient(_ stops: [GradientStop]) -> Gradient {
         Gradient(stops: stops.map { Gradient.Stop(color: $0.color.color, location: $0.location) })
     }
@@ -133,23 +155,51 @@ extension FrameBlend {
 /// Caches the procedurally drawn sample artwork per template (it's drawn once, on demand).
 @MainActor
 enum ArtworkCache {
+    /// The 432×768 artwork, drawn once per template and shared by `image(for:)` and `cgImage(for:)`.
+    private static var artwork: [String: CGImage] = [:]
     private static var thumbnails: [String: Image] = [:]
+    /// Full-size samples are 15 MB each, so only the last few are kept (and the system can
+    /// drop them under memory pressure).
+    private static let samples: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 4
+        return cache
+    }()
 
     /// Small artwork for cards and previews.
     static func image(for template: MotionTemplate) -> Image {
         if let cached = thumbnails[template.id] { return cached }
-        let image = SampleArtwork.make(palette: template.palette.map(\.rgb), style: template.artwork,
-                                       size: CGSize(width: 432, height: 768))
-            .map { Image(decorative: $0, scale: 1) } ?? Image(systemName: "photo")
+        let image = cgImage(for: template).map { Image(decorative: $0, scale: 1) } ?? Image(systemName: "photo")
         thumbnails[template.id] = image
         return image
     }
 
-    /// Full-resolution sample photo for "Try a sample".
-    static func samplePhoto(for template: MotionTemplate) -> UIImage? {
-        SampleArtwork.make(palette: template.palette.map(\.rgb), style: template.artwork,
-                           size: CGSize(width: 1440, height: 2560))
-            .map { UIImage(cgImage: $0) }
+    /// The same 432×768 artwork as `image(for:)`, as a bitmap: what the look preview
+    /// (`FinishedMotionPreview`) and the look chips draw when no photo is chosen yet.
+    static func cgImage(for template: MotionTemplate) -> CGImage? {
+        if let cached = artwork[template.id] { return cached }
+        let drawn = SampleArtwork.make(palette: template.palette.map(\.rgb), style: template.artwork,
+                                       size: CGSize(width: 432, height: 768))
+        if let drawn { artwork[template.id] = drawn }
+        return drawn
+    }
+
+    /// Full-resolution sample photo for "Try a sample", if it's already been drawn.
+    static func cachedSamplePhoto(for template: MotionTemplate) -> UIImage? {
+        samples.object(forKey: template.id as NSString)
+    }
+
+    /// Full-resolution sample photo for "Try a sample". Drawing 1440×2560 takes a moment, so
+    /// it happens off the main thread, once.
+    static func samplePhoto(for template: MotionTemplate) async -> UIImage? {
+        if let cached = cachedSamplePhoto(for: template) { return cached }
+        let palette = template.palette.map(\.rgb), style = template.artwork
+        let drawn = await Task.detached(priority: .userInitiated) {
+            SampleArtwork.make(palette: palette, style: style, size: CGSize(width: 1440, height: 2560))
+                .map { UIImage(cgImage: $0) }
+        }.value
+        if let drawn { samples.setObject(drawn, forKey: template.id as NSString) }
+        return drawn
     }
 }
 

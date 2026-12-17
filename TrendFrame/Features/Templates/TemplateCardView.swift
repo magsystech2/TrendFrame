@@ -3,6 +3,10 @@ import SwiftUI
 /// Grid card: animated 9:16 thumbnail, badge, name and weekly uses.
 struct TemplateCardView: View {
     let template: MotionTemplate
+    @Environment(AppModel.self) private var app
+
+    /// Seen but not usable until the user subscribes.
+    private var isLocked: Bool { template.requiresPro && !app.isPro }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -16,6 +20,10 @@ struct TemplateCardView: View {
                     if let badge = template.primaryBadge {
                         TagBadge(kind: badge).padding(10)
                     }
+                }
+                .overlay(alignment: .topTrailing) {
+                    // Early access has its own lock in the badge; every other Pro template gets this one.
+                    if isLocked, template.primaryBadge != .earlyAccess { ProLockChip().padding(10) }
                 }
                 .overlay(alignment: .bottomLeading) {
                     Label(template.usesLabel, systemImage: "play.fill")
@@ -50,7 +58,8 @@ struct TemplateCardView: View {
         case .new: "New"
         case .pro, nil: nil
         }
-        return [badge, template.name, template.tagline, "\(template.usesLabel) uses this week"]
+        let lock = isLocked && template.primaryBadge != .earlyAccess ? "Locked, Pro only" : nil
+        return [lock, badge, template.name, template.tagline, "\(template.usesLabel) uses this week"]
             .compactMap { $0 }
             .joined(separator: ". ")
     }

@@ -24,14 +24,20 @@ struct TemplateGalleryView: View {
     @Environment(AppModel.self) private var app
     @State private var filter: Filter = .all
     @State private var showPaywall = false
-    /// The user's photo. It lives here so it carries over from one template to the next.
-    @State private var photo: UIImage?
+    /// The user's photo and the Restore and Colorize fixes on it. It lives here so it carries over
+    /// from one template to the next.
+    @State private var photoSession = PhotoSession()
+    @Environment(\.scenePhase) private var scenePhase
+    /// The look picked on a template screen. Like the photo, it carries over from one template
+    /// to the next for the session; it isn't persisted.
+    @State private var look: LookID = .original
     @Namespace private var zoom
     @Namespace private var filterPill
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
-    private var featured: MotionTemplate { TemplateCatalog.trending.first ?? TemplateCatalog.all[0] }
+    /// The hero: this week's top trend. Nil only if the catalog is empty.
+    private var featured: MotionTemplate? { TemplateCatalog.trending.first ?? TemplateCatalog.all.first }
 
     private var filtered: [MotionTemplate] {
         TemplateCatalog.all.filter { filter.matches($0) && ($0 != featured || filter != .all) }
@@ -42,7 +48,13 @@ struct TemplateGalleryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     weeklyHeader
-                    if filter == .all { featuredCard }
+                    if TemplateCatalog.all.isEmpty {
+                        // Only if the catalog failed to load: say so instead of a blank screen.
+                        ContentUnavailableView("No templates right now", systemImage: "sparkles.rectangle.stack",
+                                               description: Text("New templates drop every Monday. Check back soon."))
+                            .padding(.top, 40)
+                    }
+                    if filter == .all, let featured { featuredCard(featured) }
                     filterBar
                     LazyVGrid(columns: columns, spacing: 20) {
                         ForEach(filtered) { template in
@@ -70,11 +82,21 @@ struct TemplateGalleryView: View {
                 }
             }
             .navigationDestination(for: MotionTemplate.self) { template in
-                TemplateDetailView(template: template, photo: $photo)
+                TemplateDetailView(template: template, session: photoSession, look: $look)
                     .zoomDestination(id: template.id, in: zoom)
             }
             .sheet(isPresented: $showPaywall) {
                 PaywallView().environment(app)
+            }
+        }
+        // The fixes draw on the GPU, which iOS refuses in the background: they stop quietly there
+        // and run again on return. Only `.background` suspends, never `.inactive` (Notification
+        // Center and the app switcher cause that, and nothing is lost by carrying on).
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background: photoSession.suspend()
+            case .active: photoSession.resume()
+            default: break
             }
         }
     }
@@ -155,7 +177,7 @@ struct TemplateGalleryView: View {
         }
     }
 
-    private var featuredCard: some View {
+    private func featuredCard(_ featured: MotionTemplate) -> some View {
         NavigationLink(value: featured) {
             VStack(alignment: .leading, spacing: 8) {
                 TagBadge(kind: .trending)
@@ -195,13 +217,16 @@ struct TemplateGalleryView: View {
                     )
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                if featured.requiresPro, !app.isPro { ProLockChip().padding(16) }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .zoomSource(id: featured.id, in: zoom)
         }
         .buttonStyle(PressableButtonStyle(scale: 0.98))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Featured, trending: \(featured.name). \(featured.tagline). \(featured.socialProof ?? "Number 1 this week").")
+        .accessibilityLabel("\(featured.requiresPro && !app.isPro ? "Locked, Pro only. " : "")Featured, trending: \(featured.name). \(featured.tagline). \(featured.socialProof ?? "Number 1 this week").")
         .accessibilityAddTraits(.isButton)
     }
 
@@ -241,4 +266,5 @@ struct TemplateGalleryView: View {
 #Preview {
     TemplateGalleryView()
         .environment(AppModel())
+        .environment(FinishCoordinator())
 }
