@@ -32,8 +32,9 @@ xcrun simctl launch booted com.example.TrendFrame
 |---|---|
 | Full flow | Create → pick a template → **Library** (the Simulator ships with sample photos) or **Sample** → **Generate Video** |
 | Frame the photo | On the template screen, drag the preview to move your photo and pinch to zoom before you generate. **Reset** (top right of the preview) goes back to the automatic crop. A vertical drag that starts on the preview moves the photo, so scroll the page from anywhere else |
-| Free and Pro templates | 4 templates are free (The Reveal, Slow Burn, Heartbeat, Orbit). The other 17 show a lock: you can open one and watch its preview, but **Unlock with Pro** replaces the photo buttons until you subscribe. Set `is_free` in `templates.json` to change which are free. Settings → Developer → *Simulate Pro* off shows the free view |
-| AI Studio (Pro) | The **AI** tab: pick a photo, describe the motion in words, choose Kling or Seedance, Generate. Free users see the screen dimmed with **Unlock AI Studio**. Simulated: the prompt picks the closest template from the library (`AIPromptMatcher`) and the on-device renderer makes the clip |
+| Free and Pro templates | 4 templates are free (The Reveal, Glow Up, Heartbeat, Orbit). The other 17 show a lock: you can open one and watch its preview, but **Unlock with Pro** replaces the photo buttons until you subscribe. Set `is_free` in `templates.json` to change which are free. Settings → Developer → *Simulate Pro* off shows the free view |
+| AI tab | Shows **Coming soon** with a **Notify me** button (kept on the phone only) and a shortcut to Create. The simulated AI Studio (photo + prompt + Kling/Seedance; `AIPromptMatcher` picks the closest template and the on-device renderer makes the clip) is still in the code: set `AIStudioAvailability.isLive = true` to bring it back. It is off because it isn't real AI yet |
+| Paywall plans | Weekly **$4.99 with a 3-day free trial** (selected first), Monthly $9.99, Yearly $49.99 (BEST VALUE). Real subscriptions through StoreKit 2 (`PurchaseStore`): the paywall shows the App Store's own prices and trial, buys, restores, and keeps Pro in step with renewals and refunds. Product ids are `com.magsystech2.trendframe.pro.{weekly,monthly,yearly}`; create the same three in App Store Connect (one subscription group, a 3-day free introductory offer on weekly). To test in Xcode, run the TrendFrame scheme: it uses `TrendFrame.storekit` (if Xcode doesn't pick it up, set it under Scheme → Run → Options → StoreKit Configuration). Debug builds with no StoreKit products fall back to a demo purchase; release builds never do. |
 | Same photo, new template | Go back and open another template. Your photo comes with you; the circle button next to Generate changes it |
 | Template specs | Open any template: its motion, length, intensity, what it's best for and its effects sit under the name |
 | Pause the video | Tap the video on the result screen |
@@ -43,7 +44,7 @@ xcrun simctl launch booted com.example.TrendFrame
 | History persists | Generate a clip, stop the app in Xcode, run again → History tab |
 | Delete a clip | Long-press it in History → Delete… (asks first), or the trash button on its detail screen |
 | Free limit + paywall | Generate 3 clips; the 4th opens the paywall. The count resets at midnight, even if the app stays open |
-| Pro | Paywall → Continue (simulated, no charge), or Settings → Developer → *Simulate Pro* (Debug builds). Upgrading from a result screen offers **Export again in 4K, no watermark** |
+| Pro | Paywall → Start trial / Continue (a real purchase when the App Store has the products; a demo purchase in Debug builds without them), or Settings → Developer → *Simulate Pro* (Debug builds). Upgrading from a result screen offers **Export again in 4K, no watermark** |
 | Reset the daily count | Settings → Developer → *Reset today's free videos* (Debug builds) |
 | Onboarding again | Settings → Replay Intro |
 
@@ -108,7 +109,7 @@ TrendFrame/
 | `MockGenerationService` | A `VideoGenerationService` that uploads to Supabase Storage, inserts a job row, calls Kling/Seedance from an Edge Function, streams job status as `.progress` events, then downloads the MP4 and emits `.completed`. Nothing in the UI changes. |
 | `TemplateCatalog.all` | A fetch from a Supabase `templates` table with the same columns as `templates.json`: `model_config` as JSONB, plus `provider_hints` and `credit_cost`. `MotionTemplate` already decodes those snake_case keys. The Edge Function turns `model_config` into each provider's prompt or camera settings. `pan_x` and `pan_y` say how far the *picture* moves (+x right, +y up), so flip their signs for camera controls that move the camera instead (the spec's "left-to-right pan" is `pan_x` −0.16). Beat templates hold round(`duration_seconds` × `bpm` / 60) beats. |
 | `AIPromptMatcher` (AI tab) | The backend call: send the prompt, the photo and `AIVideoModel.provider` to the Edge Function, then stream progress as `.progress` events like any other generation. `AIVideoModel.credits` is what a clip would cost; `GenerationRequest` doesn't carry the prompt yet, so add it there when the provider path exists. |
-| `PaywallView.purchase()` / `AppModel.isPro` | StoreKit 2 (`Product.products(for:)` with `SubscriptionPlan.productID`, plus `Transaction.currentEntitlements`). |
+| `PurchaseStore` / `AppModel.setSubscription` | Already StoreKit 2. Before launch, create the products in App Store Connect, add a server-side check (App Store Server Notifications) only if you later sell things the device alone can't enforce. |
 | `ShareRow` destinations | TikTok OpenSDK / Instagram sharing APIs for direct posting. V1 opens the system share sheet from every tile, which already lists those apps. |
 
 ## Text, looks, Restore and Colorize
@@ -177,3 +178,13 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
 - Taking a photo with the camera.
 - Dynamic Type at runtime, including the Acknowledgements screen.
 - VoiceOver.
+
+## Before App Store submission
+
+- [ ] Create the 3 subscriptions in App Store Connect (ids above), with the 3-day free offer on weekly, and attach them to the app version.
+- [ ] Replace `AppLinks.privacy` (still `example.com`) with your real privacy policy page; `AppLinks.terms` uses Apple's standard license agreement.
+- [ ] Change the bundle id from `com.example.TrendFrame` in Xcode (Signing & Capabilities) and pick your team. The privacy manifest (`PrivacyInfo.xcprivacy`) declares no tracking and no data collection, plus the required-reason APIs the code uses.
+- [ ] Fill in App Privacy in App Store Connect: photos are processed on the device and never leave it.
+- [ ] Add analytics and crash reporting if you want them (neither is in the app yet).
+- [ ] Test a sandbox purchase, a restore, and a cancel on a real iPhone.
+

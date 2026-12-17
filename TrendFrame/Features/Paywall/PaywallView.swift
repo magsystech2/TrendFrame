@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// TrendFrame Pro paywall. Purchases are simulated for V1. Replace `purchase()` with
-/// StoreKit 2 (`Product.products(for:)` + `product.purchase()`) using `plan.productID`.
+/// TrendFrame Pro paywall. Prices, the free trial and purchases come from StoreKit 2 through
+/// `PurchaseStore`. Debug builds without StoreKit products fall back to a demo purchase.
 ///
 /// Layout: hero, a compact two-column benefit grid, then the plans, so every plan
 /// (and the BEST VALUE highlight) is visible without scrolling, even on iPhone SE.
@@ -9,11 +9,15 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
 
-    @State private var selected: SubscriptionPlan = .yearly
+    /// Weekly with its free trial starts selected: the plan most people choose in this category.
+    /// Yearly keeps the BEST VALUE tag at the top of the list.
+    @State private var selected: SubscriptionPlan = .weekly
     @State private var isPurchasing = false
     @State private var isRestoring = false
     @State private var didPurchase = false
     @State private var restoreMessage: String?
+    @State private var purchaseMessage: String?
+    private let store = PurchaseStore.shared
     @Namespace private var selection
 
     private struct Feature: Identifiable {
@@ -70,6 +74,16 @@ struct PaywallView: View {
         } message: {
             Text(restoreMessage ?? "")
         }
+        .alert("Purchase Problem", isPresented: Binding(
+            get: { purchaseMessage != nil },
+            set: { if !$0 { purchaseMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(purchaseMessage ?? "")
+        }
+        // Reload the plans if the first try failed (no connection at launch, for example).
+        .task { if store.loadState != .loaded { await store.loadProducts() } }
     }
 
     // MARK: Sections
@@ -175,11 +189,11 @@ struct PaywallView: View {
                 .foregroundStyle(isSelected ? Color.brandOnDark : .white.opacity(0.35))
             VStack(alignment: .leading, spacing: 2) {
                 Text(plan.title).font(.headline)
-                Text(plan.perWeekLabel).font(.subheadline).foregroundStyle(.white.opacity(0.6))
+                Text(store.rowSubtitle(for: plan)).font(.subheadline).foregroundStyle(.white.opacity(0.6))
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 1) {
-                Text(plan.price).font(.title3.weight(.bold))
+                Text(store.price(for: plan)).font(.title3.weight(.bold))
                 Text("per \(plan.period)").font(.caption).foregroundStyle(.white.opacity(0.6))
             }
         }
@@ -199,7 +213,7 @@ struct PaywallView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if let badge = plan.badge {
+            if let badge = store.badge(for: plan) {
                 Text(badge)
                     .font(.caption2.weight(.heavy))
                     .tracking(0.4)
@@ -216,15 +230,25 @@ struct PaywallView: View {
     private var purchaseBar: some View {
         VStack(spacing: 8) {
             PrimaryButton(
-                title: didPurchase ? "You're Pro!" : "Continue with \(selected.title)",
+                title: didPurchase ? "You're Pro!" : store.ctaTitle(for: selected),
                 systemImage: didPurchase ? "checkmark" : nil,
                 isLoading: isPurchasing
             ) {
                 Task { await purchase() }
             }
-            .disabled(didPurchase || isRestoring)
+            .disabled(didPurchase || isRestoring || !store.canPurchase)
 
-            Text("\(selected.price)/\(selected.period), auto-renews. Cancel anytime. Demo build: no charge.")
+            if !store.canPurchase {
+                // A release build can only buy what the App Store returned: say so, and offer a retry.
+                Button("Plans can't load right now. Tap to try again.") {
+                    Task { await store.loadProducts() }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.brandOnDark)
+                .frame(minHeight: 44)
+            }
+
+            Text(billingNote)
                 .font(.caption2)
                 .foregroundStyle(.white.opacity(0.55))
                 .multilineTextAlignment(.center)
@@ -232,8 +256,8 @@ struct PaywallView: View {
             HStack(spacing: 4) {
                 footerButton(isRestoring ? "Restoring…" : "Restore Purchases") { Task { await restore() } }
                     .disabled(isPurchasing || isRestoring || didPurchase)
-                footerLink("Terms", url: "https://example.com/terms")
-                footerLink("Privacy", url: "https://example.com/privacy")
+                footerLink("Terms", url: AppLinks.terms.absoluteString)
+                footerLink("Privacy", url: AppLinks.privacy.absoluteString)
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(.white.opacity(0.7))
@@ -274,31 +298,53 @@ struct PaywallView: View {
         }
     }
 
-    // MARK: Simulated StoreKit
+    /// The small print under the button: the price after any trial, how it renews and how to stop it.
+    private var billingNote: String {
+        var text = "\(store.billingLine(for: selected)) Manage or cancel in your Apple Account settings."
+        #if DEBUG
+        if store.products.isEmpty { text += " Demo build: no charge." }
+        #endif
+        return text
+    }
+
+    // MARK: StoreKit
 
     @MainActor
     private func purchase() async {
+        guard !isPurchasing else { return }
         isPurchasing = true
-        try? await Task.sleep(nanoseconds: 1_200_000_000)
-        isPurchasing = false
-        app.isPro = true
-        // Pro pays for 4K: make it the default export (changeable in Settings).
-        app.exportQuality = .uhd4K
-        didPurchase = true
-        try? await Task.sleep(nanoseconds: 800_000_000)
-        dismiss()
+        defer { isPurchasing = false }
+        do {
+            switch try await store.purchase(selected) {
+            case .purchased:
+                // Pro pays for 4K: make it the default export (changeable in Settings).
+                app.exportQuality = .uhd4K
+                didPurchase = true
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                dismiss()
+            case .pending:
+                purchaseMessage = "Your purchase is waiting for approval. TrendFrame Pro turns on as soon as it goes through."
+            case .cancelled:
+                break
+            }
+        } catch {
+            purchaseMessage = error.localizedDescription
+        }
     }
 
     @MainActor
     private func restore() async {
+        guard !isRestoring else { return }
         isRestoring = true
-        try? await Task.sleep(nanoseconds: 700_000_000)
-        isRestoring = false
-        // Demo: there is nothing to restore unless Pro is already active.
-        if app.isPro {
-            dismiss()
-        } else {
-            restoreMessage = "No previous TrendFrame Pro purchase was found for this Apple Account."
+        defer { isRestoring = false }
+        do {
+            if try await store.restore() {
+                dismiss()
+            } else {
+                restoreMessage = "No previous TrendFrame Pro purchase was found for this Apple Account."
+            }
+        } catch {
+            purchaseMessage = error.localizedDescription
         }
     }
 }

@@ -25,9 +25,14 @@ struct PhotoFraming: Equatable, Hashable, Sendable {
     static let aspect: Double = 9.0 / 16.0
     /// The most it zooms in, however large the photo is.
     static let zoomLimit: Double = 4
-    /// The narrowest window, in photo pixels: at 540 px the export upscales it by 2× to 1080 p.
-    /// Zooming further would only show enlarged pixels.
+    /// The narrowest window, in photo pixels, that still exports sharply: at 540 px the export
+    /// upscales it by 2× to 1080 p. Zooming past it only shows enlarged pixels, but people expect
+    /// to be able to zoom, so this only sets how far a large photo goes (see `guaranteedZoom`).
     static let minWindowWidth: Double = 540
+    /// Every photo zooms at least this far, even a small one (a screenshot, a meme, a photo sent
+    /// through a chat app). Before, a photo under 960 px tall could not zoom at all, and a
+    /// pinch did nothing with no word why.
+    static let guaranteedZoom: Double = 3
 
     /// Within a thousandth of the automatic crop: the photo is used as it is.
     var isIdentity: Bool {
@@ -43,21 +48,18 @@ struct PhotoFraming: Equatable, Hashable, Sendable {
         return CGSize(width: width, height: width / aspect)
     }
 
-    /// The furthest this photo zooms in: 4×, or less when the window would get narrower than
-    /// `minWindowWidth` pixels. 1 for a small photo, which does not zoom at all.
+    /// The furthest this photo zooms in: up to 4× while the window stays at least `minWindowWidth`
+    /// pixels wide, and never less than `guaranteedZoom`, however small the photo is.
     static func maxZoom(photoSize: CGSize) -> Double {
         let base = baseWindow(photoSize: photoSize)
         guard base.width > 0 else { return 1 }
-        return max(1, min(zoomLimit, Double(base.width) / minWindowWidth))
+        return min(zoomLimit, max(guaranteedZoom, Double(base.width) / minWindowWidth))
     }
 
-    /// Whether dragging or pinching could change anything: false only for a photo so small that
-    /// it neither zooms nor has any spare width or height around the 9:16 window.
+    /// Whether dragging or pinching could change anything: true for any photo with a size, since
+    /// every photo zooms.
     static func hasRoom(photoSize: CGSize) -> Bool {
-        let base = baseWindow(photoSize: photoSize)
-        guard base.width > 0 else { return false }
-        return maxZoom(photoSize: photoSize) > 1.001
-            || base.width < photoSize.width - 1 || base.height < photoSize.height - 1
+        baseWindow(photoSize: photoSize).width > 0
     }
 
     /// `zoom` kept in range for this photo; 1 if it isn't a number.

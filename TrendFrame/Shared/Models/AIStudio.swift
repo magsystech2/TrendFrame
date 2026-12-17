@@ -1,5 +1,12 @@
 import Foundation
 
+/// Whether the AI tab shows the real studio. Off for launch: the studio is simulated (the prompt
+/// picks a template and the phone renders it), which shouldn't be sold as AI. The tab shows a
+/// Coming soon screen instead. Turn this on once a real Kling / Seedance backend exists.
+enum AIStudioAvailability {
+    static let isLive = false
+}
+
 // MARK: - Models
 
 /// The cloud video models AI Studio can route to. Only the choice and its price are real for now:
