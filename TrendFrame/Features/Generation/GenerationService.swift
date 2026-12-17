@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UIKit
 
 // MARK: - Contract
 
@@ -8,17 +9,35 @@ struct GenerationRequest: @unchecked Sendable {
     let template: MotionTemplate
     let image: CGImage
     let quality: ExportQuality
+    /// The plan at generation time (true on the free plan). The finish draws the watermark
+    /// over the clean master; it is never baked into the master.
     let watermark: Bool
     /// Pro users skip the (simulated) queue.
     let priority: Bool
+    /// What the clip is finished with: the look chosen on the template screen, or on
+    /// "Export again" the shown clip's finish.
+    let finish: ClipFinish
+    /// What the photo has had done to it (Restore, Colorize) and the faces and seed that place
+    /// Old photo's marks (amendment P.5). The image above is already the processed photo: the
+    /// mock and a provider adapter ignore the fixes and only carry them to the clip, while the
+    /// finish draws the print from `photoInfo.print`.
+    var photoInfo: ClipPhotoInfo = .unknown
 }
 
 /// Files produced by a finished generation (names are relative to `ClipStorage.directory`).
 struct GenerationOutput: Sendable {
+    /// The finished file, or the master when no finish was needed.
     let videoFileName: String
     let thumbnailFileName: String
+    /// The clean master every later finish starts from: no look, no text, no watermark.
+    let masterFileName: String
+    /// The finish `videoFileName` shows, as `Clip.finishData` stores it: nil for identity.
+    let finishData: Data?
     let duration: Double
     let pixelSize: CGSize
+
+    /// Every library file the generation made, to remove when nobody saves the clip.
+    var allFileNames: Set<String> { Set([videoFileName, thumbnailFileName, masterFileName]) }
 }
 
 enum GenerationStage: Int, CaseIterable, Sendable {
@@ -62,16 +81,85 @@ enum GenerationEvent: Sendable {
     case completed(GenerationOutput)
 }
 
-/// The seam for the real backend. A Supabase + Kling/Seedance implementation would:
-/// upload the photo, enqueue a job, then stream job status as `.progress` events and
-/// finally download the MP4 and emit `.completed`.
+enum GenerationError: LocalizedError, Equatable {
+    /// The app left the foreground while the clip was being finished. The finish draws on the
+    /// GPU, which iOS refuses to apps in the background, so the run stops;
+    /// `GenerationFlowView` runs it again when the app is back.
+    case interrupted
+
+    var errorDescription: String? {
+        "TrendFrame was in the background, so your video couldn't be finished. Try again."
+    }
+}
+
+/// The seam for the real backend. A Supabase + Kling/Seedance implementation would upload the
+/// photo, enqueue a job and stream job status as `.progress` events (0–0.86). It would then
+/// download the MP4 to `tmp/`, move it into the library as the master `<id>-master.mp4`, run
+/// `finishMaster` exactly as the mock does (0.86–1) and emit `.completed`. Nothing in the
+/// finish depends on how the master was made.
 protocol VideoGenerationService: Sendable {
     func generate(_ request: GenerationRequest) -> AsyncThrowingStream<GenerationEvent, Error>
 }
 
+extension VideoGenerationService {
+    /// Steps 2 and 3 of every generation, from a master already in the library: the finished
+    /// video (the look, any text and the watermark, drawn by `FinishExporter`) when
+    /// `videoFileName` is set, then the thumbnail. Each renders to `tmp/` and moves into the
+    /// library once complete. Reports the finished video's 0...1 progress.
+    ///
+    /// Both draw on the GPU, which iOS refuses to apps in the background, and a refused frame
+    /// is no error the export sees: it would be saved black. So they never run in the
+    /// background: leaving the app cancels them and throws `GenerationError.interrupted`.
+    static func finishMaster(
+        _ job: FinishJob,
+        videoFileName: String?,
+        thumbnailFileName: String,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws {
+        try await inForeground {
+            if let videoFileName {
+                let partialURL = ClipStorage.temporaryURL(for: videoFileName)
+                try await FinishExporter.exportVideo(job, to: partialURL, progress: progress)
+                try Task.checkCancellation()
+                try ClipStorage.moveIntoLibrary(partialURL, as: videoFileName)
+            }
+            let partialURL = ClipStorage.temporaryURL(for: thumbnailFileName)
+            try await FinishExporter.writeThumbnail(job, to: partialURL)
+            try Task.checkCancellation()
+            try ClipStorage.moveIntoLibrary(partialURL, as: thumbnailFileName)
+        }
+    }
+
+    /// Runs `work` while the app is in the foreground: it is cancelled, and this throws
+    /// `GenerationError.interrupted`, if the app is in the background or goes there before
+    /// `work` ends.
+    private static func inForeground(_ work: @escaping @Sendable () async throws -> Void) async throws {
+        let left = Flag()
+        let task = Task { try await work() }
+        let observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+        ) { _ in
+            left.raise()
+            task.cancel()
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        // Checked once the observer is in place, so no move to the background is missed.
+        if await MainActor.run(body: { UIApplication.shared.applicationState == .background }) {
+            left.raise()
+            task.cancel()
+        }
+        do {
+            try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+        } catch {
+            throw left.isRaised ? GenerationError.interrupted : error
+        }
+    }
+}
+
 // MARK: - Mock
 
-/// Simulates a cloud job (4–8 s, faster with priority) while rendering a real MP4 locally.
+/// Simulates a cloud job (4–8 s, faster with priority) while rendering a real MP4 locally:
+/// a clean master, as a cloud model would deliver it, then the finish over it.
 struct MockGenerationService: VideoGenerationService {
     func generate(_ request: GenerationRequest) -> AsyncThrowingStream<GenerationEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -82,7 +170,7 @@ struct MockGenerationService: VideoGenerationService {
                     }
                     // If the consumer is already gone (cancelled), nobody will save this clip.
                     if case .terminated = continuation.yield(.completed(output)) {
-                        ClipStorage.remove(output.videoFileName, output.thumbnailFileName)
+                        ClipStorage.remove(Array(output.allFileNames))
                     }
                     continuation.finish()
                 } catch {
@@ -98,29 +186,58 @@ struct MockGenerationService: VideoGenerationService {
         report: @escaping @Sendable (GenerationStage, Double) -> Void
     ) async throws -> GenerationOutput {
         let simulatedDuration = request.priority ? Double.random(in: 4...5) : Double.random(in: 5.5...8)
+        let config = request.template.modelConfig
+        // The finish draws the look, the text and the watermark over the master. With none of
+        // them the master is the video, and only the thumbnail is made from it.
+        let needsFinish = request.watermark || !request.finish.isIdentity
         let id = UUID().uuidString
-        let videoName = "\(id).mp4"
-        let thumbName = "\(id).jpg"
+        let masterName = "\(id)-master.mp4"
+        let finishedNames = ClipStorage.newFinishedNames(stem: id)
+        let videoName = needsFinish ? finishedNames.video : masterName
+        let thumbName = finishedNames.thumbnail
+        // The master is clean on every plan: the finish draws the watermark.
         let settings = VideoRenderer.Settings(
             size: request.quality.pixelSize,
             duration: request.template.duration,
-            watermark: request.watermark
+            watermark: false
+        )
+        let job = FinishJob(
+            master: ClipStorage.url(for: masterName),
+            finish: request.finish,
+            drawsWatermark: request.watermark,
+            tuning: LookTuning(templateID: request.template.id),
+            thumbnailTime: MotionEngine.thumbnailTime(for: config),
+            // The print moves with the picture and keeps off the photo's faces (amendment P.5),
+            // exactly as every later re-finish of the clip will draw it.
+            motionConfig: config,
+            print: request.photoInfo.print
         )
 
-        // The real render runs in parallel with the simulated "server" clock. It writes to a
-        // temporary file that only moves into the library once complete, so a kill mid-render
-        // never leaves a half-written video behind.
-        let partialURL = ClipStorage.temporaryURL(for: videoName)
+        // The real render runs in parallel with the simulated "server" clock: the master, then
+        // the finish and the thumbnail. Each is written to a temporary file that only moves into
+        // the library once complete, so a kill mid-render never leaves a half-written video
+        // behind. The finish overlaps the clock too, so it rarely adds to the wait.
+        let masterPartialURL = ClipStorage.temporaryURL(for: masterName)
         let renderProgress = ProgressBox()
         let render = Task.detached(priority: .userInitiated) {
             do {
+                // The master is 80% of the render when a finish follows, and all of it otherwise.
                 try await VideoRenderer.render(
                     image: request.image,
-                    config: request.template.modelConfig,
+                    config: config,
                     settings: settings,
-                    to: partialURL,
-                    progress: { renderProgress.value = $0 }
+                    to: masterPartialURL,
+                    progress: { renderProgress.value = needsFinish ? 0.8 * $0 : $0 }
                 )
+                try Task.checkCancellation()
+                try ClipStorage.moveIntoLibrary(masterPartialURL, as: masterName)
+                try await Self.finishMaster(
+                    job,
+                    videoFileName: needsFinish ? videoName : nil,
+                    thumbnailFileName: thumbName,
+                    progress: { renderProgress.value = 0.8 + 0.2 * $0 }
+                )
+                renderProgress.value = 1
             } catch {
                 renderProgress.fail() // stop the progress loop so the error surfaces right away
                 throw error
@@ -142,27 +259,24 @@ struct MockGenerationService: VideoGenerationService {
             }
             try await render.value
             try Task.checkCancellation()
-            try ClipStorage.moveIntoLibrary(partialURL, as: videoName)
-
-            if let still = VideoRenderer.still(
-                image: request.image, config: request.template.modelConfig,
-                at: MotionEngine.thumbnailTime(for: request.template.modelConfig),
-                size: CGSize(width: 540, height: 960)
-            ) {
-                try VideoRenderer.writeJPEG(still, to: ClipStorage.url(for: thumbName))
-            }
-            try Task.checkCancellation()
             report(.finishing, 1)
         } catch {
+            // Let the render stop before cleaning up, so no file it was about to move in
+            // lands in the library afterwards.
             render.cancel()
-            try? FileManager.default.removeItem(at: partialURL)
-            ClipStorage.remove(videoName, thumbName)
+            _ = await render.result
+            for name in [masterName, finishedNames.video, thumbName] {
+                try? FileManager.default.removeItem(at: ClipStorage.temporaryURL(for: name))
+            }
+            ClipStorage.remove([masterName, videoName, thumbName])
             throw error
         }
 
         return GenerationOutput(
             videoFileName: videoName,
             thumbnailFileName: thumbName,
+            masterFileName: masterName,
+            finishData: request.finish.isIdentity ? nil : request.finish.encoded(),
             duration: request.template.duration,
             pixelSize: request.quality.pixelSize
         )
@@ -183,4 +297,14 @@ private final class ProgressBox: @unchecked Sendable {
     var failed: Bool { lock.withLock { _failed } }
 
     func fail() { lock.withLock { _failed = true } }
+}
+
+/// A thread-safe flag that is only ever raised.
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var raised = false
+
+    var isRaised: Bool { lock.withLock { raised } }
+
+    func raise() { lock.withLock { raised = true } }
 }

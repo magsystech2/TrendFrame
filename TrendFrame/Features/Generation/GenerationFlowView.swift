@@ -7,6 +7,11 @@ import UIKit
 struct GenerationFlowView: View {
     let template: MotionTemplate
     let photo: UIImage
+    /// What the clip is finished with: the look chosen on the template screen.
+    let finish: ClipFinish
+    /// The fixes baked into `photo` and its print context (`PhotoSession.appliedFixes` and
+    /// `printContext`). "Export again" keeps them: it re-runs with the same processed photo.
+    let photoInfo: ClipPhotoInfo
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -15,8 +20,17 @@ struct GenerationFlowView: View {
 
     @State private var model = GenerationViewModel()
     @State private var attempt = 0
+    /// Set by "Export again": the shown clip's finish, which the new run keeps.
+    @State private var exportFinish: ClipFinish?
     @State private var interruptedInBackground = false
     @Namespace private var card
+
+    init(template: MotionTemplate, photo: UIImage, finish: ClipFinish = .identity, photoInfo: ClipPhotoInfo = .unknown) {
+        self.template = template
+        self.photo = photo
+        self.finish = finish
+        self.photoInfo = photoInfo
+    }
 
     var body: some View {
         ZStack {
@@ -29,6 +43,8 @@ struct GenerationFlowView: View {
                     progress: model.progress,
                     isPriority: app.isPro,
                     cardNamespace: card,
+                    look: runFinish.look,
+                    print: photoInfo.print,
                     onCancel: {
                         model.cancel()
                         dismiss()
@@ -41,7 +57,11 @@ struct GenerationFlowView: View {
                     clip: clip,
                     cardNamespace: card,
                     onDone: { dismiss() },
-                    onExportAgain: { attempt += 1 }
+                    onExportAgain: {
+                        // Same photo and finish (an edit still rendering included), current plan.
+                        exportFinish = clip.pendingFinish ?? clip.finish
+                        attempt += 1
+                    }
                 )
                 .transition(.opacity)
 
@@ -51,7 +71,7 @@ struct GenerationFlowView: View {
             }
         }
         .task(id: attempt) {
-            await model.run(template: template, photo: photo, app: app, context: modelContext)
+            await model.run(template: template, photo: photo, finish: runFinish, photoInfo: photoInfo, app: app, context: modelContext)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background, model.isRunning { interruptedInBackground = true }
@@ -69,10 +89,15 @@ struct GenerationFlowView: View {
         .preferredColorScheme(.dark)
     }
 
-    /// iOS can stop the video encoder while the app is in the background. If that is
-    /// what failed the run, start it again quietly instead of showing an error.
+    /// The finish the current run uses: the template screen's, until "Export again" carries
+    /// the shown clip's.
+    private var runFinish: ClipFinish { exportFinish ?? finish }
+
+    /// iOS can stop the video encoder while the app is in the background, and refuses the
+    /// GPU the finish draws with. If that is what failed the run, start it again quietly
+    /// instead of showing an error.
     private func retryIfInterrupted() {
-        guard interruptedInBackground, scenePhase == .active, model.isFailed else { return }
+        guard interruptedInBackground || model.wasInterrupted, scenePhase == .active, model.isFailed else { return }
         interruptedInBackground = false
         attempt += 1
     }

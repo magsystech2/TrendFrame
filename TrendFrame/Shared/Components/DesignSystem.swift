@@ -116,6 +116,18 @@ struct TagBadge: View {
     }
 }
 
+/// A small lock on a template the user can see but not use until they subscribe.
+struct ProLockChip: View {
+    var body: some View {
+        Image(systemName: "lock.fill")
+            .font(.caption.weight(.heavy))
+            .foregroundStyle(.white)
+            .frame(width: 30, height: 30)
+            .background(Color.black.opacity(0.72), in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
 extension MotionTemplate {
     /// The single most important badge for a card.
     var primaryBadge: TagBadge.Kind? {

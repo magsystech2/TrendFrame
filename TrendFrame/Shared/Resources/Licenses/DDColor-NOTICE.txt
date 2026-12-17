@@ -1,0 +1,56 @@
+NOTICE: DDColorTiny.mlpackage
+
+DDColorTiny.mlpackage (version 1.0) is a Core ML conversion of DDColor-tiny.
+
+Paper: Xiaoyang Kang, Tao Yang, Wenqi Ouyang, Peiran Ren, Lingzhi Li, Xuansong Xie. "DDColor: Towards
+Photo-Realistic Image Colorization via Dual Decoders". ICCV 2023.
+
+Licence: Apache License 2.0, for both the code and the weights. The full text is in [LICENSE](LICENSE), which is
+the upstream LICENSE file, unchanged.
+
+Sources
+
+- Model code: https://github.com/piddnad/DDColor at commit `2adb63f2656ac41cbdf7b894cddd94121a3faf13`.
+- Weights: https://huggingface.co/piddnad/ddcolor_paper_tiny at commit `cf9fd99c1d7472689ec7413441c1b799a51866a3`.
+  - File `pytorch_model.bin`, 220,372,845 bytes, SHA-256 `8a1277bc90a1bfbb6d2d83933a9a6bc821931879ca93e26e4fcec12165d41fce`.
+  - File `config.json`, SHA-256 `9be44eebc1e7043d02d0f9ef66552f16bef04904e9c96b8c2fc82b3a2243d0de`.
+
+Modifications
+
+The changes are listed in the order the conversion applies them. Scripts are in `convert/`.
+
+1. Imports: the four `basicsr.archs.ddcolor_arch_utils` imports in `ddcolor/model.py` became relative
+   imports. Nothing else in the model code was changed.
+   - `unet.py`, `convnext.py`, `transformer_utils.py` and `position_encoding.py` are used byte for byte.
+   - `ddcolor/pipeline.py` (OpenCV) and `util.py` (scikit-image) are not used.
+2. Weight loading: the checkpoint is loaded with `weights_only=True` and `strict=True` (upstream uses
+   `strict=False`). No keys were missing or unexpected.
+3. Spectral norm folded: the 8 spectral-normalised layers (`last_norm="Spectral"`) have the normalisation
+   folded into their weights for inference (`remove_spectral_norm` in eval mode).
+4. Hooks flattened: the forward hooks that pass encoder features to the decoder were replaced with explicit
+   feature passing. The unused ConvNeXt classification head is skipped.
+5. 1-channel input wrapper: the model takes one gray channel (`gray`, 1x1x512x512). Inside the model it is
+   repeated to 3 channels and normalised with the ImageNet mean and std, as upstream does. This matches the
+   3-channel original to within 4.9e-4 in ab.
+6. Equivalent rewrites:
+   - The sine positional encodings are stored as small separable tables.
+   - `einsum` is written as `matmul`.
+   - The final 1x1 refine convolution is folded into the last upsampling step, which avoids two very large
+     intermediate tensors.
+   - Before compression, the Core ML FP32 model matches the PyTorch original to 0.016 in ab.
+7. No output clamp: `ab` is returned as the network computes it. The app applies a soft chroma cap in
+   post-processing.
+8. Weight compression: per-tensor 8-bit k-means palettization (Core ML `constexpr_lut_to_dense`, iOS 17).
+   - Applied to 160 weight tensors with 54.7M weights.
+   - Kept dense: biases, the positional-encoding tables, `query_embed`, `query_feat` and the folded `q_scaled_1`.
+   - Compute precision stays Float32.
+   - The package is 56.35 MB; the original FP32 conversion is 220 MB.
+9. Metadata: author, licence, version and input/output descriptions were added.
+
+Pre- and post-processing are not part of the model. They are described in INTEGRATION.md and implemented in
+`swift/DDColorizer.swift`.
+
+Attribution text for the app
+
+> Photo colorization uses DDColor (Kang et al., ICCV 2023, https://github.com/piddnad/DDColor),
+> licensed under the Apache License 2.0. Model converted to Core ML and compressed for on-device use.

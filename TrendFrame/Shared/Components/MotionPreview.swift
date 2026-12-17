@@ -155,6 +155,8 @@ extension FrameBlend {
 /// Caches the procedurally drawn sample artwork per template (it's drawn once, on demand).
 @MainActor
 enum ArtworkCache {
+    /// The 432×768 artwork, drawn once per template and shared by `image(for:)` and `cgImage(for:)`.
+    private static var artwork: [String: CGImage] = [:]
     private static var thumbnails: [String: Image] = [:]
     /// Full-size samples are 15 MB each, so only the last few are kept (and the system can
     /// drop them under memory pressure).
@@ -167,11 +169,19 @@ enum ArtworkCache {
     /// Small artwork for cards and previews.
     static func image(for template: MotionTemplate) -> Image {
         if let cached = thumbnails[template.id] { return cached }
-        let image = SampleArtwork.make(palette: template.palette.map(\.rgb), style: template.artwork,
-                                       size: CGSize(width: 432, height: 768))
-            .map { Image(decorative: $0, scale: 1) } ?? Image(systemName: "photo")
+        let image = cgImage(for: template).map { Image(decorative: $0, scale: 1) } ?? Image(systemName: "photo")
         thumbnails[template.id] = image
         return image
+    }
+
+    /// The same 432×768 artwork as `image(for:)`, as a bitmap: what the look preview
+    /// (`FinishedMotionPreview`) and the look chips draw when no photo is chosen yet.
+    static func cgImage(for template: MotionTemplate) -> CGImage? {
+        if let cached = artwork[template.id] { return cached }
+        let drawn = SampleArtwork.make(palette: template.palette.map(\.rgb), style: template.artwork,
+                                       size: CGSize(width: 432, height: 768))
+        if let drawn { artwork[template.id] = drawn }
+        return drawn
     }
 
     /// Full-resolution sample photo for "Try a sample", if it's already been drawn.

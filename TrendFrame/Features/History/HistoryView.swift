@@ -2,12 +2,17 @@ import SwiftData
 import SwiftUI
 
 /// Previously generated clips, grouped by day. Persisted with SwiftData.
+///
+/// A clip whose edit is rendering shows a progress ring on its cell and can't be shared until
+/// the new file lands; **Edit…** in its menu opens the detail screen straight in the editor
+/// (spec §2.4, §9.5).
 struct HistoryView: View {
     var onCreate: () -> Void
 
     @Query(sort: \Clip.createdAt, order: .reverse) private var clips: [Clip]
     @Environment(\.modelContext) private var modelContext
-    @State private var path: [Clip] = []
+    @Environment(FinishCoordinator.self) private var finishCoordinator
+    @State private var path: [ClipRoute] = []
     @State private var pendingDeletion: Clip?
 
     private let columns = [GridItem(.adaptive(minimum: 104, maximum: 180), spacing: 10)]
@@ -22,8 +27,8 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
-            .navigationDestination(for: Clip.self) { clip in
-                ClipDetailView(clip: clip)
+            .navigationDestination(for: ClipRoute.self) { route in
+                ClipDetailView(clip: route.clip, startEditing: route.startEditing)
             }
         }
         // History can be cleared from Settings while a clip is open here.
@@ -55,20 +60,11 @@ struct HistoryView: View {
                             .foregroundStyle(.secondary)
                         LazyVGrid(columns: columns, spacing: 10) {
                             ForEach(group.clips) { clip in
-                                NavigationLink(value: clip) {
-                                    ClipCell(clip: clip)
-                                }
-                                .buttonStyle(PressableButtonStyle())
-                                .contextMenu {
-                                    ShareLink(item: clip.videoURL) {
-                                        Label("Share", systemImage: "square.and.arrow.up")
-                                    }
-                                    Button(role: .destructive) {
-                                        pendingDeletion = clip
-                                    } label: {
-                                        Label("Delete…", systemImage: "trash")
-                                    }
-                                }
+                                ClipGridItem(
+                                    clip: clip,
+                                    onEdit: { path.append(ClipRoute(clip: clip, startEditing: true)) },
+                                    onDelete: { pendingDeletion = clip }
+                                )
                             }
                         }
                     }
@@ -113,15 +109,59 @@ struct HistoryView: View {
         return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
     }
 
+    /// Removes the clip with every file it owns: its video, its thumbnail and its master. Its
+    /// edit stops first, so nothing of it lands afterwards.
     private func delete(_ clip: Clip) {
-        ClipStorage.remove(clip.videoFileName, clip.thumbnailFileName)
+        finishCoordinator.cancel(clipID: clip.id)
+        ClipStorage.remove(Array(clip.allFileNames))
         withAnimation { modelContext.delete(clip) }
         try? modelContext.save()
     }
 }
 
+/// A detail screen to push: the clip, and whether it opens the editor at once.
+private struct ClipRoute: Hashable {
+    let clip: Clip
+    var startEditing = false
+}
+
+/// A grid cell and its menu. It reads the coordinator itself, so a progress tick redraws this
+/// cell and no other part of History.
+private struct ClipGridItem: View {
+    let clip: Clip
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+
+    @Environment(FinishCoordinator.self) private var coordinator
+
+    var body: some View {
+        NavigationLink(value: ClipRoute(clip: clip)) {
+            ClipCell(clip: clip, state: coordinator.state(for: clip.id), progress: coordinator.shownProgress(for: clip))
+        }
+        .buttonStyle(PressableButtonStyle())
+        .contextMenu {
+            Button(action: onEdit) {
+                Label("Edit…", systemImage: "slider.horizontal.3")
+            }
+            .disabled(coordinator.isMasterMissing(clip))
+            // The file is about to be replaced: sharing it now would hand out the old one.
+            ShareLink(item: clip.videoURL) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+            .disabled(coordinator.shownProgress(for: clip) != nil)
+            Button(role: .destructive, action: onDelete) {
+                Label("Delete…", systemImage: "trash")
+            }
+        }
+    }
+}
+
 private struct ClipCell: View {
     let clip: Clip
+    /// The clip's edit: nil when nothing is pending.
+    let state: FinishCoordinator.JobState?
+    /// 0...1 while the edit renders.
+    let progress: Double?
 
     var body: some View {
         ClipThumbnail(url: clip.thumbnailURL)
@@ -152,14 +192,42 @@ private struct ClipCell: View {
                     .background(.black.opacity(0.45), in: Capsule())
                     .padding(6)
             }
+            .overlay(alignment: .bottomTrailing) { editStatus }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .accessibilityElement(children: .combine)
+    }
+
+    /// A 22 pt determinate ring while the edit renders; a warning mark when it failed.
+    @ViewBuilder
+    private var editStatus: some View {
+        if let progress {
+            ProgressRing(progress: progress, lineWidth: 2.5)
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .padding(5)
+                .background(.black.opacity(0.45), in: Circle())
+                .padding(6)
+                .accessibilityElement()
+                .accessibilityLabel("Saving your edit")
+                .accessibilityValue("\(ProgressRing.percent(progress)) percent")
+        } else if case .failed? = state {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.orange)
+                .frame(width: 22, height: 22)
+                .padding(5)
+                .background(.black.opacity(0.45), in: Circle())
+                .padding(6)
+                .accessibilityElement()
+                .accessibilityLabel("Edit failed")
+        }
     }
 }
 
 #Preview {
     HistoryView(onCreate: {})
         .environment(AppModel())
+        .environment(FinishCoordinator())
         .modelContainer(for: Clip.self, inMemory: true)
 }

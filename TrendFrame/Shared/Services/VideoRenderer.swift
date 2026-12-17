@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreGraphics
-import CoreText
 import CoreVideo
 import Foundation
 import ImageIO
@@ -54,6 +53,9 @@ enum VideoRenderer {
                 AVVideoAverageBitRateKey: bitrate,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
             ],
+            // Tagged BT.709, like the finish's composition and export, so no player has to guess
+            // how to decode the master (the finish reads it as BT.709).
+            AVVideoColorPropertiesKey: FinishComposition.bt709ColorProperties,
         ])
         input.expectsMediaDataInRealTime = false
 
@@ -72,7 +74,7 @@ enum VideoRenderer {
         }
         writer.startSession(atSourceTime: .zero)
 
-        let watermark = settings.watermark ? makeWatermark(frameWidth: settings.size.width) : nil
+        let watermark = settings.watermark ? watermarkBadge(for: settings.size) : nil
         // Rounded, not truncated: 4.1 s × 30 fps is 122.99999…, which must still be 123 frames.
         let frameCount = max(1, Int((settings.duration * Double(settings.fps)).rounded()))
         // The template's color grade (and any focus-pull blur) is the same on every frame:
@@ -152,22 +154,35 @@ enum VideoRenderer {
 
     /// Draws one frame: the photo aspect-filled into the 9:16 canvas (the automatic vertical
     /// crop) under the template's camera move and effects, then the watermark if needed.
-    /// `photo` already has the template's grade (see `CGFrameRenderer.prepare`).
+    /// `photo` already has the template's grade (see `CGFrameRenderer.prepare`), and
+    /// `watermark` is `watermarkBadge(for: size)`.
     static func drawFrame(in ctx: CGContext, photo: PreparedPhoto, config: ModelConfig, at t: Double, size: CGSize, watermark: CGImage?) {
         CGFrameRenderer.draw(FrameComposer.ops(for: config, at: t, size: size), photo: photo, in: ctx, size: size)
 
         if let watermark {
-            // Bottom-right corner of the "safe for text" zone (see SafeZoneOverlay): left of
-            // the TikTok / Reels action buttons and above the caption area, so it stays visible.
-            // The context is y-up here.
+            // Where the finish puts it (`WatermarkBadge`): right edge at 0.80 W, bottom at
+            // 0.75 H, left of the TikTok / Reels action buttons and above the caption area, in
+            // the band text never enters. The bitmap starts on a whole pixel; the context is
+            // y-up here.
+            let placement = LayerPlacement(normalizedRect: WatermarkBadge.normalizedRect, renderSize: size)
             let rect = CGRect(
-                x: size.width * 0.80 - CGFloat(watermark.width),
-                y: size.height * 0.25,
+                x: placement.origin.x,
+                y: size.height - placement.origin.y - CGFloat(watermark.height),
                 width: CGFloat(watermark.width),
                 height: CGFloat(watermark.height)
             )
             ctx.draw(watermark, in: rect)
         }
+    }
+
+    /// The "▶ TrendFrame" badge for frames of `size`, made once per clip: the finish's own
+    /// `WatermarkBadge`, laid out in canonical units, so it is the same picture at every
+    /// resolution (at 1080p, pixel for pixel the badge this renderer always drew). Masters made
+    /// for the finish don't draw it: the finish does, last.
+    static func watermarkBadge(for size: CGSize) -> CGImage? {
+        let placement = LayerPlacement(normalizedRect: WatermarkBadge.normalizedRect, renderSize: size)
+        return WatermarkBadge.render(scale: size.height / SafeZone.canonicalSize.height,
+                                     fractionalOrigin: placement.fraction)
     }
 
     /// Renders a single still frame (used for history thumbnails).
@@ -188,33 +203,6 @@ enum VideoRenderer {
         }
         CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw RenderError.writerFailed("thumbnail") }
-    }
-
-    /// "▶ TrendFrame" badge with a soft shadow, drawn with CoreText.
-    static func makeWatermark(frameWidth: CGFloat) -> CGImage? {
-        let fontSize = frameWidth * 0.036
-        guard let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, fontSize, nil) else { return nil }
-        let text = NSAttributedString(string: "▶ TrendFrame", attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): font,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 0.88),
-        ])
-        let line = CTLineCreateWithAttributedString(text)
-        var ascent: CGFloat = 0, descent: CGFloat = 0
-        let lineWidth = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, nil))
-        let pad = fontSize * 0.5
-        let width = Int((lineWidth + pad * 2).rounded(.up))
-        let height = Int((ascent + descent + pad * 2).rounded(.up))
-
-        guard let ctx = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ) else { return nil }
-        ctx.setShadow(offset: CGSize(width: 0, height: -fontSize * 0.06), blur: fontSize * 0.3,
-                      color: CGColor(gray: 0, alpha: 0.6))
-        ctx.textPosition = CGPoint(x: pad, y: pad + descent)
-        CTLineDraw(line, ctx)
-        return ctx.makeImage()
     }
 }
 

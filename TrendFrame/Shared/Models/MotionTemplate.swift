@@ -22,6 +22,9 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
     let isNew: Bool
     /// Early-access templates are Pro-only.
     let isEarlyAccess: Bool
+    /// Free templates anyone can generate with (within the daily limit). Every other template is
+    /// Pro-only: free users see it and its preview, and can't use it until they subscribe.
+    let isFree: Bool
     /// Uses this week, for social proof on the cards.
     let weeklyUses: Int
     /// Cloud models that suit it, best first: a routing hint for the backend.
@@ -38,11 +41,15 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
         case isTrending = "is_trending"
         case isNew = "is_new"
         case isEarlyAccess = "is_early_access"
+        case isFree = "is_free"
         case weeklyUses = "weekly_uses"
         case providerHints = "provider_hints"
         case creditCost = "credit_cost"
         case modelConfig = "model_config"
     }
+
+    /// Only TrendFrame Pro can generate with it: early access, and everything not marked free.
+    var requiresPro: Bool { isEarlyAccess || !isFree }
 
     /// Clip length in seconds: what the preview loops over and the export runs for.
     var duration: Double { modelConfig.clipDuration }
@@ -71,6 +78,8 @@ extension MotionTemplate {
         isTrending = try c.decodeIfPresent(Bool.self, forKey: .isTrending) ?? false
         isNew = try c.decodeIfPresent(Bool.self, forKey: .isNew) ?? false
         isEarlyAccess = try c.decodeIfPresent(Bool.self, forKey: .isEarlyAccess) ?? false
+        // A row that doesn't say it is free is a Pro template.
+        isFree = try c.decodeIfPresent(Bool.self, forKey: .isFree) ?? false
         weeklyUses = try max(0, c.decodeIfPresent(Int.self, forKey: .weeklyUses) ?? 0)
         providerHints = try c.decodeIfPresent([Provider].self, forKey: .providerHints) ?? []
         creditCost = try max(1, c.decodeIfPresent(Int.self, forKey: .creditCost) ?? 1)
