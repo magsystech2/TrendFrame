@@ -54,14 +54,14 @@ struct SettingsView: View {
 
                 Section("About") {
                     LabeledContent("Version", value: Self.versionString)
-                    Link("Terms of Use", destination: URL(string: "https://example.com/terms")!)
-                    Link("Privacy Policy", destination: URL(string: "https://example.com/privacy")!)
+                    Link("Terms of Use", destination: AppLinks.terms)
+                    Link("Privacy Policy", destination: AppLinks.privacy)
                     NavigationLink("Acknowledgements") { AcknowledgementsView() }
                 }
 
                 #if DEBUG
                 Section {
-                    Toggle("Simulate Pro", isOn: $app.isPro)
+                    Toggle("Simulate Pro", isOn: $app.simulatesPro)
                     Button("Reset today's free videos") { app.resetDailyUsage() }
                 } header: {
                     Text("Developer")
