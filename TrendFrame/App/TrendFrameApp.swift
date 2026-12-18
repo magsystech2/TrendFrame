@@ -22,9 +22,14 @@ struct TrendFrameApp: App {
                 .environment(finishCoordinator)
                 // Load the plans, read what the App Store says is owned, and listen for changes.
                 .task { PurchaseStore.shared.start(app: appModel) }
-                // A subscription can lapse or be refunded while the app is in the background.
+                // Fetch this week's templates (at most once an hour; every failure keeps what we have).
+                .task { await CatalogStore.shared.refreshIfDue() }
+                // A subscription can lapse or be refunded while the app is in the background, and a
+                // new weekly drop may have landed.
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { Task { await PurchaseStore.shared.refreshEntitlements() } }
+                    guard phase == .active else { return }
+                    Task { await PurchaseStore.shared.refreshEntitlements() }
+                    Task { await CatalogStore.shared.refreshIfDue() }
                 }
         }
         // History is stored with SwiftData; video files live in Documents/Clips.

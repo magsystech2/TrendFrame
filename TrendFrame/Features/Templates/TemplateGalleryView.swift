@@ -36,11 +36,20 @@ struct TemplateGalleryView: View {
 
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
+    /// The catalog can be replaced by a newer download while the app is open. Reading its
+    /// `revision` here makes the gallery redraw when that happens.
+    private let catalog = CatalogStore.shared
+
+    private var templates: [MotionTemplate] {
+        _ = catalog.revision
+        return TemplateCatalog.all
+    }
+
     /// The hero: this week's top trend. Nil only if the catalog is empty.
-    private var featured: MotionTemplate? { TemplateCatalog.trending.first ?? TemplateCatalog.all.first }
+    private var featured: MotionTemplate? { templates.first(where: \.isTrending) ?? templates.first }
 
     private var filtered: [MotionTemplate] {
-        TemplateCatalog.all.filter { filter.matches($0) && ($0 != featured || filter != .all) }
+        templates.filter { filter.matches($0) && ($0 != featured || filter != .all) }
     }
 
     var body: some View {
@@ -48,7 +57,7 @@ struct TemplateGalleryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     weeklyHeader
-                    if TemplateCatalog.all.isEmpty {
+                    if templates.isEmpty {
                         // Only if the catalog failed to load: say so instead of a blank screen.
                         ContentUnavailableView("No templates right now", systemImage: "sparkles.rectangle.stack",
                                                description: Text("New templates drop every Monday. Check back soon."))

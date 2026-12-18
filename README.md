@@ -35,6 +35,7 @@ xcrun simctl launch booted com.example.TrendFrame
 | Free and Pro templates | 4 templates are free (The Reveal, Glow Up, Heartbeat, Orbit). The other 17 show a lock: you can open one and watch its preview, but **Unlock with Pro** replaces the photo buttons until you subscribe. Set `is_free` in `templates.json` to change which are free. Settings → Developer → *Simulate Pro* off shows the free view |
 | AI tab | Shows **Coming soon** with a **Notify me** button (kept on the phone only) and a shortcut to Create. The simulated AI Studio (photo + prompt + Kling/Seedance; `AIPromptMatcher` picks the closest template and the on-device renderer makes the clip) is still in the code: set `AIStudioAvailability.isLive = true` to bring it back. It is off because it isn't real AI yet |
 | Paywall plans | Weekly **$4.99 with a 3-day free trial** (selected first), Monthly $9.99, Yearly $49.99 (BEST VALUE). Real subscriptions through StoreKit 2 (`PurchaseStore`): the paywall shows the App Store's own prices and trial, buys, restores, and keeps Pro in step with renewals and refunds. Product ids are `com.magsystech2.trendframe.pro.{weekly,monthly,yearly}`; create the same three in App Store Connect (one subscription group, a 3-day free introductory offer on weekly). To test in Xcode, run the TrendFrame scheme: it uses `TrendFrame.storekit` (if Xcode doesn't pick it up, set it under Scheme → Run → Options → StoreKit Configuration). Debug builds with no StoreKit products fall back to a demo purchase; release builds never do. |
+| Remote templates | The gallery can change without an App Store update. On launch (at most once an hour) the app downloads `catalog/templates.json` from this repo's `main` branch (`CatalogStore.remoteURL`), checks it, saves it on the phone and swaps it in. Offline, or if the file is missing or broken, the app keeps the last good download, or the catalog bundled in the app. A downloaded file is ignored unless it has at least 6 usable templates and one free one. The file may announce the next drop with `next_refresh`, and the countdown follows it; otherwise it counts to Monday 00:00. Nothing about the person is sent: it is one plain GET. |
 | Same photo, new template | Go back and open another template. Your photo comes with you; the circle button next to Generate changes it |
 | Template specs | Open any template: its motion, length, intensity, what it's best for and its effects sit under the name |
 | Pause the video | Tap the video on the result screen |
@@ -185,6 +186,20 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
 - [ ] Replace `AppLinks.privacy` (still `example.com`) with your real privacy policy page; `AppLinks.terms` uses Apple's standard license agreement.
 - [ ] Change the bundle id from `com.example.TrendFrame` in Xcode (Signing & Capabilities) and pick your team. The privacy manifest (`PrivacyInfo.xcprivacy`) declares no tracking and no data collection, plus the required-reason APIs the code uses.
 - [ ] Fill in App Privacy in App Store Connect: photos are processed on the device and never leave it.
+- [ ] App Privacy: the app makes one request to raw.githubusercontent.com for the template catalog and sends nothing about the person, so answers stay "no data collected". If you move the catalog elsewhere, update `CatalogStore.remoteURL`.
 - [ ] Add analytics and crash reporting if you want them (neither is in the app yet).
 - [ ] Test a sandbox purchase, a restore, and a cancel on a real iPhone.
+
+## Changing this week's trends
+
+1. Edit `catalog/templates.json` (flip `is_trending` / `is_new`, reorder rows, add or retire templates, set `next_refresh`, bump `updated_at`).
+2. Run `python3 catalog/validate.py`. The app ignores a bad file rather than breaking, so a mistake would otherwise just look like "my change didn't show up".
+3. Commit and push to `main`. GitHub serves the file with a short cache, so installed apps pick it up within about an hour of being opened.
+
+Good to know:
+- The first trending row is the featured hero.
+- New rows may use a `motion_type` older apps don't know: they play it as a plain eased move. Add an app update first if the look matters.
+- A template removed from the hosted file disappears from the gallery, but clips already made with it keep working if it is still in the bundled `templates.json`.
+- `catalog/templates.json` is a separate file from the bundled `TrendFrame/Shared/Resources/templates.json` (the offline fallback). Copy changes across when you ship an app update.
+- Testing without GitHub: run a debug build with `TF_CATALOG_URL=http://127.0.0.1:8765/templates.json` set, with a local `python3 -m http.server 8765` serving a catalog file.
 
