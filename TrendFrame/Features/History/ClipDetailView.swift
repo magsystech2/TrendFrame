@@ -51,11 +51,13 @@ struct ClipDetailView: View {
                         removeWatermark
                     }
                 } else {
-                    ContentUnavailableView(
-                        "Video file missing",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text("This clip's file was removed. You can delete it from History.")
-                    )
+                    ContentUnavailableView {
+                        Label("Video file missing", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text("This clip's video is no longer on your iPhone. If you saved it, it is still in Photos. Delete the clip to tidy up History.")
+                    } actions: {
+                        Button("Delete Clip", role: .destructive) { confirmDelete = true }
+                    }
                 }
 
                 details

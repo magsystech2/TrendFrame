@@ -26,8 +26,8 @@ enum VideoRenderer {
 
         var errorDescription: String? {
             switch self {
-            case .writerFailed(let reason): "Couldn't encode the video (\(reason))."
-            case .noPixelBuffer: "Ran out of memory while rendering."
+            case .writerFailed: "The video couldn't be written. Check that your iPhone has some free storage, then try again."
+            case .noPixelBuffer: "Your iPhone ran low on memory. Close other apps, then try again."
             }
         }
     }
