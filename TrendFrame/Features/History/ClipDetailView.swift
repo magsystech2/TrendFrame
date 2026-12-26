@@ -141,7 +141,8 @@ struct ClipDetailView: View {
             row("Watermark", clip.hasWatermark ? "Yes" : "No")
         }
         .padding(.horizontal, 16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(.secondarySystemBackground),
+                    in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     private func row(_ title: String, _ value: String) -> some View {

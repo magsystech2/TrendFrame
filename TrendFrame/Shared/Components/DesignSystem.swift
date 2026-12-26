@@ -31,6 +31,26 @@ extension MotionTemplate {
     }
 }
 
+// MARK: - Surfaces
+
+/// One corner radius per size of surface, so cards look alike across screens.
+enum Radius {
+    /// Grid thumbnails and grouped cards.
+    static let card: CGFloat = 20
+    /// The large pictures: the featured template and the template preview.
+    static let hero: CGFloat = 28
+}
+
+extension View {
+    /// A flat grouped card: the same fill, padding and corner everywhere, in light and dark.
+    func cardSurface(padding: CGFloat = 16) -> some View {
+        self.padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemBackground),
+                        in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+    }
+}
+
 // MARK: - Buttons
 
 /// Full-width, 56pt capsule call-to-action.

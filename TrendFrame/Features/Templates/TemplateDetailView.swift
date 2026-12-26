@@ -167,7 +167,7 @@ struct TemplateDetailView: View {
     // MARK: Preview
 
     private func preview(height: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.hero, style: .continuous)
 
         return ZStack {
             if look.resolved == .original {
@@ -364,10 +364,8 @@ struct TemplateDetailView: View {
                 .font(.subheadline.weight(.semibold))
                 .multilineTextAlignment(.center)
             }
-            chips
-                .padding(.top, 4)
             specs
-                .padding(.top, 6)
+                .padding(.top, 8)
             Text(footerHint)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -383,79 +381,45 @@ struct TemplateDetailView: View {
             : "Camera isn't available here (e.g. in the Simulator). Use Library or Sample."
     }
 
-    /// One row when it fits; two rows, then one column, at larger text sizes. In the column,
-    /// a label too long for one line wraps instead of being cut off.
-    private var chips: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { motionChip(); durationChip(); intensityChip(); usesChip() }
-            VStack(spacing: 8) {
-                HStack(spacing: 8) { motionChip(); durationChip() }
-                HStack(spacing: 8) { intensityChip(); usesChip() }
-            }
-            VStack(spacing: 8) { motionChip(lines: 2); durationChip(lines: 2); intensityChip(lines: 2); usesChip(lines: 2) }
-        }
-    }
-
-    private func motionChip(lines: Int = 1) -> some View {
-        let motion = template.modelConfig.motionType.label
-        return infoChip(motion, systemImage: "camera.metering.center.weighted", spoken: "Motion: \(motion)", lines: lines)
-    }
-
-    private func durationChip(lines: Int = 1) -> some View {
-        let seconds = template.duration.formatted(.number.precision(.fractionLength(0...1)))
-        return infoChip("\(seconds)s", systemImage: "timer", spoken: "\(seconds) seconds", lines: lines)
-    }
-
-    private func intensityChip(lines: Int = 1) -> some View {
-        let intensity = template.modelConfig.intensity.label
-        return infoChip(intensity, systemImage: "speedometer", spoken: "Intensity: \(intensity)", lines: lines)
-    }
-
-    /// What the template is for and what it adds, from its `model_config`.
+    /// How the template moves, what it is for and what it adds, from its `model_config`.
     private var specs: some View {
+        let motion = template.modelConfig.motionType.label
+        let seconds = template.duration.formatted(.number.precision(.fractionLength(0...1)))
+        let intensity = template.modelConfig.intensity.label
         let effects = template.modelConfig.effects.map(\.label)
-        return Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-            specRow("Best for", value: template.bestFor, systemImage: "person.crop.square")
-            if !effects.isEmpty {
-                specRow("Effects", value: effects.joined(separator: " · "), systemImage: "sparkles")
+        var rows = [("Motion", motion), ("Length", "\(seconds)s"), ("Intensity", intensity),
+                    ("Best for", template.bestFor)]
+        if !effects.isEmpty { rows.append(("Effects", effects.joined(separator: " · "))) }
+        rows.append(("This week", "\(template.usesLabel) uses"))
+        return VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 { Divider() }
+                specRow(row.0, value: row.1)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(effects.isEmpty
-            ? "Best for: \(template.bestFor)."
-            : "Best for: \(template.bestFor). Effects: \(effects.joined(separator: ", ")).")
+        .cardSurface(padding: 0)
     }
 
-    private func specRow(_ title: String, value: String, systemImage: String) -> some View {
-        GridRow {
-            Label(title, systemImage: systemImage)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.subheadline.weight(.medium))
-                .frame(maxWidth: .infinity, alignment: .leading)
+    private func specRow(_ title: String, value: String) -> some View {
+        // Side by side; the value drops under its title when the two no longer fit.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(title).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Text(value).fontWeight(.medium).lineLimit(1)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(.secondary)
+                Text(value).fontWeight(.medium)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private func usesChip(lines: Int = 1) -> some View {
-        infoChip(template.usesLabel, systemImage: "person.2.fill", spoken: "\(template.usesLabel) uses this week", lines: lines)
-    }
-
-    private func infoChip(_ title: String, systemImage: String, spoken: String, lines: Int) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.caption.weight(.medium))
-            .labelStyle(.titleAndIcon)
-            .lineLimit(lines)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            // A capsule on one line; a rounded rectangle when the label may wrap.
-            .background(Color(.secondarySystemFill),
-                        in: lines == 1 ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: 15, style: .continuous)))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken)
+        .font(.subheadline)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Action bar

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Grid card: animated 9:16 thumbnail, badge, name and weekly uses.
+/// Grid card: animated 9:16 thumbnail with its badge, then the name, length and weekly uses.
 struct TemplateCardView: View {
     let template: MotionTemplate
     @Environment(AppModel.self) private var app
@@ -15,10 +15,6 @@ struct TemplateCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
                 .aspectRatio(9 / 16, contentMode: .fit)
-                .overlay(alignment: .bottom) {
-                    LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 70)
-                }
                 .overlay(alignment: .topLeading) {
                     if let badge = template.primaryBadge {
                         TagBadge(kind: badge).padding(10)
@@ -28,25 +24,7 @@ struct TemplateCardView: View {
                     // Early access has its own lock in the badge; every other Pro template gets this one.
                     if isLocked, template.primaryBadge != .earlyAccess { ProLockChip().padding(10) }
                 }
-                .overlay(alignment: .bottomLeading) {
-                    Label(template.usesLabel, systemImage: "play.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(10)
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    Text("\(seconds)s")
-                        .font(.caption2.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(.black.opacity(0.55), in: Capsule())
-                        .padding(10)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                // A soft lift off the page; after the clip, so the shadow follows the rounded edge.
-                .shadow(color: .black.opacity(0.16), radius: 12, y: 6)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(template.name)
@@ -54,6 +32,11 @@ struct TemplateCardView: View {
                     .foregroundStyle(.primary)
                 Text(template.tagline)
                     .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text("\(seconds)s · \(template.usesLabel) uses")
+                    .font(.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

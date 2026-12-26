@@ -41,30 +41,26 @@ struct ShareRow: View {
     private struct Destination: Identifiable {
         let id: String
         let symbol: String
-        let colors: [Color]
     }
 
     private let destinations: [Destination] = [
-        Destination(id: "TikTok", symbol: "music.note", colors: [Color(hex: 0x25F4EE), Color(hex: 0xFE2C55)]),
-        Destination(id: "Instagram", symbol: "camera", colors: [Color(hex: 0xF58529), Color(hex: 0xDD2A7B), Color(hex: 0x8134AF)]),
-        Destination(id: "WhatsApp", symbol: "phone.bubble.fill", colors: [Color(hex: 0x25D366), Color(hex: 0x128C7E)]),
+        Destination(id: "TikTok", symbol: "music.note"),
+        Destination(id: "Instagram", symbol: "camera"),
+        Destination(id: "WhatsApp", symbol: "phone.bubble.fill"),
     ]
 
     var body: some View {
         HStack(spacing: 12) {
             ForEach(destinations) { destination in
                 shareLink {
-                    shareTile(destination.id, symbol: destination.symbol,
-                              background: LinearGradient(colors: destination.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    shareTile(destination.id, symbol: destination.symbol)
                 }
                 .buttonStyle(PressableButtonStyle())
                 .accessibilityLabel("Share to \(destination.id)")
                 .accessibilityHint("Opens the share sheet")
             }
             shareLink {
-                shareTile("More", symbol: "square.and.arrow.up",
-                          background: LinearGradient(colors: [Color(.tertiarySystemFill)], startPoint: .top, endPoint: .bottom),
-                          symbolColor: .primary)
+                shareTile("More", symbol: "square.and.arrow.up")
             }
             .buttonStyle(PressableButtonStyle())
             .accessibilityLabel("More sharing options")
@@ -87,13 +83,13 @@ struct ShareRow: View {
         }
     }
 
-    private func shareTile(_ name: String, symbol: String, background: LinearGradient, symbolColor: Color = .white) -> some View {
+    private func shareTile(_ name: String, symbol: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(symbolColor)
+                .foregroundStyle(.primary)
                 .frame(width: 56, height: 56)
-                .background(background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             Text(name)
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -130,9 +126,9 @@ struct SaveToPhotosButton: View {
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.borderedProminent)
         .buttonBorderShape(.capsule)
-        .tint(state == .saved ? Color.green : Color.primary)
+        .tint(state == .saved ? Color.green : Color.brandFill)
         .disabled(state == .saving || state == .saved || state == .restricted)
         .sensoryFeedback(.success, trigger: state == .saved) { _, saved in saved && app.hapticsEnabled }
         .onChange(of: scenePhase) { _, phase in

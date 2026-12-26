@@ -55,7 +55,7 @@ struct TemplateGalleryView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 24) {
                     weeklyHeader
                     if templates.isEmpty {
                         // Only if the catalog failed to load: say so instead of a blank screen.
@@ -65,8 +65,8 @@ struct TemplateGalleryView: View {
                     }
                     if filter == .all, let featured { featuredCard(featured) }
                     // Extra air between the hero and the chips, so the card gets the attention.
-                    filterBar.padding(.top, 6)
-                    LazyVGrid(columns: columns, spacing: 26) {
+                    filterBar.padding(.top, 8)
+                    LazyVGrid(columns: columns, spacing: 24) {
                         ForEach(filtered) { template in
                             NavigationLink(value: template) {
                                 TemplateCardView(template: template)
@@ -141,23 +141,18 @@ struct TemplateGalleryView: View {
     }
 
     private var weeklyLabels: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Trending this week", systemImage: "flame.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
-            // The countdown is a small pill, so it stays quiet next to the heading.
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Trending this week")
+                .font(.title2.weight(.bold))
+                .accessibilityAddTraits(.isHeader)
+            // Quiet text under the heading, not another pill competing with it.
             HStack(spacing: 4) {
-                Image(systemName: "clock")
                 Text("New drop in")
                 RefreshCountdown()
                     .fontWeight(.semibold)
-                    .foregroundStyle(.primary)
             }
-            .font(.caption2)
+            .font(.footnote)
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color(.secondarySystemFill), in: Capsule())
             .accessibilityElement(children: .combine)
         }
     }
@@ -207,35 +202,28 @@ struct TemplateGalleryView: View {
 
     private func featuredCard(_ featured: MotionTemplate) -> some View {
         NavigationLink(value: featured) {
-            VStack(alignment: .leading, spacing: 10) {
-                TagBadge(kind: .trending)
-                // The title and its social-proof line sit together, so the line reads as its caption.
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 16) {
+                // The title and its two lines sit together, so they read as one caption.
+                VStack(alignment: .leading, spacing: 4) {
                     Text(featured.name)
                         .font(.system(.largeTitle, weight: .heavy))
                         .fontWidth(.expanded)
-                        .foregroundStyle(.white)
                         .minimumScaleFactor(0.8)
-                    Text(featured.socialProof ?? "#1 this week")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-                HStack(alignment: .bottom) {
                     Text(featured.tagline)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .opacity(0.9)
                         .lineLimit(2)
-                    Spacer(minLength: 8)
-                    // Brand-filled with a play mark: the clearest "tap here" on the screen.
-                    Label("Try it", systemImage: "play.fill")
-                        .font(.headline)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                        .background(Color.brandFill, in: Capsule())
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+                    Text(featured.socialProof ?? "#1 this week")
+                        .font(.footnote.weight(.semibold))
+                        .opacity(0.75)
                 }
+                // The page's one main button, the full width of the card.
+                Label("Use this template", systemImage: "play.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(Color.brandFill, in: Capsule())
             }
+            .foregroundStyle(.white)
             .padding(20)
             // At least 340pt tall, and taller when large text needs the room; the
             // animated artwork fills whatever size that ends up being.
@@ -255,8 +243,8 @@ struct TemplateGalleryView: View {
             .overlay(alignment: .topTrailing) {
                 if featured.requiresPro, !app.isPro { ProLockChip().padding(16) }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
             .zoomSource(id: featured.id, in: zoom)
         }
         .buttonStyle(PressableButtonStyle(scale: 0.98))

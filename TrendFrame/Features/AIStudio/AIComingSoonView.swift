@@ -48,8 +48,7 @@ struct AIComingSoonView: View {
                 .font(.system(size: 34, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 84, height: 84)
-                .background(Color.brandFill.gradient, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .shadow(color: Color.brandFill.opacity(0.4), radius: 18, y: 8)
+                .background(Color.brandFill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .accessibilityHidden(true)
 
             Text("COMING SOON")
@@ -91,8 +90,7 @@ struct AIComingSoonView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .cardSurface(padding: 20)
     }
 
     private var actions: some View {
