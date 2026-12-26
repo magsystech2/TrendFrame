@@ -1,0 +1,163 @@
+import AVFoundation
+import CoreGraphics
+import CoreImage
+import Foundation
+
+/// A copy of a video someone chose. The file goes when nothing needs it any more.
+final class SetClipFile: Sendable {
+    let url: URL
+    init(_ url: URL) { self.url = url }
+    deinit { try? FileManager.default.removeItem(at: url) }
+}
+
+/// One video for a design: how it lies, and how long it runs.
+struct SetClip: Sendable {
+    let file: SetClipFile
+    /// Upright.
+    let size: CGSize
+    /// Turns the stored picture upright, with its corner at zero.
+    let transform: CGAffineTransform
+    let duration: Double
+    /// When it was filmed.
+    let taken: Date?
+
+    static func read(_ file: SetClipFile) async throws -> SetClip {
+        let asset = AVURLAsset(url: file.url)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw PhotoSetError.photos }
+        let (natural, turn, range) = try await track.load(.naturalSize, .preferredTransform, .timeRange)
+        let shown = CGRect(origin: .zero, size: natural).applying(turn)
+        guard shown.width >= 2, shown.height >= 2, range.end.isNumeric, range.end.seconds > 0 else { throw PhotoSetError.photos }
+        let made = try? await asset.load(.creationDate)
+        return SetClip(file: file, size: shown.size,
+                       transform: turn.concatenating(CGAffineTransform(translationX: -shown.minX, y: -shown.minY)),
+                       duration: range.end.seconds, taken: try? await made?.load(.dateValue))
+    }
+
+    /// The picture in the middle, for the strip and to find faces in.
+    func still(maxPixels: Int) async -> CGImage? {
+        let maker = AVAssetImageGenerator(asset: AVURLAsset(url: file.url))
+        maker.appliesPreferredTrackTransform = true
+        maker.maximumSize = CGSize(width: maxPixels, height: maxPixels)
+        return try? await maker.image(at: CMTime(seconds: duration / 2, preferredTimescale: 600)).image
+    }
+}
+
+/// Hands out a clip's pictures in order, upright, in standard color, and no larger than needed.
+/// A clip that ends too soon holds its last picture.
+final class SetClipFrames {
+    private let reader: AVAssetReader
+    private let output: AVAssetReaderVideoCompositionOutput
+    private let start: Double
+    private var shown: CIImage?
+    private var next: (time: Double, image: CIImage)?
+    private var ended = false
+
+    /// `start` can be past the end; the last picture is shown then.
+    init(_ clip: SetClip, from start: Double, length: Double, filling size: CGSize) async throws {
+        self.start = start
+        let asset = AVURLAsset(url: clip.file.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw PhotoSetError.photos }
+        let whole = try await asset.load(.duration)
+
+        // A little over what fills the frame, for the slow drift.
+        let grow = min(1, max(size.width / clip.size.width, size.height / clip.size.height) * 1.1)
+        func even(_ length: Double) -> Double { max(2, (length * grow / 2).rounded() * 2) }
+        let fit = CGSize(width: even(clip.size.width), height: even(clip.size.height))
+        let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+        layer.setTransform(clip.transform.concatenating(CGAffineTransform(scaleX: fit.width / clip.size.width, y: fit.height / clip.size.height)), at: .zero)
+        let step = AVMutableVideoCompositionInstruction()
+        step.timeRange = CMTimeRange(start: .zero, duration: whole)
+        step.layerInstructions = [layer]
+        let composition = AVMutableVideoComposition()
+        composition.instructions = [step]
+        composition.renderSize = fit
+        composition.frameDuration = CMTime(value: 1, timescale: 30)
+        // HDR clips come out in standard color.
+        composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+        composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+        composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+
+        reader = try AVAssetReader(asset: asset)
+        let from = max(0, min(start, whole.seconds - 0.4)), to = min(whole.seconds, max(start + length, from + 0.4))
+        reader.timeRange = CMTimeRange(start: CMTime(seconds: from, preferredTimescale: 600), end: CMTime(seconds: to, preferredTimescale: 600))
+        output = AVAssetReaderVideoCompositionOutput(videoTracks: [track], videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        output.videoComposition = composition
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw PhotoSetError.photos }
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? PhotoSetError.photos }
+    }
+
+    deinit { reader.cancelReading() }
+
+    /// The picture `seconds` after the start. Ask in order.
+    func picture(at seconds: Double) throws -> CIImage {
+        let now = start + seconds + 0.004
+        while !ended, next.map({ $0.time <= now }) ?? true {
+            if let next { shown = next.image }
+            next = nil
+            guard let sample = output.copyNextSampleBuffer() else {
+                ended = true
+                if reader.status == .failed { throw reader.error ?? PhotoSetError.photos }
+                break
+            }
+            guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+            // Kept as the numbers they are, like the values in the app's masters.
+            next = (CMSampleBufferGetPresentationTimeStamp(sample).seconds,
+                    CIImage(cvPixelBuffer: buffer, options: [.colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!]))
+        }
+        guard let image = shown ?? next?.image else { throw PhotoSetError.photos }
+        return image
+    }
+}
+
+/// The sound of a design's clips, laid out in time.
+struct SetSound {
+    let asset: AVAsset
+    let track: AVAssetTrack
+    let mix: AVAudioMix
+
+    /// Nil when none of them has any.
+    static func make(_ plan: PhotoSetPlan, _ photos: [SetPhoto]) async throws -> SetSound? {
+        let whole = AVMutableComposition()
+        guard let track = whole.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+        let volume = AVMutableAudioMixInputParameters(track: track)
+        func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 48_000) }
+        var any = false
+        for run in plan.runs {
+            guard let clip = photos[plan.pictures[run.lowerBound]].clip else { continue }
+            let asset = AVURLAsset(url: clip.file.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+            guard let source = try await asset.loadTracks(withMediaType: .audio).first else { continue }
+            let heard = try await source.load(.timeRange)
+            let from = max(heard.start.seconds, plan.part(run.lowerBound, of: clip.duration))
+            let late = from - plan.part(run.lowerBound, of: clip.duration)
+            let start = plan.starts[run.lowerBound] + late, end = plan.starts[run.upperBound] + plan.slots[run.upperBound].length
+            let length = min(end - start, heard.end.seconds - from)
+            guard length > 0.1 else { continue }
+            try track.insertTimeRange(CMTimeRange(start: time(from), duration: time(length)), of: source, at: time(start))
+            // Short fades, so a cut never clicks.
+            let fade = min(0.05, length / 4)
+            volume.setVolumeRamp(fromStartVolume: 0, toEndVolume: 1, timeRange: CMTimeRange(start: time(start), duration: time(fade)))
+            volume.setVolumeRamp(fromStartVolume: 1, toEndVolume: 0, timeRange: CMTimeRange(start: time(start + length - fade), duration: time(fade)))
+            any = true
+        }
+        guard any else { return nil }
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = [volume]
+        return SetSound(asset: whole, track: track, mix: mix)
+    }
+
+    /// Reads it from the start of the video to its end, silence included.
+    func output(seconds: Double) throws -> (AVAssetReader, AVAssetReaderAudioMixOutput) {
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: seconds, preferredTimescale: 48_000))
+        let output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+        ])
+        output.audioMix = mix
+        guard reader.canAdd(output) else { throw PhotoSetError.writing }
+        reader.add(output)
+        return (reader, output)
+    }
+}

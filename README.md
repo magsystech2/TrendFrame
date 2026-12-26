@@ -1,7 +1,7 @@
 # TrendFrame
 
 One photo → one trending motion template → a vertical 9:16 video ready for TikTok, Reels and WhatsApp. Or several
-photos and a few words → one of 15 photo sets.
+photos, clips and a few words → one of 15 photo sets.
 
 SwiftUI · Swift Concurrency · SwiftData · iOS 17+ · no third-party code · one bundled third-party model (DDColor, see below) · no network calls.
 
@@ -77,7 +77,8 @@ TrendFrame/
   photo shows when, how it moves and what its words do. `PhotoSetView` picks the photos (fewer than a design has places
   for repeat), sorts One day and Before & After by the time they were taken, puts faces first in People first, and plays
   a small version made from them. `PhotoSetRenderer` writes the master; looks, text and the watermark then work as for
-  any clip. They are open to everyone, within the 3 free videos a day, and take photos only, not videos.
+  any clip. They are open to everyone, within the 3 free videos a day, and take photos and video clips. A clip
+  shows its middle, a clip that is too short holds its last picture, and its sound is off unless you keep it.
 - **Templates are data.** `Shared/Resources/templates.json` holds 21 templates. Each has a `model_config` in the
   shape a Supabase JSONB column would store: motion type, duration, camera zoom and pan, intensity, effects and beat
   sync. Only `id`, `name`, `motion_type` and a positive `duration_seconds` are required: a row that leaves out

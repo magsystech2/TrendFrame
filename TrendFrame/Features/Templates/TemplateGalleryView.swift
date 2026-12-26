@@ -291,7 +291,7 @@ struct TemplateGalleryView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Photo sets and words").font(.display(.title2)).accessibilityAddTraits(.isHeader)
-                Text("Put several photos in one video").font(.footnote).foregroundStyle(Color.muted)
+                Text("Several photos and clips in one video").font(.footnote).foregroundStyle(Color.muted)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {

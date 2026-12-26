@@ -135,7 +135,7 @@ extension VideoGenerationService {
     /// same way when the app leaves the foreground.
     static func renderSet(_ job: PhotoSetJob, size: CGSize, to url: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         try await inForeground {
-            try await PhotoSetRenderer(plan: job.plan, photos: job.photos, size: size).write(to: url, progress: progress)
+            try await PhotoSetRenderer(plan: job.plan, photos: job.photos, size: size, sound: job.sound).write(to: url, progress: progress)
         }
     }
 

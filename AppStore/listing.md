@@ -14,7 +14,7 @@ Turn your photos into a vertical 9:16 video.
 
 Pick a motion template, choose a photo and make your video. Drag and pinch the preview to frame it first.
 
-- Put several photos in one video with 15 photo sets, such as Photo dump, Recap, One day and Before & After
+- Put several photos and clips in one video with 15 photo sets, such as Photo dump, Recap, One day and Before & After
 - Add text with six styles and five animations
 - Choose a look: Original, B&W or Old photo
 - Restore faded or scratched prints, and add color to black-and-white photos. The colors are an AI guess, not the photo's real colors.

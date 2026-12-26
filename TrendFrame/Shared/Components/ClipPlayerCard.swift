@@ -162,6 +162,8 @@ struct ClipPlayerCard: View {
     @State private var userWantsPlayback: Bool?
     /// What the player shows. A new source takes its place once it is ready to load.
     @State private var shown: Shown?
+    @State private var hasSound = false
+    @State private var isHeard = false
 
     /// A source, its composition (nil for a file) and its poster.
     private struct Shown {
@@ -199,10 +201,11 @@ struct ClipPlayerCard: View {
                 // source and a new player; this keeps a reused box correct too.)
                 LoopingPlayerView(url: shown.source.url, isPlaying: isPlaying,
                                   videoComposition: shown.composition, pausedPosterTime: shown.poster,
-                                  refreshToken: shown.source.drawing)
+                                  refreshToken: shown.source.drawing, isMuted: !isHeard)
             }
         }
         .task(id: source) { await show(source) }
+        .task(id: source.url) { hasSound = (try? await AVURLAsset(url: source.url).loadTracks(withMediaType: .audio))?.isEmpty == false }
         .overlay {
             if showSafeZones {
                 SafeZoneOverlay().transition(.opacity)
@@ -229,6 +232,8 @@ struct ClipPlayerCard: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(isPlaying ? "Double-tap to pause" : "Double-tap to play")
         .accessibilityAction(.default, togglePlayback)
+        // After the card's own label, so VoiceOver still finds it.
+        .overlay(alignment: .topTrailing) { if hasSound { SoundButton(isOn: $isHeard).padding(8) } }
     }
 
     /// Puts `source` on screen. A playing file goes up at once. A composed source first builds

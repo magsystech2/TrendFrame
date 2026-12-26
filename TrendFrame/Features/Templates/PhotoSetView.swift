@@ -26,6 +26,9 @@ struct PhotoSetView: View {
     @State private var job: Job?
     @State private var showPaywall = false
     @State private var failed = false
+    /// Whether the clips are heard in the video, and in the preview.
+    @State private var sound = false
+    @State private var isHeard = false
     @FocusState private var typing: Int?
 
     private struct Job: Identifiable {
@@ -36,7 +39,7 @@ struct PhotoSetView: View {
     }
 
     /// What the preview shows. A change makes a new one.
-    private struct PreviewKey: Equatable { var photos: [UUID]; var texts: [String]; var isActive: Bool }
+    private struct PreviewKey: Equatable { var photos: [UUID]; var texts: [String]; var sound: Bool; var isActive: Bool }
 
     init(set: PhotoSet) {
         self.set = set
@@ -45,6 +48,7 @@ struct PhotoSetView: View {
     }
 
     private var spots: Int { self.set.room(texts) }
+    private var hasClips: Bool { items.prefix(spots).contains { $0.clip != nil } }
 
     var body: some View {
         GeometryReader { proxy in
@@ -54,10 +58,11 @@ struct PhotoSetView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(set.title).font(.display(.title)).accessibilityAddTraits(.isHeader)
                         Text(set.detail).foregroundStyle(Color.muted)
-                        Text("\(set.count) · \(set.seconds)s").font(.footnote).foregroundStyle(Color.muted)
+                        Text("\(set.count == "One photo per word" ? "One photo or clip per word" : set.most == 1 ? "1 photo or clip" : "\(set.most) photos or clips") · \(set.seconds)s").font(.footnote).foregroundStyle(Color.muted)
                     }
                     if !items.isEmpty || loading != nil { photosCard }
                     wordsCard
+                    if hasClips { soundCard }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -78,7 +83,7 @@ struct PhotoSetView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { if typing == nil { actionBar } }
         .onChange(of: picks) { _, now in if !now.isEmpty { load(now) } }
         .onChange(of: items.map(\.id)) { if loading == nil { stamp() } }
-        .task(id: PreviewKey(photos: items.map(\.id), texts: texts, isActive: scenePhase == .active && job == nil && loading == nil)) { await makePreview() }
+        .task(id: PreviewKey(photos: items.map(\.id), texts: texts, sound: sound && hasClips, isActive: scenePhase == .active && job == nil && loading == nil)) { await makePreview() }
         .onDisappear { if job == nil { loading?.cancel(); drop() } }
         .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, set: job.set)
@@ -86,7 +91,7 @@ struct PhotoSetView: View {
                 .environment(finishCoordinator)
         }
         .sheet(isPresented: $showPaywall) { PaywallView().environment(app) }
-        .alert("Photos unavailable", isPresented: $failed) { Button("OK", role: .cancel) {} } message: { Text("Those photos couldn't be opened. Try other ones.") }
+        .alert("Couldn't open those", isPresented: $failed) { Button("OK", role: .cancel) {} } message: { Text("Those photos or clips couldn't be opened. Try other ones.") }
     }
 
     // MARK: Preview
@@ -96,13 +101,13 @@ struct PhotoSetView: View {
             Color.black
             if let cover = set.cover, preview == nil { Image(uiImage: cover).resizable().scaledToFill() }
             if let url = preview ?? (reduceMotion ? nil : set.sampleURL) {
-                LoopingPlayerView(url: url, isPlaying: job == nil && !reduceMotion)
+                LoopingPlayerView(url: url, isPlaying: job == nil && !reduceMotion, isMuted: !isHeard)
             }
         }
         .frame(width: height * 9 / 16, height: height)
         // At the bottom, where no design puts its words.
         .overlay(alignment: .bottomLeading) {
-            Text(preview == nil ? "Sample" : "Your photos")
+            Text(preview == nil ? "Sample" : "Yours")
                 .font(.caption.weight(.semibold)).foregroundStyle(.white)
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(.black.opacity(0.6), in: .rect(cornerRadius: 8)).padding(12)
@@ -112,7 +117,8 @@ struct PhotoSetView: View {
         .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(preview == nil ? "Sample of \(set.title)" : "\(set.title) with your photos")
+        .accessibilityLabel(preview == nil ? "Sample of \(set.title)" : "\(set.title) with your \(hasClips ? "clips" : "photos")")
+        .overlay { if preview != nil, sound, hasClips, !reduceMotion { SoundButton(isOn: $isHeard).padding(8).frame(width: height * 9 / 16, height: height, alignment: .topTrailing) } }
     }
 
     /// Makes a small version with the photos and words as they are now.
@@ -123,12 +129,12 @@ struct PhotoSetView: View {
         if preview != nil { try? await Task.sleep(for: .milliseconds(700)) }
         guard !Task.isCancelled else { return }
         isPreviewing = true
-        let items = Array(items.prefix(spots)), plan = PhotoSetPlan(set, texts: texts, photos: items.count)
+        let items = Array(items.prefix(spots)), plan = PhotoSetPlan(set, texts: texts, photos: items.count), sound = sound && hasClips
         let url = ClipStorage.temporaryURL(for: "preview-\(UUID().uuidString).mp4")
         let work = Task.detached(priority: .userInitiated) {
             let photos = items.compactMap { $0.photo(maxPixels: 1200) }
             guard photos.count == items.count else { throw PhotoSetError.photos }
-            try await PhotoSetRenderer(plan: plan, photos: photos, size: CGSize(width: 540, height: 960)).write(to: url) { _ in }
+            try await PhotoSetRenderer(plan: plan, photos: photos, size: CGSize(width: 540, height: 960), sound: sound).write(to: url) { _ in }
         }
         do {
             try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
@@ -154,7 +160,7 @@ struct PhotoSetView: View {
 
     private var photosCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Your photos").font(.display(.title3)).accessibilityAddTraits(.isHeader)
+            Text(items.contains { $0.clip != nil } ? "Your photos and clips" : "Your photos").font(.display(.title3)).accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -165,10 +171,13 @@ struct PhotoSetView: View {
                         } label: {
                             Image(uiImage: item.picture).resizable().scaledToFill().frame(width: 66, height: 88)
                                 .clipShape(.rect(cornerRadius: 10)).opacity(index < spots ? 1 : 0.35)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if item.clip != nil { Image(systemName: "video.fill").font(.system(size: 11)).foregroundStyle(.white).padding(5).background(.black.opacity(0.6), in: .circle).padding(4) }
+                                }
                                 .contentShape(.rect)
                         }
                         .disabled(loading != nil)
-                        .accessibilityLabel("Photo \(index + 1) of \(items.count)")
+                        .accessibilityLabel("\(item.clip == nil ? "Photo" : "Clip") \(index + 1) of \(items.count)")
                     }
                     if loading != nil { ProgressView().frame(width: 66, height: 88) }
                 }
@@ -179,23 +188,32 @@ struct PhotoSetView: View {
     }
 
     private var hint: String {
-        var text = "Tap a photo to move or remove it."
+        var text = "Tap one to move or remove it."
         if items.count < spots, loading == nil { text = "\(items.count) of \(spots) chosen. They repeat to fill the rest. " + text }
         if items.count > spots { text = spots == 1 ? "Only the first one is used. " + text : "Only the first \(spots) fit. " + text }
         if set == .oneDay { text += " They start in the order they were taken." }
         if set == .beforeAfter { text += " The older one goes first." }
-        if set == .peopleFirst { text += " Photos with faces go first." }
+        if set == .peopleFirst { text += " Those with faces go first." }
+        if clipsRunShort { text += " A clip that's too short holds its last picture." }
         if missing > 0 { text += " \(missing) couldn't be opened." }
         return text
+    }
+
+    /// Whether a clip ends before a place it fills does.
+    private var clipsRunShort: Bool {
+        guard hasClips else { return false }
+        let used = Array(items.prefix(spots)), plan = PhotoSetPlan(set, texts: texts, photos: used.count)
+        return plan.runs.contains { run in
+            guard let clip = used[plan.pictures[run.lowerBound]].clip else { return false }
+            return clip.duration + 0.1 < run.reduce(0) { $0 + plan.slots[$1].length }
+        }
     }
 
     private func load(_ picks: [PhotosPickerItem]) {
         fill { add in
             for pick in picks {
                 guard !Task.isCancelled else { return }
-                let data = try? await pick.loadTransferable(type: Data.self)
-                let item = if let data { await PhotoSetItem.read(data) } else { PhotoSetItem?.none }
-                add(item)
+                add(await PhotoSetItem.load(pick))
             }
         }
         self.picks = []
@@ -255,10 +273,16 @@ struct PhotoSetView: View {
                         .background(Color.lift, in: .rect(cornerRadius: Radius.control))
                 }
             }
-            Text(set == .bigWords ? "Each word gets a photo of its own." : "Leave a line empty to skip it.")
+            Text(set == .bigWords ? "Each word gets a picture of its own." : "Leave a line empty to skip it.")
                 .font(.footnote).foregroundStyle(Color.muted)
         }
         .cardSurface()
+    }
+
+    private var soundCard: some View {
+        Toggle("Keep the sound of your clips", isOn: $sound)
+            .tint(Color.brandFill)
+            .cardSurface()
     }
 
     // MARK: Action bar
@@ -270,7 +294,7 @@ struct PhotoSetView: View {
             row {
                 if items.isEmpty, loading == nil {
                     picker {
-                        Label(set.most == 1 ? "Add your photo" : "Add your photos", systemImage: "photo.badge.plus")
+                        Label(set.most == 1 ? "Photo or clip" : "Photos and clips", systemImage: "photo.badge.plus")
                             .font(.headline).foregroundStyle(Color.onBrand)
                             .frame(maxWidth: .infinity, minHeight: 52)
                             .background(Color.brandFill, in: .rect(cornerRadius: Radius.control))
@@ -278,7 +302,7 @@ struct PhotoSetView: View {
                     Button(action: useSamples) { quiet("Sample", "sparkles") }.buttonStyle(PressableButtonStyle())
                 } else {
                     picker { quiet("Change", "photo.on.rectangle.angled") }.disabled(loading != nil)
-                    PrimaryButton(title: loading == nil ? "Make video" : "Adding photos…", systemImage: loading == nil ? "wand.and.stars" : nil,
+                    PrimaryButton(title: loading == nil ? "Make video" : "Adding…", systemImage: loading == nil ? "wand.and.stars" : nil,
                                   isLoading: loading != nil || isStarting) { make() }
                 }
             }
@@ -294,7 +318,7 @@ struct PhotoSetView: View {
     }
 
     private func picker(@ViewBuilder _ label: () -> some View) -> some View {
-        PhotosPicker(selection: $picks, maxSelectionCount: set.most, selectionBehavior: .ordered, matching: .images,
+        PhotosPicker(selection: $picks, maxSelectionCount: set.most, selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
                      preferredItemEncoding: .current, label: label)
             .buttonStyle(PressableButtonStyle())
     }
@@ -326,7 +350,8 @@ struct PhotoSetView: View {
             let photos = await Task.detached(priority: .userInitiated) { items.compactMap { $0.photo() } }.value
             isStarting = false
             guard photos.count == items.count else { failed = true; return }
-            job = Job(template: template, photo: items[0].picture, set: PhotoSetJob(plan: plan, photos: photos))
+            isHeard = false
+            job = Job(template: template, photo: items[0].picture, set: PhotoSetJob(plan: plan, photos: photos, sound: sound && hasClips))
         }
     }
 }
