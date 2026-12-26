@@ -77,21 +77,23 @@ struct ShareRow: View {
             .accessibilityLabel("More sharing options")
             .accessibilityHint("Opens the share sheet")
         }
-        .alert(notice?.title ?? "", isPresented: Binding { notice != nil } set: { if !$0 { notice = nil } }, presenting: notice) { notice in
+        .popup { $0.alert(notice?.title ?? "", isPresented: Binding { notice != nil } set: { if !$0 { notice = nil } }, presenting: notice) { notice in
             switch notice {
             case .steps(let target):
                 Button("Open \(target.rawValue)") {
                     UserDefaults.standard.set(true, forKey: Self.key(target))
                     share(to: target)
                 }
+                .keyboardShortcut(.defaultAction)
                 Button("Cancel", role: .cancel) {}
             case .denied:
                 Button("Open Settings") { if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) } }
+                    .keyboardShortcut(.defaultAction)
                 Button("Cancel", role: .cancel) {}
             case .missing, .failed:
-                Button("OK", role: .cancel) {}
+                Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
             }
-        } message: { Text($0.message) }
+        } message: { Text($0.message) } }
         .task(id: thumbnailURL) {
             guard let thumbnailURL else { return }
             let loaded = await Task.detached(priority: .utility) { UIImage(contentsOfFile: thumbnailURL.path) }.value

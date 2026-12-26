@@ -68,8 +68,8 @@ struct MusicCard: View {
                 isCopying = false
             }
         }
-        .alert("Couldn't add that song", isPresented: $failed) { Button("OK", role: .cancel) {} } message: {
+        .popup { $0.alert("Couldn't add that song", isPresented: $failed) { Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction) } message: {
             Text("It may be protected or damaged. Try another file.")
-        }
+        } }
     }
 }

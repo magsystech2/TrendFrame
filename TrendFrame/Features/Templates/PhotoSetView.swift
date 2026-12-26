@@ -130,8 +130,8 @@ struct PhotoSetView: View {
                 .environment(finishCoordinator)
         }
         .sheet(isPresented: $showPaywall) { PaywallView().environment(app) }
-        .alert("Nothing changed", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button("OK", role: .cancel) {} } message: { Text(note ?? "") }
-        .alert("Couldn't open those", isPresented: $failed) { Button("OK", role: .cancel) {} } message: { Text("Those photos or clips couldn't be opened. Try other ones.") }
+        .popup { $0.alert("Nothing changed", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction) } message: { Text(note ?? "") } }
+        .popup { $0.alert("Couldn't open those", isPresented: $failed) { Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction) } message: { Text("Those photos or clips couldn't be opened. Try other ones.") } }
     }
 
     // MARK: Preview

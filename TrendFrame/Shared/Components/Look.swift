@@ -105,6 +105,9 @@ struct AppearancePicker: View {
 enum BarStyle {
     /// Serif titles in the navigation bars, in the page's ink. The bars themselves stay the system's.
     @MainActor static func apply() {
+        // The filled button of an alert. iOS writes on it in white, so it's the deep brass in dark mode too.
+        UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor =
+            UIColor(red: 0.549, green: 0.439, blue: 0.278, alpha: 1)
         func serif(_ style: UIFont.TextStyle, _ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
             let base = UIFont.systemFont(ofSize: size, weight: weight)
             let font = base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? base
@@ -113,5 +116,13 @@ enum BarStyle {
         let bar = UINavigationBar.appearance()
         bar.largeTitleTextAttributes = [.font: serif(.largeTitle, 34, .medium), .foregroundColor: UIColor(Color.ink)]
         bar.titleTextAttributes = [.font: serif(.headline, 18, .medium), .foregroundColor: UIColor(Color.ink)]
+    }
+}
+
+extension View {
+    /// Attaches an alert: `.popup { $0.alert(…) }`. The app's tint would also color the words on an alert's
+    /// filled button, so the alert hangs on an untinted view behind this one. `BarStyle` sets the fill.
+    func popup<Host: View>(@ViewBuilder _ host: (Color) -> Host) -> some View {
+        background { host(Color.clear).tint(nil) }
     }
 }

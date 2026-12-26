@@ -92,11 +92,11 @@ struct AIStudioView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallView().environment(app)
         }
-        .alert("Photo unavailable", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
-            Button("OK", role: .cancel) {}
+        .popup { $0.alert("Photo unavailable", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
+            Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: {
             Text(photoError ?? "")
-        }
+        } }
     }
 
     // MARK: Sections

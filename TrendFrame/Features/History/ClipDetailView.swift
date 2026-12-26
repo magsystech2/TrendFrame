@@ -95,7 +95,7 @@ struct ClipDetailView: View {
                 .accessibilityLabel("Delete clip")
             }
         }
-        .alert("Rename clip", isPresented: $isRenaming) {
+        .popup { $0.alert("Rename clip", isPresented: $isRenaming) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
             Button("Save") {
@@ -103,7 +103,8 @@ struct ClipDetailView: View {
                 clip.title = name.isEmpty || name == clip.templateName ? nil : String(name.prefix(60))
                 try? modelContext.save()
             }
-        }
+            .keyboardShortcut(.defaultAction)
+        } }
         .confirmationDialog("Delete this clip?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Clip", role: .destructive, action: delete)
         } message: {

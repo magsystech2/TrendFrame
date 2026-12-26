@@ -64,22 +64,22 @@ struct PaywallView: View {
         // A purchase in flight can't be abandoned by swiping the sheet away.
         .interactiveDismissDisabled(isPurchasing)
         .sensoryFeedback(.success, trigger: didPurchase) { _, purchased in purchased && app.hapticsEnabled }
-        .alert("Nothing to Restore", isPresented: Binding(
+        .popup { $0.alert("Nothing to Restore", isPresented: Binding(
             get: { restoreMessage != nil },
             set: { if !$0 { restoreMessage = nil } }
         )) {
-            Button("OK", role: .cancel) {}
+            Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: {
             Text(restoreMessage ?? "")
-        }
-        .alert("Purchase Problem", isPresented: Binding(
+        } }
+        .popup { $0.alert("Purchase Problem", isPresented: Binding(
             get: { purchaseMessage != nil },
             set: { if !$0 { purchaseMessage = nil } }
         )) {
-            Button("OK", role: .cancel) {}
+            Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: {
             Text(purchaseMessage ?? "")
-        }
+        } }
         // Reload the plans if the first try failed (no connection at launch, for example).
         .task { if store.loadState != .loaded { await store.loadProducts() } }
     }
