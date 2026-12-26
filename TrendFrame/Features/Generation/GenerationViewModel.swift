@@ -62,6 +62,7 @@ final class GenerationViewModel {
         phase = .running
         stage = .uploading
         progress = 0
+        announce("Making your video")
 
         // Keep encoding if the user switches apps mid-render: iOS fails an AVAssetWriter
         // whose app is suspended while it writes. (The finish after the master draws on the
@@ -73,7 +74,7 @@ final class GenerationViewModel {
         // Normalize orientation + size off the main thread.
         let cgImage = await Task.detached(priority: .userInitiated) { ImageLoader.renderable(photo) }.value
         guard let cgImage else {
-            phase = .failed("That photo couldn't be prepared. Try another one.")
+            fail("That photo couldn't be prepared. Try another one.")
             return
         }
 
@@ -93,6 +94,7 @@ final class GenerationViewModel {
                 case .progress(let stage, let value):
                     if stage != self.stage {
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { self.stage = stage }
+                        announce(stage.title)
                     }
                     progress = value
 
@@ -125,6 +127,7 @@ final class GenerationViewModel {
                     withAnimation(.spring(response: 0.6, dampingFraction: 0.86)) {
                         phase = .finished(clip)
                     }
+                    announce("Your video is ready")
                 }
             }
         } catch is CancellationError {
@@ -132,9 +135,26 @@ final class GenerationViewModel {
         } catch {
             if !isCancelled {
                 wasInterrupted = (error as? GenerationError) == .interrupted
-                phase = .failed(error.localizedDescription)
+                if wasInterrupted {
+                    // The flow runs it again on return, so it is neither spoken nor trouble.
+                    phase = .failed(error.localizedDescription)
+                } else {
+                    fail(error.localizedDescription)
+                }
             }
         }
+    }
+
+    private func fail(_ message: String) {
+        phase = .failed(message)
+        // Leaving the app can fail a run too; the flow retries that one by itself.
+        guard UIApplication.shared.applicationState == .active else { return }
+        ReviewPrompt.shared.wentWrong()
+        announce("Video failed. \(message)")
+    }
+
+    private func announce(_ message: String) {
+        AccessibilityNotification.Announcement(message).post()
     }
 
     private func beginBackgroundWork() {
