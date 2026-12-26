@@ -294,7 +294,7 @@ final class FinishCoordinator {
             finish: finish,
             drawsWatermark: !isPro && !clip.masterIsWatermarked,
             tuning: LookTuning(templateID: clip.templateID),
-            thumbnailTime: config.map { MotionEngine.thumbnailTime(for: $0) } ?? 0.5,
+            thumbnailTime: config.map { MotionEngine.thumbnailTime(for: $0) } ?? PhotoSet.steadyTime(templateID: clip.templateID),
             // Old photo's print moves with the picture and keeps off the photo's faces (amendment
             // P.5): the same motion and print context every render of this clip uses.
             motionConfig: config,

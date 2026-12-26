@@ -167,6 +167,25 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The ones also laid out for a wide picture.
+    var suitsWide: Bool { [.recap, .filmCuts, .photoDump, .storyText].contains(self) }
+
+    /// The words placed for a wide picture, where sizes are shares of its height.
+    var wideLines: [Line] {
+        guard suitsWide else { return lines }
+        /// How far down, how large, and the most height each may take.
+        let places: [(y: Double, size: Double, tall: Double)] = switch self {
+        case .photoDump: [(0.1, 0.12, 0.17)]
+        case .storyText: [(0.17, 0.08, 0.12), (0.3, 0.14, 0.2), (0.455, 0.115, 0.17), (0.7, 0.27, 0.36)]
+        default: [(0.5, 0.2, 0.5), (0.5, 0.15, 0.4)]
+        }
+        return zip(lines, places).map { line, place in
+            var line = line
+            (line.y, line.size, line.tall) = place
+            return line
+        }
+    }
+
     static func words(_ text: String) -> [String] { text.split(whereSeparator: \.isWhitespace).prefix(10).map(String.init) }
 
     /// The places to fill. Big words has one for each word.
@@ -199,11 +218,35 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
         var at = -1
         return slots(texts).map { if !$0.again || at < 0 { at += 1 }; return at }
     }
+    /// The best order for some photos and clips: the longest places get the clips that fill them and
+    /// the pictures that need the least cropping. The ones left over come last.
+    func arrangement(_ texts: [String], candidates: [(duration: Double?, aspect: Double)], wide: Bool = false) -> [Int] {
+        guard !candidates.isEmpty else { return [] }
+        let count = min(room(texts), candidates.count)
+        var needs = Array(repeating: 0.0, count: count)
+        // A picture that stays across places needs to last through all of them.
+        let plan = PhotoSetPlan(self, texts: texts, photos: count)
+        for run in plan.runs {
+            let picture = plan.pictures[run.lowerBound] % count
+            needs[picture] = max(needs[picture], run.reduce(0) { $0 + plan.slots[$1].length })
+        }
+        var unused = Array(candidates.indices), chosen = Array(repeating: 0, count: count)
+        for i in needs.indices.sorted(by: { needs[$0] > needs[$1] }) {
+            func score(_ index: Int) -> Double {
+                let media = candidates[index]
+                return max(0, needs[i] - (media.duration ?? needs[i])) * 10 + abs(log(max(0.01, media.aspect) / (wide && suitsWide ? 16.0 / 9 : 9.0 / 16)))
+            }
+            guard let best = unused.min(by: { score($0) < score($1) }) else { break }
+            chosen[i] = best
+            unused.removeAll { $0 == best }
+        }
+        return chosen + unused
+    }
     /// How many different pictures there is room for.
     func room(_ texts: [String]) -> Int { (pictures(texts).last ?? 0) + 1 }
 
     /// The largest size, up to the design's own, at which no word breaks and the text keeps to its place.
-    static func fit(_ text: String, _ line: Line) -> Double {
+    static func fit(_ text: String, _ line: Line, wide: Bool = false) -> Double {
         func measure(_ text: String, _ points: Double, _ room: Double) -> CGSize {
             let text = NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): SetWords.font(points, line.face)])
             return CTFramesetterSuggestFrameSizeWithConstraints(CTFramesetterCreateWithAttributedString(text), CFRange(), nil, CGSize(width: room, height: 1e5), nil)
@@ -211,7 +254,7 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
         let longest = text.split(whereSeparator: \.isWhitespace).map(String.init).max { measure($0, 100, 1e5).width < measure($1, 100, 1e5).width } ?? text
         var size = line.size
         // The short side is 1000, and the long one 1778.
-        let across = 900.0, down = 1778.0
+        let across = wide ? 1600.0 : 900, down = wide ? 1000.0 : 1778
         while size > 0.03, measure(longest, size * 1000, 1e5).width > across - 40 || measure(text, size * 1000, across).height > line.tall * down { size *= 0.94 }
         return size
     }

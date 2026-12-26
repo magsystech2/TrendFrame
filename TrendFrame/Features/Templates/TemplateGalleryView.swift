@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -11,6 +12,8 @@ struct TemplateGalleryView: View {
         /// LineCut's designs for several photos, and the ones built around words.
         case photoSets = "Photo sets"
         case words = "Words"
+        case onePhoto = "One photo"
+        case favorites = "Favorites"
 
         var id: String { rawValue }
 
@@ -20,22 +23,54 @@ struct TemplateGalleryView: View {
             case .trending: template.isTrending
             case .new: template.isNew
             case .earlyAccess: template.isEarlyAccess
-            case .photoSets, .words: false
+            case .onePhoto: true
+            case .photoSets, .words, .favorites: false
             }
         }
 
         var sets: [PhotoSet] {
             switch self {
-            case .photoSets: PhotoSet.allCases.filter { !$0.isAboutWords }
+            case .photoSets: PhotoSet.allCases.filter { !$0.isAboutWords && $0.most > 1 }
             case .words: PhotoSet.allCases.filter(\.isAboutWords)
+            case .onePhoto: PhotoSet.allCases.filter { $0.most == 1 }
             default: []
             }
         }
     }
 
     @Environment(AppModel.self) private var app
+    @Environment(FinishCoordinator.self) private var finishCoordinator
     @State private var filter: Filter = .all
     @State private var showPaywall = false
+    @State private var search = ""
+    @FocusState private var searching: Bool
+    @State private var path: [Route] = []
+    @State private var weekly = SurpriseMaker(week: true)
+    @State private var surprise = SurpriseMaker()
+    @State private var opened: Opened?
+    @State private var wasSurprise = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let favorites = Favorites()
+
+    private enum Route: Hashable {
+        /// A template, full screen, with the ones around it.
+        case look(TemplatePick, [TemplatePick])
+        case fill(TemplatePick, [PhotosPickerItem])
+        case wideRecap
+    }
+    private enum Opened: Int, Identifiable { case week, surprise; var id: Int { rawValue } }
+
+    /// The newest designs, shown larger.
+    private static let newest: [PhotoSet] = [.peopleFirst, .oneDay, .threeWords]
+
+    /// What the page lists, in order.
+    private var listed: [TemplatePick] {
+        let every = templates.map(TemplatePick.one) + PhotoSet.allCases.map(TemplatePick.set)
+        if !search.trimmingCharacters(in: .whitespaces).isEmpty { return every.filter { $0.matches(search) } }
+        if filter == .favorites { return favorites.ids.reversed().compactMap { id in every.first { $0.id == id } } }
+        return filter.sets.map(TemplatePick.set) + filtered.map(TemplatePick.one)
+    }
+    private var isHome: Bool { filter == .all && search.trimmingCharacters(in: .whitespaces).isEmpty }
     /// The user's photo and the Restore and Colorize fixes on it. It lives here so it carries over
     /// from one template to the next.
     @State private var photoSession = PhotoSession()
@@ -43,7 +78,6 @@ struct TemplateGalleryView: View {
     /// The look picked on a template screen. Like the photo, it carries over from one template
     /// to the next, and it is remembered for the next launch.
     @State private var look = LookID(UserDefaults.standard.string(forKey: "tf.lastLook") ?? LookID.original.rawValue)
-    @Namespace private var zoom
     @Namespace private var filterPill
 
     /// The shelf's cards widen with the text, so their names stay whole.
@@ -67,7 +101,7 @@ struct TemplateGalleryView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     topRow
@@ -78,39 +112,51 @@ struct TemplateGalleryView: View {
                                                description: Text("New templates drop every Monday. Check back soon."))
                             .padding(.top, 40)
                     }
-                    if filter == .all, let featured { featuredCard(featured) }
-                    if filter == .all { setsShelf }
+                    searchField
+                    if isHome { weekCard }
+                    if isHome, let featured { featuredCard(featured) }
+                    if isHome { surpriseCard; newestShelf; wideCard; setsShelf }
                     // Extra air between the hero and the chips, so the card gets the attention.
                     filterBar.padding(.top, 8)
                     LazyVGrid(columns: columns, spacing: 24) {
-                        ForEach(filter.sets) { setLink($0) }
-                        ForEach(filtered) { template in
-                            NavigationLink(value: template) {
-                                TemplateCardView(template: template)
-                                    .zoomSource(id: template.id, in: zoom)
+                        ForEach(listed) { pick in
+                            NavigationLink(value: Route.look(pick, listed)) {
+                                switch pick {
+                                case .one(let template): TemplateCardView(template: template)
+                                case .set(let set): PhotoSetCard(set: set)
+                                }
                             }
                             .buttonStyle(PressableButtonStyle())
                             .simultaneousGesture(TapGesture().onEnded { tapHaptic() })
                         }
                     }
                     .animation(.spring(response: 0.45, dampingFraction: 0.85), value: filter)
+                    if listed.isEmpty, !templates.isEmpty {
+                        if search.isEmpty { ContentUnavailableView("No favorites yet", systemImage: "heart", description: Text("Tap the heart on a template to keep it here.")) }
+                        else { ContentUnavailableView.search(text: search) }
+                    }
                 }
                 .padding(.horizontal, 20)
                 // Room under the last row, so it never feels cut off by the tab bar.
                 .padding(.bottom, 56)
             }
+            .scrollDismissesKeyboard(.immediately)
             .background(Color.paper)
             // The name sits on the page, as in LineCut. The title still names the back button.
             .navigationTitle("TrendFrame")
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: MotionTemplate.self) { template in
-                TemplateDetailView(template: template, session: photoSession, look: $look)
-                    .zoomDestination(id: template.id, in: zoom)
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .look(let pick, let all): TemplateViewer(first: pick, all: all) { path.append(.fill($0, $1)) }
+                case .fill(.one(let template), let picks): TemplateDetailView(template: template, session: photoSession, look: $look, picked: picks.first)
+                case .fill(.set(let set), let picks): PhotoSetView(set: set, picks: picks)
+                case .wideRecap: PhotoSetView(set: .recap, wide: true)
+                }
             }
-            .navigationDestination(for: PhotoSet.self) { set in
-                PhotoSetView(set: set)
-                    .zoomDestination(id: set.templateID, in: zoom)
+            .fullScreenCover(item: $opened, onDismiss: { weekly.close(); if wasSurprise { wasSurprise = false; surprise.close() }; Task { await weekly.peek() } }) { which in
+                SurpriseView(maker: which == .week ? weekly : surprise).environment(app).environment(finishCoordinator)
             }
+            .task { await weekly.peek() }
             .sheet(isPresented: $showPaywall) {
                 PaywallView().environment(app)
             }
@@ -123,8 +169,8 @@ struct TemplateGalleryView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .background: photoSession.suspend()
-            case .active: photoSession.resume()
+            case .background: photoSession.suspend(); weekly.suspend(); surprise.suspend()
+            case .active: photoSession.resume(); weekly.resume(); surprise.resume(); Task { await weekly.peek() }
             default: break
             }
         }
@@ -236,7 +282,7 @@ struct TemplateGalleryView: View {
     }
 
     private func featuredCard(_ featured: MotionTemplate) -> some View {
-        NavigationLink(value: featured) {
+        NavigationLink(value: Route.look(.one(featured), templates.map(TemplatePick.one))) {
             VStack(alignment: .leading, spacing: 16) {
                 // The title and its line sit together, so they read as one caption.
                 VStack(alignment: .leading, spacing: 4) {
@@ -277,7 +323,7 @@ struct TemplateGalleryView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
-            .zoomSource(id: featured.id, in: zoom)
+            
         }
         .buttonStyle(PressableButtonStyle(scale: 0.98))
         .simultaneousGesture(TapGesture().onEnded { tapHaptic() })
@@ -295,7 +341,7 @@ struct TemplateGalleryView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(Filter.photoSets.sets + Filter.words.sets) { setLink($0).frame(width: min(shelfWidth, 280)) }
+                    ForEach(shelved) { setLink($0, among: shelved).frame(width: min(shelfWidth, 280)) }
                 }
             }
             .scrollClipDisabled()
@@ -303,12 +349,105 @@ struct TemplateGalleryView: View {
         .padding(.top, 8)
     }
 
-    private func setLink(_ set: PhotoSet) -> some View {
-        NavigationLink(value: set) {
-            PhotoSetCard(set: set).zoomSource(id: set.templateID, in: zoom)
-        }
+    private var shelved: [PhotoSet] { PhotoSet.allCases.filter { !Self.newest.contains($0) } }
+
+    private func setLink(_ set: PhotoSet, among sets: [PhotoSet]) -> some View {
+        NavigationLink(value: Route.look(.set(set), sets.map(TemplatePick.set))) { PhotoSetCard(set: set) }
         .buttonStyle(PressableButtonStyle())
         .simultaneousGesture(TapGesture().onEnded { tapHaptic() })
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.muted).accessibilityHidden(true)
+            TextField("Search templates", text: $search, prompt: Text("Birthday, recap, beat").foregroundStyle(Color.muted))
+                .accessibilityLabel("Search templates").focused($searching).submitLabel(.search).autocorrectionDisabled()
+            if !search.isEmpty {
+                Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, search.isEmpty ? 14 : 0).frame(minHeight: 48)
+        .background(Color.lift, in: .rect(cornerRadius: Radius.control))
+    }
+
+    /// The quickest start: this week's photos, already chosen.
+    private var weekCard: some View {
+        Button { tapHaptic(); opened = .week } label: {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    Image(systemName: "sun.horizon").font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color.brass).frame(width: 48, height: 48)
+                        .overlay { Circle().strokeBorder(Color.brass, lineWidth: 1) }.accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("From this week").font(.display(.title3)).foregroundStyle(Color.ink)
+                        Text("A video from your latest photos").font(.subheadline).foregroundStyle(Color.muted)
+                    }
+                }
+                if !weekly.recent.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(weekly.recent, id: \.self) { image in
+                            Color.black.frame(maxWidth: .infinity).frame(height: 74).overlay { Image(uiImage: image).resizable().scaledToFill() }.clipShape(.rect(cornerRadius: 9))
+                        }
+                    }
+                    .accessibilityHidden(true)
+                }
+                HStack(spacing: 8) { Text("Make it"); Image(systemName: "arrow.right") }.font(.headline).foregroundStyle(Color.onBrand)
+                    .frame(maxWidth: .infinity, minHeight: 46).background(Color.brandFill, in: .rect(cornerRadius: Radius.control))
+            }
+            .cardSurface()
+        }
+        .buttonStyle(PressableButtonStyle(scale: 0.98)).accessibilityElement(children: .combine)
+    }
+
+    private var surpriseCard: some View {
+        Button { tapHaptic(); wasSurprise = true; opened = .surprise } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "sparkles").font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color.brass).frame(width: 48, height: 48)
+                    .overlay { Circle().strokeBorder(Color.brass, lineWidth: 1) }.accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Surprise me").font(.display(.title3)).foregroundStyle(Color.ink)
+                    Text("A video from a day it picks").font(.subheadline).foregroundStyle(Color.muted)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading)
+            .cardSurface()
+        }
+        .buttonStyle(PressableButtonStyle(scale: 0.98)).accessibilityElement(children: .combine)
+    }
+
+    private var newestShelf: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Newest designs").font(.display(.title2)).accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(Self.newest) { setLink($0, among: Self.newest).frame(width: min(shelfWidth * 1.6, 320)) }
+                }
+            }
+            .scrollClipDisabled()
+        }
+        .padding(.top, 8)
+    }
+
+    /// Recap, played wide: some designs also come in 16:9.
+    private var wideCard: some View {
+        NavigationLink(value: Route.wideRecap) {
+            Color.black.aspectRatio(16 / 9, contentMode: .fit)
+                .overlay { if let cover = UIImage(named: "set-recap-wide.jpg") { Image(uiImage: cover).resizable().scaledToFill() } }
+                .overlay { if !reduceMotion, UIAccessibility.isVideoAutoplayEnabled, path.isEmpty, opened == nil, let sample = PhotoSet.recap.wideSampleURL { LoopingPlayerView(url: sample).allowsHitTesting(false) } }
+                .overlay { LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom) }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Recap").font(.display(.title2))
+                        Text("Also wide, 16:9").font(.subheadline).opacity(0.9)
+                    }
+                    .foregroundStyle(.white).padding(16)
+                }
+                .clipShape(.rect(cornerRadius: Radius.hero)).contentShape(.rect(cornerRadius: Radius.hero))
+        }
+        .buttonStyle(PressableButtonStyle(scale: 0.98))
+        .accessibilityElement(children: .ignore).accessibilityLabel("Recap, also wide, 16 by 9").accessibilityAddTraits(.isButton)
     }
 
     private var filterBar: some View {
@@ -316,6 +455,7 @@ struct TemplateGalleryView: View {
             HStack(spacing: 10) {
                 ForEach(Filter.allCases) { item in
                     Button {
+                        search = ""
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { filter = item }
                     } label: {
                         Text(item.rawValue)

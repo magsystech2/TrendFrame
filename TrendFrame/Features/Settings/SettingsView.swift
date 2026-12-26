@@ -33,7 +33,7 @@ struct SettingsView: View {
                             .tag(quality)
                         }
                     }
-                    LabeledContent("Aspect ratio") { Text("9:16 vertical").foregroundStyle(Color.muted) }
+                    LabeledContent("Aspect ratio") { Text("9:16, some also 16:9").foregroundStyle(Color.muted) }
                     LabeledContent("Watermark") { Text(app.isPro ? "Off" : "On (free plan)").foregroundStyle(Color.muted) }
                     Toggle("Show safe-zone guides", isOn: $showSafeZones)
                 } header: {

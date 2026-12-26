@@ -17,6 +17,8 @@ struct ClipDetailView: View {
     @Environment(FinishCoordinator.self) private var finishCoordinator
     @AppStorage("tf.showSafeZones") private var showSafeZones = true
     @State private var confirmDelete = false
+    @State private var isRenaming = false
+    @State private var newName = ""
     @State private var editLaunch: ClipEditLaunch?
     @State private var didStartEditing = false
 
@@ -45,7 +47,7 @@ struct ClipDetailView: View {
                     // A definite height: inside a ScrollView a max-only frame lets the
                     // aspect-fit card size itself from the full width and overflow.
                     ClipPlayerCard(clip: clip, source: finishCoordinator.previewSource(for: clip), showSafeZones: showSafeZones)
-                        .frame(height: 500)
+                        .frame(height: clip.isWide ? 210 : 500)
 
                     ClipControls(clip: clip, showSafeZones: $showSafeZones, onEdit: { editLaunch = ClipEditLaunch(tab: $0) }) {
                         removeWatermark
@@ -65,7 +67,7 @@ struct ClipDetailView: View {
             .padding(20)
         }
         .background(Color.paper)
-        .navigationTitle(clip.templateName)
+        .navigationTitle(clip.name)
         .navigationBarTitleDisplayMode(.inline)
         // Full height for the video and its actions; iOS's floating tab bar would
         // otherwise sit over Save to Photos.
@@ -81,12 +83,25 @@ struct ClipDetailView: View {
                 .accessibilityLabel("Edit clip")
             }
             ToolbarItem(placement: .topBarTrailing) {
+                Button { newName = clip.name; isRenaming = true } label: { Image(systemName: "pencil") }
+                    .accessibilityLabel("Rename clip")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button(role: .destructive) {
                     confirmDelete = true
                 } label: {
                     Image(systemName: "trash")
                 }
                 .accessibilityLabel("Delete clip")
+            }
+        }
+        .alert("Rename clip", isPresented: $isRenaming) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                clip.title = name.isEmpty || name == clip.templateName ? nil : String(name.prefix(60))
+                try? modelContext.save()
             }
         }
         .confirmationDialog("Delete this clip?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -131,6 +146,10 @@ struct ClipDetailView: View {
             Divider()
             row("Look", finish.look.title)
             Divider()
+            if finish.grain || finish.light {
+                row("Film", [finish.grain ? "Grain" : nil, finish.light ? "Light" : nil].compactMap { $0 }.joined(separator: " and "))
+                Divider()
+            }
             row("Text", finish.textSummary ?? "None")
             // What was done to the photo before it was animated (addendum D.6): only for a clip
             // that had a fix, since "None" would say nothing about most clips.

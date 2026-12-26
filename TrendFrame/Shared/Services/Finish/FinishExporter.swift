@@ -207,10 +207,16 @@ enum FinishExporter {
     static func writeThumbnail(_ job: FinishJob, to url: URL) async throws {
         let (asset, master) = try await open(job.master)
         let image = try await still(job, asset: asset, master: master, atSeconds: restSeconds(job, master: master),
-                                    size: CGSize(width: 540, height: 960))
+                                    size: stillSize(for: master, short: 540))
         do { try VideoRenderer.writeJPEG(image, to: url, quality: 0.82) } catch {
             throw FinishError.writeFailed("thumbnail")
         }
+    }
+
+    /// A still of the finished file's shape.
+    static func stillSize(for master: MasterInfo, short: CGFloat) -> CGSize {
+        let long = (short * 16 / 9).rounded(), size = FinishComposition.exportRenderSize(for: master)
+        return size.width > size.height ? CGSize(width: long, height: short) : CGSize(width: short, height: long)
     }
 
     /// One frame of the finish, the frame shown `seconds` in, rendered at `size` (aspect-filled):
@@ -256,14 +262,14 @@ enum FinishExporter {
         let layout = TextLayout.make(text.content, preset: preset)
         guard !layout.lines.isEmpty, let (asset, master) = try? await open(job.master) else { return text.backdrop }
 
-        let size = CGSize(width: 270, height: 480)
-        let lookOnly = job.renderer(for: master, renderSize: size, finish: ClipFinish(look: job.finish.look),
+        let size = stillSize(for: master, short: 270)
+        let lookOnly = job.renderer(for: master, renderSize: size, finish: ClipFinish(look: job.finish.look, grain: job.finish.grain, light: job.finish.light),
                                     drawsWatermark: false)
         guard let composition = try? await FinishComposition.make(asset: asset, master: master, renderSize: size,
                                                                   renderer: { lookOnly })
         else { return text.backdrop }
         let generator = stillGenerator(asset, composition: composition)
-        let block = layout.glyphBlockRect(for: text)
+        let block = layout.glyphBlockRect(for: text, wide: size.width > size.height)
         var lowest = Double.infinity
         for fraction in [0.2, 0.35, 0.5, 0.65, 0.8] {
             let frame = frameIndex(atSeconds: fraction * master.seconds, master: master)

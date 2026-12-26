@@ -15,10 +15,13 @@ Turn your photos into a vertical 9:16 video.
 Pick a motion template, choose a photo and make your video. Drag and pinch the preview to frame it first.
 
 - Put several photos and clips in one video with 15 photo sets, such as Photo dump, Recap, One day and Before & After
+- Let TrendFrame make a video from this week's photos, or from a day it picks, if you allow access to Photos
+- Make Recap, Film cuts, Photo dump and Story text tall (9:16) or wide (16:9)
+- Add your own music from Files, film grain and a warm light
 - Add text with six styles and five animations
 - Choose a look: Original, B&W or Old photo
 - Restore faded or scratched prints, and add color to black-and-white photos. The colors are an AI guess, not the photo's real colors.
-- Your photos are edited on your iPhone
+- Your photos are chosen and edited on your iPhone, and never uploaded
 - Save to Photos or share through the share sheet
 
 Free: 4 templates, all 15 photo sets, 3 videos a day, 1080p with a watermark.
@@ -35,6 +38,10 @@ Privacy Policy: (add the real address before submitting)
 3. A template with the user's photo framed and a look chosen.
 4. The text editor.
 5. Restore or Colorize, before and after, using a picture you have the rights to.
+
+## Photos access
+
+"From this week" and "Surprise me" ask to read the photo library the first time someone opens them. Photos are looked at on the iPhone only and nothing is sent anywhere, so App Privacy stays "Data Not Collected". Everything else uses the system photo picker, which needs no access.
 
 ## Left out on purpose
 

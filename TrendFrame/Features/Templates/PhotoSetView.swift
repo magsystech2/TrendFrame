@@ -29,6 +29,22 @@ struct PhotoSetView: View {
     /// Whether the clips are heard in the video, and in the preview.
     @State private var sound = false
     @State private var isHeard = false
+    @State private var song: Song?
+    @State private var wide: Bool
+    @State private var grain = false
+    @State private var light = false
+    /// The order before "Pick for me", to go back to.
+    @State private var previousOrder: [UUID]?
+    @State private var fixing: UUID?
+    @State private var fix: Task<Void, Never>?
+    @State private var note: String?
+    /// Chosen on the page before this one, to add as it opens.
+    @State private var waiting: [PhotosPickerItem]
+    /// The name Surprise gave it, until the photos are replaced.
+    @State private var title: String?
+    @State private var isCopying = false
+    /// Set by a tap. Until then the video plays unless the iPhone is set not to.
+    @State private var tapped: Bool?
     @FocusState private var typing: Int?
 
     private struct Job: Identifiable {
@@ -39,22 +55,37 @@ struct PhotoSetView: View {
     }
 
     /// What the preview shows. A change makes a new one.
-    private struct PreviewKey: Equatable { var photos: [UUID]; var texts: [String]; var sound: Bool; var isActive: Bool }
+    private struct PreviewKey: Equatable {
+        struct Photo: Equatable { var id: UUID; var looks: Set<PhotoLook> }
+        var photos: [Photo], texts: [String], song: Song?
+        var sound: Bool, wide: Bool, grain: Bool, light: Bool, isActive: Bool
+    }
+    private var previewKey: PreviewKey {
+        PreviewKey(photos: items.map { .init(id: $0.id, looks: $0.looks) }, texts: texts, song: song, sound: sound && hasClips, wide: wide, grain: grain, light: light,
+                   isActive: scenePhase == .active && job == nil && loading == nil && fixing == nil)
+    }
 
-    init(set: PhotoSet) {
+    init(set: PhotoSet, picks: [PhotosPickerItem] = [], items: [PhotoSetItem] = [], texts: [String]? = nil, wide: Bool = false, title: String? = nil) {
         self.set = set
-        _texts = State(initialValue: set.lines.map(\.text))
-        _stamped = State(initialValue: set.lines.dropFirst().map(\.text))
+        _title = State(initialValue: title)
+        let words = texts ?? set.lines.map(\.text)
+        _texts = State(initialValue: words)
+        _stamped = State(initialValue: Array(words.dropFirst()))
+        _items = State(initialValue: items)
+        _waiting = State(initialValue: picks)
+        _wide = State(initialValue: wide && set.suitsWide)
     }
 
     private var spots: Int { self.set.room(texts) }
+    private var hasSound: Bool { song != nil || sound && hasClips }
     private var hasClips: Bool { items.prefix(spots).contains { $0.clip != nil } }
 
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    player(height: max(260, min(560, proxy.size.height * 0.62)))
+                    player(height: max(260, min(560, proxy.size.height * 0.62)), width: proxy.size.width - 40)
+                    if set.suitsWide { shapePicker }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(set.title).font(.display(.title)).accessibilityAddTraits(.isHeader)
                         Text(set.detail).foregroundStyle(Color.muted)
@@ -62,7 +93,13 @@ struct PhotoSetView: View {
                     }
                     if !items.isEmpty || loading != nil { photosCard }
                     wordsCard
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Finish").font(.display(.title3)).accessibilityAddTraits(.isHeader)
+                        FilmPills(grain: $grain, light: $light)
+                    }
+                    .cardSurface()
                     if hasClips { soundCard }
+                    MusicCard(song: $song, isCopying: $isCopying)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -74,6 +111,7 @@ struct PhotoSetView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { FavoriteButton(id: set.templateID) }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Done") { typing = nil }.fontWeight(.semibold)
@@ -83,28 +121,46 @@ struct PhotoSetView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { if typing == nil { actionBar } }
         .onChange(of: picks) { _, now in if !now.isEmpty { load(now) } }
         .onChange(of: items.map(\.id)) { if loading == nil { stamp() } }
-        .task(id: PreviewKey(photos: items.map(\.id), texts: texts, sound: sound && hasClips, isActive: scenePhase == .active && job == nil && loading == nil)) { await makePreview() }
-        .onDisappear { if job == nil { loading?.cancel(); drop() } }
+        .task(id: previewKey) { await makePreview() }
+        .onAppear { if !waiting.isEmpty { load(waiting); waiting = [] } }
+        .onDisappear { if job == nil { loading?.cancel(); fix?.cancel(); drop() } }
         .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, set: job.set)
                 .environment(app)
                 .environment(finishCoordinator)
         }
         .sheet(isPresented: $showPaywall) { PaywallView().environment(app) }
+        .alert("Nothing changed", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button("OK", role: .cancel) {} } message: { Text(note ?? "") }
         .alert("Couldn't open those", isPresented: $failed) { Button("OK", role: .cancel) {} } message: { Text("Those photos or clips couldn't be opened. Try other ones.") }
     }
 
     // MARK: Preview
 
-    private func player(height: CGFloat) -> some View {
-        ZStack {
-            Color.black
-            if let cover = set.cover, preview == nil { Image(uiImage: cover).resizable().scaledToFill() }
-            if let url = preview ?? (reduceMotion ? nil : set.sampleURL) {
-                LoopingPlayerView(url: url, isPlaying: job == nil && !reduceMotion, isMuted: !isHeard)
-            }
+    private var plays: Bool { tapped ?? (!reduceMotion && UIAccessibility.isVideoAutoplayEnabled) }
+
+    private var shapePicker: some View {
+        Picker("Shape", selection: $wide) {
+            Text("Tall 9:16").tag(false)
+            Text("Wide 16:9").tag(true)
         }
-        .frame(width: height * 9 / 16, height: height)
+        .pickerStyle(.segmented)
+    }
+
+    private func player(height: CGFloat, width: CGFloat) -> some View {
+        let frame = wide ? CGSize(width: width, height: width * 9 / 16) : CGSize(width: height * 9 / 16, height: height)
+        // Most samples are tall: they stay whole in a wide frame.
+        let isWhole = preview != nil || !wide || set.wideSampleURL != nil
+        return ZStack {
+            Color.black
+            ZStack {
+                if let cover = wide && set.wideSampleURL != nil ? UIImage(named: "\(set.templateID)-wide.jpg") : set.cover, preview == nil { Image(uiImage: cover).resizable().scaledToFill() }
+                if let url = preview ?? (!plays ? nil : wide ? set.wideSampleURL ?? set.sampleURL : set.sampleURL) {
+                    LoopingPlayerView(url: url, isPlaying: job == nil && plays, isMuted: !isHeard)
+                }
+            }
+            .frame(width: isWhole ? frame.width : frame.height * 9 / 16, height: frame.height).clipped()
+        }
+        .frame(width: frame.width, height: frame.height)
         // At the bottom, where no design puts its words.
         .overlay(alignment: .bottomLeading) {
             Text(preview == nil ? "Sample" : "Yours")
@@ -113,28 +169,40 @@ struct PhotoSetView: View {
                 .background(.black.opacity(0.6), in: .rect(cornerRadius: 8)).padding(12)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
+        .overlay {
+            if !plays, !isPreviewing {
+                Image(systemName: "play.fill").font(.title2).foregroundStyle(.white).padding(18).background(.black.opacity(0.55), in: .circle)
+            }
+        }
         .overlay { if isPreviewing { ProgressView().tint(.white).padding(16).background(.black.opacity(0.55), in: .circle) } }
         .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
+        .contentShape(.rect)
+        .onTapGesture { tapped = !plays }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(plays ? "Playing" : "Paused")
+        .accessibilityAction { tapped = !plays }
         .accessibilityLabel(preview == nil ? "Sample of \(set.title)" : "\(set.title) with your \(hasClips ? "clips" : "photos")")
-        .overlay { if preview != nil, sound, hasClips, !reduceMotion { SoundButton(isOn: $isHeard).padding(8).frame(width: height * 9 / 16, height: height, alignment: .topTrailing) } }
+        .overlay { if preview != nil, hasSound, plays { SoundButton(isOn: $isHeard).padding(8).frame(width: frame.width, height: frame.height, alignment: .topTrailing) } }
     }
 
     /// Makes a small version with the photos and words as they are now.
     private func makePreview() async {
-        guard scenePhase == .active, job == nil, loading == nil else { isPreviewing = false; return }
+        guard scenePhase == .active, job == nil, loading == nil, fixing == nil else { isPreviewing = false; return }
         guard !items.isEmpty else { drop(); isPreviewing = false; return }
         // While someone types, only the last words are worth drawing.
         if preview != nil { try? await Task.sleep(for: .milliseconds(700)) }
         guard !Task.isCancelled else { return }
         isPreviewing = true
-        let items = Array(items.prefix(spots)), plan = PhotoSetPlan(set, texts: texts, photos: items.count), sound = sound && hasClips
+        let items = Array(items.prefix(spots)), blank = blankJob(items.count)
         let url = ClipStorage.temporaryURL(for: "preview-\(UUID().uuidString).mp4")
         let work = Task.detached(priority: .userInitiated) {
             let photos = items.compactMap { $0.photo(maxPixels: 1200) }
             guard photos.count == items.count else { throw PhotoSetError.photos }
-            try await PhotoSetRenderer(plan: plan, photos: photos, size: CGSize(width: 540, height: 960), sound: sound).write(to: url) { _ in }
+            var job = blank
+            job.photos = photos
+            try await PhotoSetRenderer(job, size: job.size(short: 540)).write(to: url) { _ in }
         }
         do {
             try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
@@ -149,6 +217,11 @@ struct PhotoSetView: View {
             try? FileManager.default.removeItem(at: url)
             if !Task.isCancelled { isPreviewing = false }
         }
+    }
+
+    /// Everything about the video but its photos.
+    private func blankJob(_ count: Int) -> PhotoSetJob {
+        PhotoSetJob(plan: PhotoSetPlan(set, texts: texts, photos: count, wide: wide), photos: [], sound: sound && hasClips, music: song?.file, title: title, grain: grain, light: light)
     }
 
     private func drop() {
@@ -167,6 +240,15 @@ struct PhotoSetView: View {
                         Menu {
                             if index > 0 { Button("Move earlier", systemImage: "arrow.left") { withAnimation { items.swapAt(index, index - 1) } } }
                             if index + 1 < items.count { Button("Move later", systemImage: "arrow.right") { withAnimation { items.swapAt(index, index + 1) } } }
+                            if item.clip == nil {
+                                Section("Fix this photo") {
+                                    ForEach(PhotoLook.allCases, id: \.self) { look in
+                                        if look != .colorize || item.canColorize {
+                                            Toggle(look.title, systemImage: look.symbol, isOn: Binding(get: { item.looks.contains(look) }, set: { _ in apply(look, to: item) }))
+                                        }
+                                    }
+                                }
+                            }
                             Button("Remove", systemImage: "trash", role: .destructive) { withAnimation { items.removeAll { $0.id == item.id } } }
                         } label: {
                             Image(uiImage: item.picture).resizable().scaledToFill().frame(width: 66, height: 88)
@@ -174,13 +256,26 @@ struct PhotoSetView: View {
                                 .overlay(alignment: .bottomTrailing) {
                                     if item.clip != nil { Image(systemName: "video.fill").font(.system(size: 11)).foregroundStyle(.white).padding(5).background(.black.opacity(0.6), in: .circle).padding(4) }
                                 }
+                                .overlay { if fixing == item.id { ProgressView().tint(.white).padding(8).background(.black.opacity(0.55), in: .circle) } }
                                 .contentShape(.rect)
                         }
-                        .disabled(loading != nil)
+                        .disabled(loading != nil || fixing != nil)
                         .accessibilityLabel("\(item.clip == nil ? "Photo" : "Clip") \(index + 1) of \(items.count)")
+                        .accessibilityValue(PhotoLook.allCases.filter(item.looks.contains).map(\.title).joined(separator: ", "))
                     }
                     if loading != nil { ProgressView().frame(width: 66, height: 88) }
                 }
+            }
+            if items.count > 1, loading == nil, set != .beforeAfter {
+                Button { withAnimation { arrange() } } label: {
+                    Label(previousOrder == nil ? "Pick for me" : "Restore order", systemImage: previousOrder == nil ? "wand.and.stars" : "arrow.uturn.backward")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Color.lift, in: .rect(cornerRadius: Radius.control))
+                        .contentShape(.rect(cornerRadius: Radius.control))
+                }
+                .buttonStyle(PressableButtonStyle()).disabled(fixing != nil)
+                .accessibilityHint("Matches framing and clip length to the places")
             }
             Text(hint).font(.footnote).foregroundStyle(Color.muted)
         }
@@ -188,7 +283,7 @@ struct PhotoSetView: View {
     }
 
     private var hint: String {
-        var text = "Tap one to move or remove it."
+        var text = items.contains { $0.clip == nil } ? "Tap a photo to restore it, change its look or move it." : "Tap one to move or remove it."
         if items.count < spots, loading == nil { text = "\(items.count) of \(spots) chosen. They repeat to fill the rest. " + text }
         if items.count > spots { text = spots == 1 ? "Only the first one is used. " + text : "Only the first \(spots) fit. " + text }
         if set == .oneDay { text += " They start in the order they were taken." }
@@ -209,6 +304,35 @@ struct PhotoSetView: View {
         }
     }
 
+    private func arrange() {
+        if let previousOrder {
+            items.sort { (previousOrder.firstIndex(of: $0.id) ?? .max) < (previousOrder.firstIndex(of: $1.id) ?? .max) }
+            self.previousOrder = nil
+            return
+        }
+        let before = items
+        previousOrder = before.map(\.id)
+        items = set.arrangement(texts, candidates: before.map { ($0.clip?.duration, $0.picture.size.width / max(1, $0.picture.size.height)) }, wide: wide).map { before[$0] }
+    }
+
+    private func apply(_ look: PhotoLook, to item: PhotoSetItem) {
+        guard fixing == nil else { return }
+        fixing = item.id
+        let wanted = look.switched(in: item.looks)
+        fix = Task {
+            defer { fixing = nil }
+            do {
+                let made = try await item.with(wanted)
+                if wanted.contains(.colorize) { await PhotoFixer.shared.releaseColorizer() }
+                guard !Task.isCancelled, let at = items.firstIndex(where: { $0.id == item.id }) else { return }
+                items[at] = made
+                if look == .restore, wanted.contains(.restore), !made.looks.contains(.restore) { note = "This photo already looks clean." }
+            } catch {
+                if !Task.isCancelled { note = "\(look.title) didn't work on this photo. Try again." }
+            }
+        }
+    }
+
     private func load(_ picks: [PhotosPickerItem]) {
         fill { add in
             for pick in picks {
@@ -226,7 +350,8 @@ struct PhotoSetView: View {
 
     private func fill(_ work: @escaping @MainActor (@MainActor (PhotoSetItem?) -> Void) async -> Void) {
         loading?.cancel()
-        (items, missing) = ([], 0)
+        fix?.cancel()
+        (items, missing, previousOrder, title) = ([], 0, nil, nil)
         loading = Task { @MainActor in
             await work { item in
                 guard !Task.isCancelled else { return }
@@ -248,10 +373,10 @@ struct PhotoSetView: View {
 
     /// Writes the times under the photos of One day, but never over words someone typed.
     private func stamp() {
-        guard set == .oneDay, items.contains(where: { $0.taken != nil }) else { return }
+        guard set == .oneDay, !items.isEmpty else { return }
         let used = items.prefix(spots)
         for at in stamped.indices where texts[at + 1] == stamped[at] {
-            let time = used[at % used.count].taken?.formatted(date: .omitted, time: .shortened) ?? ""
+            let time = used[at % used.count].taken?.formatted(date: .omitted, time: .shortened) ?? set.lines[at + 1].text
             (texts[at + 1], stamped[at]) = (time, time)
         }
     }
@@ -304,6 +429,7 @@ struct PhotoSetView: View {
                     picker { quiet("Change", "photo.on.rectangle.angled") }.disabled(loading != nil)
                     PrimaryButton(title: loading == nil ? "Make video" : "Adding…", systemImage: loading == nil ? "wand.and.stars" : nil,
                                   isLoading: loading != nil || isStarting) { make() }
+                        .disabled(fixing != nil || isCopying)
                 }
             }
             Text(footnote).font(.caption).foregroundStyle(Color.muted).multilineTextAlignment(.center)
@@ -318,7 +444,7 @@ struct PhotoSetView: View {
     }
 
     private func picker(@ViewBuilder _ label: () -> some View) -> some View {
-        PhotosPicker(selection: $picks, maxSelectionCount: set.most, selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
+        PhotosPicker(selection: $picks, maxSelectionCount: set.most == 1 ? 1 : set.most + 3, selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
                      preferredItemEncoding: .current, label: label)
             .buttonStyle(PressableButtonStyle())
     }
@@ -340,18 +466,20 @@ struct PhotoSetView: View {
     }
 
     private func make() {
-        guard !items.isEmpty, loading == nil, !isStarting, let template = set.template else { return }
+        guard !items.isEmpty, loading == nil, fixing == nil, !isCopying, !isStarting, let template = set.template else { return }
         app.refreshDailyUsage() // the day may have rolled over while the app stayed open
         guard app.canGenerate else { showPaywall = true; return }
         typing = nil
         isStarting = true
-        let items = Array(items.prefix(spots)), plan = PhotoSetPlan(set, texts: texts, photos: items.count)
+        let items = Array(items.prefix(spots))
+        var made = blankJob(items.count)
         Task {
             let photos = await Task.detached(priority: .userInitiated) { items.compactMap { $0.photo() } }.value
             isStarting = false
             guard photos.count == items.count else { failed = true; return }
             isHeard = false
-            job = Job(template: template, photo: items[0].picture, set: PhotoSetJob(plan: plan, photos: photos, sound: sound && hasClips))
+            made.photos = photos
+            job = Job(template: template, photo: items[0].picture, set: made)
         }
     }
 }

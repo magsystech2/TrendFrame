@@ -23,6 +23,8 @@ struct GenerationRequest: @unchecked Sendable {
     /// Set for a design with several photos: the master is made from these, and `image` is only the
     /// first of them.
     var set: PhotoSetJob?
+    /// The user's own music under a one-photo video. A set carries its own.
+    var music: SetClipFile?
 
     var duration: Double { self.set?.plan.duration ?? template.duration }
 }
@@ -135,7 +137,7 @@ extension VideoGenerationService {
     /// same way when the app leaves the foreground.
     static func renderSet(_ job: PhotoSetJob, size: CGSize, to url: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         try await inForeground {
-            try await PhotoSetRenderer(plan: job.plan, photos: job.photos, size: size, sound: job.sound).write(to: url, progress: progress)
+            try await PhotoSetRenderer(job, size: size).write(to: url, progress: progress)
         }
     }
 
@@ -205,7 +207,7 @@ struct MockGenerationService: VideoGenerationService {
         let thumbName = finishedNames.thumbnail
         // The master is clean on every plan: the finish draws the watermark.
         let settings = VideoRenderer.Settings(
-            size: request.quality.pixelSize,
+            size: request.set?.size(short: request.quality.pixelSize.width) ?? request.quality.pixelSize,
             duration: request.duration,
             watermark: false
         )
@@ -215,7 +217,7 @@ struct MockGenerationService: VideoGenerationService {
             drawsWatermark: request.watermark,
             tuning: LookTuning(templateID: request.template.id),
             // A design has no camera move of its own, so later edits find neither time nor motion.
-            thumbnailTime: request.set == nil ? MotionEngine.thumbnailTime(for: config) : 0.5,
+            thumbnailTime: request.set.map { PhotoSet.steadyTime(templateID: $0.plan.set.templateID) } ?? MotionEngine.thumbnailTime(for: config),
             // The print moves with the picture and keeps off the photo's faces (amendment P.5),
             // exactly as every later re-finish of the clip will draw it.
             motionConfig: request.set == nil ? config : nil,
@@ -234,13 +236,16 @@ struct MockGenerationService: VideoGenerationService {
                 if let set = request.set {
                     try await Self.renderSet(set, size: settings.size, to: masterPartialURL, progress: report)
                 } else {
+                    let silent = request.music == nil ? masterPartialURL : ClipStorage.temporaryURL(for: "silent-\(id).mp4")
+                    defer { if request.music != nil { try? FileManager.default.removeItem(at: silent) } }
                     try await VideoRenderer.render(
                         image: request.image,
                         config: config,
                         settings: settings,
-                        to: masterPartialURL,
+                        to: silent,
                         progress: report
                     )
+                    if let music = request.music { try await SetSound.add(music, to: silent, seconds: request.duration, out: masterPartialURL) }
                 }
                 try Task.checkCancellation()
                 try ClipStorage.moveIntoLibrary(masterPartialURL, as: masterName)
@@ -288,7 +293,7 @@ struct MockGenerationService: VideoGenerationService {
             masterFileName: masterName,
             finishData: request.finish.isIdentity ? nil : request.finish.encoded(),
             duration: request.duration,
-            pixelSize: request.quality.pixelSize
+            pixelSize: request.set?.size(short: request.quality.pixelSize.width) ?? request.quality.pixelSize
         )
     }
 }

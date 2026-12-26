@@ -188,16 +188,18 @@ private struct FinishEditorContent: View {
     private var previewArea: some View {
         GeometryReader { geo in
             let side: CGFloat = 44, gap: CGFloat = 8
-            let height = max(minPreviewHeight, min(geo.size.height - 12, (geo.size.width - 2 * (side + gap) - 16) * 16 / 9))
+            let room = geo.size.width - 2 * (side + gap) - 16
+            let height = model.isWide ? min(geo.size.height - 12, room * 9 / 16) : max(minPreviewHeight, min(geo.size.height - 12, room * 16 / 9))
             HStack(alignment: .center, spacing: gap) {
                 Color.clear.frame(width: side, height: side)
                 previewCard
-                    .frame(width: height * 9 / 16, height: height)
+                    .frame(width: model.isWide ? height * 16 / 9 : height * 9 / 16, height: height)
                 VStack(spacing: 8) {
-                    roundButton(guidesVisible ? "rectangle.dashed.badge.record" : "rectangle.dashed",
+                    // The guides are of what covers a 9:16 video.
+                    if !model.isWide { roundButton(guidesVisible ? "rectangle.dashed.badge.record" : "rectangle.dashed",
                                 label: guidesOn ? "Hide guides" : "Show guides", isOn: guidesOn) {
                         withAnimation(uiAnimation) { guidesOn.toggle() }
-                    }
+                    } }
                     roundButton(isPlaying ? "pause.fill" : "play.fill", label: isPlaying ? "Pause" : "Play", isOn: false) {
                         togglePlayback()
                     }
@@ -228,7 +230,7 @@ private struct FinishEditorContent: View {
             } else {
                 ProgressView().tint(.white)
             }
-            if guidesVisible {
+            if guidesVisible, !model.isWide {
                 EditorGuides(isPro: model.isPro).transition(.opacity)
             }
             if model.tab == .text, let box = model.selectionRect {

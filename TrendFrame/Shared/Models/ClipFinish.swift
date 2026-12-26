@@ -18,20 +18,25 @@ struct ClipFinish: Codable, Hashable, Sendable {
     var version: Int
     var look: LookID
     var text: TextOverlay?
+    /// LineCut's film grain and warm light (`FilmFinish`), over the look and under the text.
+    var grain = false
+    var light = false
 
     /// No look and no text: the master as generated.
     static let identity = ClipFinish()
 
-    init(look: LookID = .original, text: TextOverlay? = nil) {
+    init(look: LookID = .original, text: TextOverlay? = nil, grain: Bool = false, light: Bool = false) {
         version = Self.specVersion
         self.look = look
         self.text = text
+        self.grain = grain
+        self.light = light
     }
 
     /// Renders exactly as the master. A look this build doesn't know renders as Original.
-    var isIdentity: Bool { look.resolved == .original && text == nil }
+    var isIdentity: Bool { look.resolved == .original && text == nil && !grain && !light }
 
-    private enum CodingKeys: String, CodingKey { case version, look, text }
+    private enum CodingKeys: String, CodingKey { case version, look, text, grain, light }
 
     /// Lenient: a missing or unreadable field falls back to its default, and a broken text
     /// block drops only the text. So a malformed or future `finishData` never makes a clip
@@ -41,8 +46,20 @@ struct ClipFinish: Codable, Hashable, Sendable {
         version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 1
         look = (try? c.decodeIfPresent(LookID.self, forKey: .look)) ?? .original
         text = try? c.decodeIfPresent(TextOverlay.self, forKey: .text)
+        grain = (try? c.decodeIfPresent(Bool.self, forKey: .grain)) ?? false
+        light = (try? c.decodeIfPresent(Bool.self, forKey: .light)) ?? false
     }
-    // encode(to:) is synthesized from CodingKeys.
+
+    /// Grain and light are written only when on, so a finish without them keeps the bytes it had
+    /// before they existed, and an edit saved by an older version still matches.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(version, forKey: .version)
+        try c.encode(look, forKey: .look)
+        try c.encodeIfPresent(text, forKey: .text)
+        if grain { try c.encode(true, forKey: .grain) }
+        if light { try c.encode(true, forKey: .light) }
+    }
 
     /// Sorted keys, so the same finish always encodes to the same bytes: the finish job
     /// compares `encoded()` with `Clip.pendingFinishData` to spot a superseded edit.

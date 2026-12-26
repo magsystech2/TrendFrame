@@ -14,6 +14,7 @@ struct GenerationFlowView: View {
     let photoInfo: ClipPhotoInfo
     /// Set for a design with several photos; `photo` is then its first one.
     let set: PhotoSetJob?
+    let music: SetClipFile?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -28,12 +29,13 @@ struct GenerationFlowView: View {
     @Namespace private var card
 
     init(template: MotionTemplate, photo: UIImage, finish: ClipFinish = .identity, photoInfo: ClipPhotoInfo = .unknown,
-         set: PhotoSetJob? = nil) {
+         set: PhotoSetJob? = nil, music: SetClipFile? = nil) {
         self.template = template
         self.photo = photo
         self.finish = finish
         self.photoInfo = photoInfo
         self.set = set
+        self.music = music
     }
 
     var body: some View {
@@ -47,6 +49,8 @@ struct GenerationFlowView: View {
                     progress: model.progress,
                     cardNamespace: card,
                     look: runFinish.look,
+                    grain: runFinish.grain,
+                    light: runFinish.light,
                     print: photoInfo.print,
                     onCancel: {
                         model.cancel()
@@ -74,7 +78,7 @@ struct GenerationFlowView: View {
             }
         }
         .task(id: attempt) {
-            await model.run(template: template, photo: photo, finish: runFinish, photoInfo: photoInfo, set: set, app: app, context: modelContext)
+            await model.run(template: template, photo: photo, finish: runFinish, photoInfo: photoInfo, set: set, music: music, app: app, context: modelContext)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background, model.isRunning { interruptedInBackground = true }

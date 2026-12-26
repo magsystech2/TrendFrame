@@ -12,6 +12,8 @@ struct TemplateDetailView: View {
     let session: PhotoSession
     /// The look to generate with, owned by the gallery like the photo.
     @Binding var look: LookID
+    /// Photos chosen on the full-screen page before this one opened.
+    var picked: PhotosPickerItem?
 
     @Environment(AppModel.self) private var app
     /// Handed on to the generation flow's Result screen, which edits through it.
@@ -24,6 +26,7 @@ struct TemplateDetailView: View {
     /// made from.
     @State private var lookSource: LookSource?
     @State private var pickerItem: PhotosPickerItem?
+    @State private var hasLoadedPicked = false
     /// Identifies the newest photo request, so a slow library load can't overwrite a newer choice.
     @State private var photoRequest = UUID()
     @State private var isLoadingPhoto = false
@@ -39,6 +42,10 @@ struct TemplateDetailView: View {
     /// The Compare sheet (before and after of the photo fixes).
     @State private var showCompare = false
     @State private var generationJob: GenerationJob?
+    @State private var grain = false
+    @State private var light = false
+    @State private var song: Song?
+    @State private var isCopying = false
     /// Fingers are moving the photo in the preview, or the still photo they moved is still up
     /// (`PhotoFramingLayer`): the motion preview pauses.
     @State private var isFramingLive = false
@@ -98,6 +105,7 @@ struct TemplateDetailView: View {
                     VStack(spacing: 12) {
                         preview(height: Self.previewHeight(visibleHeight: proxy.size.height))
                         lookRow
+                        FilmPills(grain: $grain, light: $light)
                         // The Photo card sits under the Look row; it never moves the preview.
                         if hasFixUI, session.showsCard {
                             PhotoFixCard(session: session, look: look) { showCompare = true }
@@ -105,6 +113,7 @@ struct TemplateDetailView: View {
                     }
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: hasFixUI && session.showsCard)
                     info
+                    MusicCard(song: $song, isCopying: $isCopying)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -115,11 +124,13 @@ struct TemplateDetailView: View {
         .background(Color.paper)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            if let picked, !hasLoadedPicked { hasLoadedPicked = true; pickerItem = picked }
             if isLocked, !hasSeenLockedHint {
                 showLockedHint = true
                 hasSeenLockedHint = true
             }
         }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { FavoriteButton(id: template.id) } }
         // The action bar replaces the tab bar here, so the two never stack.
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
@@ -142,7 +153,7 @@ struct TemplateDetailView: View {
                 .ignoresSafeArea()
         }
         .fullScreenCover(item: $generationJob, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
-            GenerationFlowView(template: job.template, photo: job.photo, finish: job.finish, photoInfo: job.photoInfo)
+            GenerationFlowView(template: job.template, photo: job.photo, finish: job.finish, photoInfo: job.photoInfo, music: job.music)
                 .environment(app)
                 .environment(finishCoordinator)
         }
@@ -171,7 +182,7 @@ struct TemplateDetailView: View {
         let shape = RoundedRectangle(cornerRadius: Radius.hero, style: .continuous)
 
         return ZStack {
-            if look.resolved == .original {
+            if look.resolved == .original, !grain, !light {
                 // No look: today's Canvas preview, at no extra cost.
                 MotionPreview(image: chosenPhoto.map { Image(uiImage: $0) } ?? ArtworkCache.image(for: template),
                               config: template.modelConfig, isPlaying: !isFramingLive)
@@ -179,7 +190,7 @@ struct TemplateDetailView: View {
             } else if let lookPhoto {
                 // The export's own renderer plus the look: exactly what gets generated. It pauses
                 // while the generation flow covers this screen, which needs the cores.
-                FinishedMotionPreview(photo: lookPhoto, config: template.modelConfig, look: look,
+                FinishedMotionPreview(photo: lookPhoto, config: template.modelConfig, look: look, grain: grain, light: light,
                                       isPlaying: generationJob == nil && !isFramingLive, print: printContext)
                     .transition(.opacity)
             } else {
@@ -430,6 +441,7 @@ struct TemplateDetailView: View {
                         PrimaryButton(title: "Preparing photo…", systemImage: nil, isLoading: true) {}
                     } else {
                         PrimaryButton(title: "Generate Video", systemImage: "wand.and.stars", isLoading: isLoadingPhoto) { generate() }
+                            .disabled(isCopying)
                     }
                 }
             }
@@ -562,7 +574,7 @@ struct TemplateDetailView: View {
         // The photo carries what was done to it and its print context to the clip, so every later
         // re-finish draws the same marks (amendment P.5). The Sample photo has neither.
         let info = hasFixUI ? ClipPhotoInfo(fixes: session.appliedFixes, print: printContext) : .unknown
-        generationJob = GenerationJob(template: template, photo: photo, finish: ClipFinish(look: look), photoInfo: info)
+        generationJob = GenerationJob(template: template, photo: photo, finish: ClipFinish(look: look, grain: grain, light: light), photoInfo: info, music: song?.file)
     }
 
     // MARK: Photo loading
@@ -664,6 +676,7 @@ struct GenerationJob: Identifiable {
     let finish: ClipFinish
     /// What was done to the photo and where Old photo's marks go: it goes with the clip.
     var photoInfo: ClipPhotoInfo = .unknown
+    var music: SetClipFile?
 }
 
 #Preview {

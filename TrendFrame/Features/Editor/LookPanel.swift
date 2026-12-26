@@ -33,6 +33,10 @@ struct LookPanel: View {
                 .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("look-summary")
+            if model.hasFilm {
+                FilmPills(grain: Binding(get: { model.grain }, set: { model.setFilm(grain: $0) }),
+                          light: Binding(get: { model.light }, set: { model.setFilm(light: $0) }))
+            }
             if !model.isPro { watermarkNotice }
         }
     }

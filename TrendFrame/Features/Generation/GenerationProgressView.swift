@@ -12,6 +12,8 @@ struct GenerationProgressView: View {
     /// The look being generated. The card plays it, so it morphs into the result without a
     /// color jump.
     var look: LookID = .original
+    var grain = false
+    var light = false
     /// The photo's print context, so the card draws Old photo's marks as the export will.
     var print: PrintContext = .none
     let onCancel: () -> Void
@@ -65,12 +67,14 @@ struct GenerationProgressView: View {
         .accessibilityLabel("Generating video, \(Int(progress * 100)) percent. \(stage.title)")
     }
 
+    private var isFinished: Bool { look.resolved != .original || grain || light }
+
     private var card: some View {
         // Up to 300pt tall, and the first thing to shrink on short screens (iPhone SE,
         // large text) so the header and stage list always fit.
         cardPreview
             .task(id: look) {
-                guard look.resolved != .original, lookPhoto == nil else { return }
+                guard isFinished, lookPhoto == nil else { return }
                 lookPhoto = await FinishedMotionPreview.renderablePhoto(for: photo)
             }
             .aspectRatio(9 / 16, contentMode: .fit)
@@ -96,11 +100,11 @@ struct GenerationProgressView: View {
     /// The template's motion on the photo, in the look being generated.
     @ViewBuilder
     private var cardPreview: some View {
-        if look.resolved == .original {
+        if !isFinished {
             MotionPreview(image: Image(uiImage: photo), config: template.modelConfig)
         } else if let image = lookPhoto ?? FinishedMotionPreview.cachedRenderablePhoto(for: photo) {
             // The export's own renderer plus the look, as on the template screen.
-            FinishedMotionPreview(photo: image, config: template.modelConfig, look: look, print: print)
+            FinishedMotionPreview(photo: image, config: template.modelConfig, look: look, grain: grain, light: light, print: print)
         } else {
             // The photo is being prepared for the look: a moment.
             Color.black

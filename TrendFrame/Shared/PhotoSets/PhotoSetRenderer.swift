@@ -51,9 +51,13 @@ struct PhotoSetPlan: Sendable {
     let starts: [Double]
     let duration: Double
     let layers: [SetWords.Layer]
+    /// 16:9 instead of 9:16, for the designs that suit it.
+    let wide: Bool
 
-    init(_ set: PhotoSet, texts: [String], photos: Int) {
+    init(_ set: PhotoSet, texts: [String], photos: Int, wide: Bool = false) {
         self.set = set
+        let wide = wide && set.suitsWide
+        self.wide = wide
         let slots = set.slots(texts)
         var starts: [Double] = [], now = 0.0
         for slot in slots { starts.append(now); now += slot.length }
@@ -68,10 +72,10 @@ struct PhotoSetPlan: Sendable {
             var start = places == 1 ? starts[from] : 0
             let end = places == 1 ? starts[from] + slots[from].length : now
             if let delay = line.delay { start += min(delay, (end - start) / 2) }
-            layers.append(SetWords.Layer(id: layers.count, text: text, y: line.y, size: line.back == .photo ? line.size : PhotoSet.fit(text, line),
+            layers.append(SetWords.Layer(id: layers.count, text: text, y: line.y, size: line.back == .photo ? line.size : PhotoSet.fit(text, line, wide: wide),
                                          face: line.face, color: line.color, back: line.back, motion: line.motion, start: start, end: end))
         }
-        for (at, line) in set.lines.enumerated() {
+        for (at, line) in (wide ? set.wideLines : set.lines).enumerated() {
             let text = texts.indices.contains(at) ? texts[at] : line.text
             switch set {
             case .bigWords:
@@ -110,17 +114,29 @@ struct PhotoSetPlan: Sendable {
 /// Everything needed to make one: the design laid out in time, and its photos.
 struct PhotoSetJob: Sendable {
     let plan: PhotoSetPlan
-    let photos: [SetPhoto]
+    var photos: [SetPhoto]
     /// Whether the clips are heard.
     var sound = false
+    /// Played from its start, and again if it is too short.
+    var music: SetClipFile?
+    /// What the video is called, instead of the design's own name.
+    var title: String?
+    var grain = false
+    var light = false
+
+    /// A frame of this job's shape, by the length of its short side.
+    func size(short: CGFloat) -> CGSize {
+        let long = (short * 16 / 9).rounded()
+        return plan.wide ? CGSize(width: long, height: short) : CGSize(width: short, height: long)
+    }
 }
 
 /// Draws a design's frames and writes them as a clean master, like `VideoRenderer` does for one photo.
 final class PhotoSetRenderer: @unchecked Sendable {
-    private let plan: PhotoSetPlan
-    private let photos: [SetPhoto]
+    private let job: PhotoSetJob
+    private var plan: PhotoSetPlan { job.plan }
+    private var photos: [SetPhoto] { job.photos }
     private let images: [CIImage]
-    private let sound: Bool
     /// The clips being read: the place on screen, and the one it takes over from.
     private var reading: [Int: SetClipFrames] = [:]
     private let size: CGSize
@@ -130,14 +146,12 @@ final class PhotoSetRenderer: @unchecked Sendable {
     /// The app's masters hold sRGB values, so these do too.
     private let color = CGColorSpace(name: CGColorSpace.sRGB)!
 
-    init(plan: PhotoSetPlan, photos: [SetPhoto], size: CGSize, sound: Bool = false) {
-        self.plan = plan
-        self.photos = photos
-        images = photos.map { CIImage(cgImage: $0.image) }
-        self.sound = sound
+    init(_ job: PhotoSetJob, size: CGSize) {
+        self.job = job
+        images = job.photos.map { CIImage(cgImage: $0.image) }
         self.size = size
-        stage = SetStage(plan.set, size: size)
-        words = SetWords(plan.layers)
+        stage = SetStage(job.plan.set, size: size)
+        words = SetWords(job.plan.layers)
     }
 
     /// A frame's time can fall a hair short of the cut it belongs to.
@@ -153,7 +167,10 @@ final class PhotoSetRenderer: @unchecked Sendable {
     private func shot(_ index: Int, at seconds: Double) throws -> (shot: SetStage.Shot, frame: CIImage) {
         let slot = plan.slots[index], photo = photos[plan.pictures[index]]
         let image = try reading[index]?.picture(at: seconds) ?? images[plan.pictures[index]]
-        return (SetStage.Shot(dressing: slot.dressing, placed: SetPlacing(size: size, focus: photo.focus), index: index, length: slot.length), image)
+        var dressing = slot.dressing
+        // Filling a wide picture would cut most of an upright one away, so it is shown whole.
+        if plan.wide, image.extent.height > image.extent.width, [.full, .develop].contains(dressing.layout) { dressing.layout = .card }
+        return (SetStage.Shot(dressing: dressing, placed: SetPlacing(size: size, focus: photo.focus), index: index, length: slot.length), image)
     }
 
     private func frame(at now: Double) throws -> CIImage {
@@ -161,7 +178,8 @@ final class PhotoSetRenderer: @unchecked Sendable {
         let (shot, frame) = try shot(index, at: now - plan.starts[index])
         let before = index > 0 && SetStage.showsBefore(shot.dressing.entrance) ? try self.shot(index - 1, at: plan.slots[index - 1].length) : nil
         let drawn = stage.draw(shot, frame, at: now - plan.starts[index], now: now, before: before)
-        return words.paint(drawn, at: now, size: size).cropped(to: CGRect(origin: .zero, size: size))
+        let film = FilmFinish.draw(drawn, grain: job.grain, light: job.light, at: now, size: size)
+        return words.paint(film, at: now, size: size).cropped(to: CGRect(origin: .zero, size: size))
     }
 
     /// Encodes the video to `url`. Draws on the GPU, so it only runs while the app is in front.
@@ -184,14 +202,12 @@ final class PhotoSetRenderer: @unchecked Sendable {
         ])
         writer.add(input)
 
-        // The clips' sound is fed on a queue of its own: the writer interleaves the two, so
+        // The sound is fed on a queue of its own: the writer interleaves the two, so
         // neither may wait for the other to end.
         var heard: (reader: AVAssetReader, feed: AudioPassthrough)?
-        if sound, let made = try await SetSound.make(plan, photos) {
+        if let made = try await SetSound.make(job) {
             let (reader, output) = try made.output(seconds: plan.duration)
-            let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 160_000,
-            ])
+            let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: SetSound.aac)
             audio.expectsMediaDataInRealTime = false
             guard writer.canAdd(audio) else { throw PhotoSetError.writing }
             writer.add(audio)
@@ -245,10 +261,11 @@ final class PhotoSetRenderer: @unchecked Sendable {
 }
 
 enum PhotoSetError: LocalizedError {
-    case photos, writing, memory
+    case photos, music, writing, memory
     var errorDescription: String? {
         switch self {
         case .photos: "Those photos or clips couldn't be opened. Try other ones."
+        case .music: "That song couldn't be opened. Try another one."
         case .writing: "The video couldn't be written. Check that your iPhone has some free storage, then try again."
         case .memory: "Your iPhone ran low on memory. Close other apps, then try again."
         }

@@ -79,6 +79,11 @@ TrendFrame/
   a small version made from them. `PhotoSetRenderer` writes the master; looks, text and the watermark then work as for
   any clip. They are open to everyone, within the 3 free videos a day, and take photos and video clips. A clip
   shows its middle, a clip that is too short holds its last picture, and its sound is off unless you keep it.
+- **From LineCut.** *From this week* and *Surprise me* (`Features/Surprise`, `PhotoSets/Surprise.swift`) choose good photos with
+  Vision on the phone and make a video of them. They are the only parts that read the photo library, and they ask only when
+  opened. Grain and Light (`FilmFinish.swift`), wide 16:9 sets (`PhotoSet.suitsWide`), your own music (`MusicCard.swift`),
+  photo fixes in a set (`PhotoLook.swift`), *Pick for me* (`PhotoSet.arrangement`), search, favorites and the full-screen
+  swipe viewer (`TemplateViewer.swift`) come from there too. Both apps have their own copy.
 - **Templates are data.** `Shared/Resources/templates.json` holds 21 templates. Each has a `model_config` in the
   shape a Supabase JSONB column would store: motion type, duration, camera zoom and pan, intensity, effects and beat
   sync. Only `id`, `name`, `motion_type` and a positive `duration_seconds` are required: a row that leaves out

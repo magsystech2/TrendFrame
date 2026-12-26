@@ -14,6 +14,18 @@ extension PhotoSet {
     var seconds: Int { Int(slots(lines.map(\.text)).reduce(0) { $0 + $1.length }.rounded()) }
 
     var cover: UIImage? { UIImage(named: "\(templateID).jpg") }
+    var wideSampleURL: URL? { Bundle.main.url(forResource: "\(templateID)-wide", withExtension: "mp4") }
+    /// A moment near the middle, as a fraction of the video, when nothing is flashing or sliding in.
+    static func steadyTime(templateID: String) -> Double {
+        guard let set = allCases.first(where: { $0.templateID == templateID }) else { return 0.5 }
+        let lengths = set.slots(set.lines.map(\.text)).map(\.length), whole = lengths.reduce(0, +)
+        var start = 0.0
+        for length in lengths {
+            if start + length > whole / 2 { return (start + length * 0.7) / whole }
+            start += length
+        }
+        return 0.5
+    }
     var sampleURL: URL? { Bundle.main.url(forResource: templateID, withExtension: "mp4") }
 
     /// Stands in for a catalog template on the progress page and in the library: its name, and a
@@ -44,12 +56,28 @@ private struct PickedClip: Transferable {
 struct PhotoSetItem: Identifiable, Sendable {
     let id = UUID()
     /// The photo, or a still of the clip.
-    let jpeg: Data
-    let picture: UIImage
+    private(set) var jpeg: Data
+    private(set) var picture: UIImage
     /// The middle of the faces, when there are any.
     let faces: CGPoint?
-    let taken: Date?
+    var taken: Date?
     var clip: SetClip?
+    var canColorize = false
+    private(set) var looks: Set<PhotoLook> = []
+    /// The photo as it was, while it has looks.
+    private var untouched: Data?
+
+    /// The same photo with these looks, always made from the untouched one.
+    func with(_ wanted: Set<PhotoLook>) async throws -> PhotoSetItem {
+        let source = untouched ?? jpeg
+        var out = self
+        guard let whole = await Task.detached(operation: { SetPhoto.read(source, maxPixels: Self.maxPixels) }).value else { throw PhotoSetError.photos }
+        let made: (image: CGImage, looks: Set<PhotoLook>) = wanted.isEmpty ? (image: whole, looks: []) : try await PhotoLook.apply(wanted, to: whole)
+        let data: Data? = made.looks.isEmpty ? source : await Task.detached { UIImage(cgImage: made.image).jpegData(compressionQuality: 0.92) }.value
+        guard let data, let small = await Task.detached(operation: { SetPhoto.read(data, maxPixels: 640) }).value else { throw PhotoSetError.photos }
+        (out.jpeg, out.picture, out.looks, out.untouched) = (data, UIImage(cgImage: small), made.looks, made.looks.isEmpty ? nil : source)
+        return out
+    }
 
     /// Sharp enough for 4K, where a photo fills the frame.
     private static let maxPixels = 2560
@@ -77,7 +105,9 @@ struct PhotoSetItem: Identifiable, Sendable {
             guard let whole = SetPhoto.read(data, maxPixels: maxPixels),
                   let jpeg = UIImage(cgImage: whole).jpegData(compressionQuality: 0.92),
                   let small = SetPhoto.read(jpeg, maxPixels: 640) else { return nil }
-            return PhotoSetItem(jpeg: jpeg, picture: UIImage(cgImage: small), faces: SetPhoto.faces(small), taken: SetPhoto.taken(data))
+            var item = PhotoSetItem(jpeg: jpeg, picture: UIImage(cgImage: small), faces: SetPhoto.faces(small), taken: SetPhoto.taken(data))
+            item.canColorize = PhotoFixer.shared.colorizerIsAvailable && PhotoAnalysis.analyze(whole).offersColorize
+            return item
         }.value
     }
 
@@ -100,20 +130,31 @@ struct PhotoSetItem: Identifiable, Sendable {
 /// A design in the gallery: its cover, name, and how many photos it takes.
 struct PhotoSetCard: View {
     let set: PhotoSet
+    /// The sample plays only while the card is on screen.
+    @State private var isShown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Color.black.aspectRatio(9 / 16, contentMode: .fit)
                 .overlay { if let cover = set.cover { Image(uiImage: cover).resizable().scaledToFill() } }
+                .overlay { if isShown, !reduceMotion, UIAccessibility.isVideoAutoplayEnabled, let sample = set.sampleURL { LoopingPlayerView(url: sample).allowsHitTesting(false) } }
+                .overlay(alignment: .topLeading) {
+                    Text(set.most == 1 ? "One photo" : set.isAboutWords ? "Words" : "Photo set").font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 5).background(.black.opacity(0.6), in: .rect(cornerRadius: 7)).padding(8)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                }
                 .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(set.title).font(.display(.headline)).foregroundStyle(.primary)
-                Text(set.count).font(.caption).foregroundStyle(Color.muted)
-                Text("\(set.seconds)s").font(.caption).monospacedDigit().foregroundStyle(Color.muted)
+                Text(set.detail).font(.caption).foregroundStyle(Color.muted)
+                Text("\(set.count) · \(set.seconds)s").font(.caption).monospacedDigit().foregroundStyle(Color.muted)
             }
             .lineLimit(2)
             .padding(.horizontal, 2)
         }
+        .onAppear { isShown = true }
+        .onDisappear { isShown = false }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(set.title). \(set.detail) \(set.count). \(set.seconds) seconds")

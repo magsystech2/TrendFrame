@@ -71,11 +71,11 @@ struct ClipControls<Upsell: View>: View {
         VStack(spacing: 14) {
             ClipEditRow(finish: clip.shownFinish, isDisabled: coordinator.isMasterMissing(clip), onEdit: onEdit)
 
-            Toggle(isOn: $showSafeZones.animation(.easeInOut)) {
+            if !clip.isWide { Toggle(isOn: $showSafeZones.animation(.easeInOut)) {
                 Label("Safe-zone guides", systemImage: "rectangle.dashed")
                     .font(.subheadline.weight(.medium))
             }
-            .tint(Color.brandFill)
+            .tint(Color.brandFill) }
 
             if let message = coordinator.failureMessage(for: clip.id) {
                 FinishFailureBanner(
@@ -177,7 +177,7 @@ struct ClipShareControls: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            let title = "\(clip.templateName) · TrendFrame"
+            let title = "\(clip.name) · TrendFrame"
             if progress != nil {
                 ShareRow(url: clip.videoURL, title: title, thumbnailURL: clip.thumbnailURL)
                     .opacity(0.4)

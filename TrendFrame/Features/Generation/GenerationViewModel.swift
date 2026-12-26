@@ -56,7 +56,7 @@ final class GenerationViewModel {
     /// goes with the clip, and "Export again" runs with the same one, so the new clip draws the
     /// same marks and shows the same Photo row.
     func run(template: MotionTemplate, photo: UIImage, finish: ClipFinish, photoInfo: ClipPhotoInfo = .unknown,
-             set: PhotoSetJob? = nil, app: AppModel, context: ModelContext) async {
+             set: PhotoSetJob? = nil, music: SetClipFile? = nil, app: AppModel, context: ModelContext) async {
         isCancelled = false
         wasInterrupted = false
         phase = .running
@@ -85,7 +85,8 @@ final class GenerationViewModel {
             watermark: !app.isPro,
             finish: finish,
             photoInfo: photoInfo,
-            set: set
+            set: set,
+            music: music
         )
 
         do {
@@ -109,6 +110,7 @@ final class GenerationViewModel {
                     let clip = Clip(
                         templateID: template.id,
                         templateName: template.name,
+                        title: set?.title,
                         videoFileName: output.videoFileName,
                         thumbnailFileName: output.thumbnailFileName,
                         duration: output.duration,

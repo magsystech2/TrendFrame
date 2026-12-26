@@ -78,7 +78,7 @@ struct ResultView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Ready to post")
                     .font(.display(.title2))
-                Text("\(clip.templateName) · \(clip.resolutionLabel) · 9:16 · \(clip.durationLabel)")
+                Text("\(clip.name) · \(clip.resolutionLabel) · \(clip.shapeLabel) · \(clip.durationLabel)")
                     .font(.footnote)
                     .foregroundStyle(Color.muted)
             }

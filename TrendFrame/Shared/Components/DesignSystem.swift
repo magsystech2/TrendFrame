@@ -73,6 +73,7 @@ struct PrimaryButton: View {
                 }
                 Text(title)
                     .font(.headline)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, minHeight: 52)
             .foregroundStyle(Color.onBrand)

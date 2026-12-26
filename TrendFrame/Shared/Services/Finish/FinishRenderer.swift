@@ -37,7 +37,7 @@ final class FinishRenderer: @unchecked Sendable {
     private let layerRect: CGRect
     /// Where the text layer's bitmap lands, and the fraction drawn inside it.
     private let placement: LayerPlacement
-    /// Pixels per canonical unit: render height / 1920.
+    /// Pixels per canonical unit: render height / 1920, or render height / 1080 for a 16:9 frame.
     private let deviceScale: CGFloat
     /// `deviceScale` times how much the user pinched the text larger or smaller: the scale the
     /// text layer is drawn at.
@@ -69,7 +69,8 @@ final class FinishRenderer: @unchecked Sendable {
         self.motion = motion
         self.print = print
         if finish.look.resolved == .oldPhoto { OldPhotoLook.prepare(renderSize: renderSize, tuning: tuning, print: print) }
-        let scale = renderSize.height / SafeZone.canonicalSize.height
+        let wide = renderSize.width > renderSize.height
+        let scale = renderSize.height / (wide ? SafeZone.canonicalSize.width : SafeZone.canonicalSize.height)
         deviceScale = scale
 
         text = finish.text
@@ -81,6 +82,11 @@ final class FinishRenderer: @unchecked Sendable {
             layout = laidOut
             rect = laidOut.layerRect(for: text)
             drawScale = scale * CGFloat(laidOut.drawScale(for: text))
+            if wide {
+                let place = laidOut.wide(for: text)
+                rect = rect.applying(place.map)
+                drawScale *= place.scale
+            }
         }
         self.layout = layout
         layerRect = rect
@@ -101,6 +107,7 @@ final class FinishRenderer: @unchecked Sendable {
         let picture = finish.look.resolved == .oldPhoto ? motion.transform(frame: i, renderSize: renderSize) : .identity
         out = LookRenderer.apply(finish.look, to: out, frame: i, frameCount: master.frameCount,
                                  renderSize: renderSize, tuning: tuning, picture: picture, print: print)
+        out = FilmFinish.draw(out, grain: finish.grain, light: finish.light, at: Double(i) / master.fps, size: renderSize)
         // Text and badge go over the look, so their colors are never grained or tinted.
         if let layer = textLayer(frame: i) { out = layer.composited(over: out) }
         if let badge { out = badge.composited(over: out) }
@@ -202,7 +209,8 @@ final class FinishRenderer: @unchecked Sendable {
     /// The watermark badge in place on a `renderSize` frame, laid out in canonical units like
     /// the text, so it sits in the same spot at every resolution.
     private static func drawBadge(renderSize: CGSize, scale: CGFloat) -> CIImage? {
-        let placement = LayerPlacement(normalizedRect: WatermarkBadge.normalizedRect, renderSize: renderSize)
+        let placement = LayerPlacement(normalizedRect: WatermarkBadge.normalizedRect(wide: renderSize.width > renderSize.height),
+                                       renderSize: renderSize)
         guard let bitmap = WatermarkBadge.render(scale: scale, fractionalOrigin: placement.fraction) else { return nil }
         let origin = placement.ciOrigin(bitmapHeight: bitmap.height, renderHeight: renderSize.height)
         return CIImage(cgImage: bitmap).transformed(by: CGAffineTransform(translationX: origin.x, y: origin.y))

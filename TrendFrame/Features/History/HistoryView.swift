@@ -171,15 +171,17 @@ private struct ClipCell: View {
     let progress: Double?
 
     var body: some View {
-        ClipThumbnail(url: clip.thumbnailURL)
+        // The tile sets the size, so a wide clip fills it without spilling out.
+        Color.black
             .aspectRatio(9 / 16, contentMode: .fit)
+            .overlay { ClipThumbnail(url: clip.thumbnailURL) }
             .overlay(alignment: .bottom) {
                 LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 56)
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(clip.templateName)
+                    Text(clip.name)
                         .font(.caption.weight(.bold))
                         .lineLimit(1)
                     Text(clip.createdAt, format: .dateTime.hour().minute())
@@ -190,7 +192,7 @@ private struct ClipCell: View {
                 .padding(8)
             }
             .overlay(alignment: .topTrailing) {
-                Text(clip.pixelHeight >= 3840 ? "4K" : clip.durationLabel)
+                Text(clip.is4K ? "4K" : clip.durationLabel)
                     .font(.caption2.weight(.heavy))
                     .monospacedDigit()
                     .foregroundStyle(.white)

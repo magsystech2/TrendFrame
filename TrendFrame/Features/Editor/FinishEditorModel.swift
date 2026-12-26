@@ -55,6 +55,9 @@ final class FinishEditorModel {
     /// What the field holds, as last committed (never marked IME text). Counted by the counter.
     private(set) var textDraft: String
     private(set) var look: LookID
+    /// LineCut's film grain and warm light. A design for several photos has its own, under its words.
+    private(set) var grain: Bool
+    private(set) var light: Bool
     private(set) var style: TextStyleID
     private(set) var color: HexColor
     private(set) var position: TextPosition
@@ -91,6 +94,7 @@ final class FinishEditorModel {
     // MARK: Fixed inputs
 
     let isPro: Bool
+    let hasFilm: Bool
     /// `!isPro && !clip.masterIsWatermarked`: the preview and the look cards draw the badge as
     /// the export will.
     let drawsWatermark: Bool
@@ -151,12 +155,15 @@ final class FinishEditorModel {
         self.isPro = isPro
         self.tab = tab
         initial = start
+        hasFilm = !clip.templateID.hasPrefix("set-")
+        grain = start.grain
+        light = start.light
         masterURL = clip.masterURL
         drawsWatermark = !isPro && !clip.masterIsWatermarked
         tuning = LookTuning(templateID: clip.templateID)
         motionConfig = clip.template?.modelConfig
         printContext = clip.photoInfo.print
-        thumbnailTime = motionConfig.map { MotionEngine.thumbnailTime(for: $0) } ?? 0.5
+        thumbnailTime = motionConfig.map { MotionEngine.thumbnailTime(for: $0) } ?? PhotoSet.steadyTime(templateID: clip.templateID)
 
         look = start.look
         if let text = start.text {
@@ -192,7 +199,7 @@ final class FinishEditorModel {
         ClipFinish(look: look, text: validContent.map {
             TextOverlay(content: $0, style: style, color: color, position: position, animation: animation,
                         backdrop: backdrop, anchor: anchor, sizeScale: sizeScale)
-        })
+        }, grain: grain, light: light)
     }
 
     /// Whether anything the user can pick differs from what the editor opened on (the scrim
@@ -384,6 +391,12 @@ final class FinishEditorModel {
         picked()
     }
 
+    func setFilm(grain: Bool? = nil, light: Bool? = nil) {
+        self.grain = grain ?? self.grain
+        self.light = light ?? self.light
+        picked()
+    }
+
     private func picked() {
         selectionTick += 1
         draftChanged(debounce: .zero)
@@ -397,10 +410,19 @@ final class FinishEditorModel {
     /// Whether the text has been dragged or pinched away from its preset.
     var hasFreePlacement: Bool { anchor != nil || sizeScale != 1 }
 
+    /// A 16:9 video, from a design made wide.
+    var isWide: Bool { info.map { FinishComposition.isWide($0.naturalSize) } ?? (clip.isWide) }
+
     /// The text's glyph block on the frame, normalized with y down: the box the editor outlines.
     var selectionRect: CGRect? {
         guard let layout, let text = draft.text else { return nil }
-        return layout.glyphBlockRect(for: text)
+        return layout.glyphBlockRect(for: text, wide: isWide)
+    }
+
+    /// Where the layer is on this video's frame.
+    private func placed(_ size: CGSize, anchor: TextAnchor?, scale: Double) -> CGRect {
+        isWide ? SafeZone.wide(normalizedSize: size, position: position, anchor: anchor, sizeScale: scale).rect
+            : SafeZone.layerRect(normalizedSize: size, position: position, anchor: anchor, sizeScale: scale)
     }
 
     /// One tick of a drag and/or pinch. `translation` is the finger's travel since it began and
@@ -409,10 +431,10 @@ final class FinishEditorModel {
     /// there and the clamping never makes it drift. Live: only the preview is rebuilt; the
     /// scrim decision and the look cards wait for `endPlacement`.
     func updatePlacement(translation: CGSize, magnification: Double) {
-        guard let layout, let text = draft.text else { return }
+        guard let layout, draft.text != nil else { return }
         let size = layout.normalizedSize
         if placementStart == nil {
-            let rect = SafeZone.layerRect(normalizedSize: size, position: position, anchor: anchor, sizeScale: sizeScale)
+            let rect = placed(size, anchor: anchor, scale: sizeScale)
             placementStart = (CGPoint(x: rect.midX, y: rect.midY), SafeZone.effectiveSizeScale(sizeScale, normalizedSize: size))
         }
         guard let start = placementStart else { return }
@@ -425,8 +447,7 @@ final class FinishEditorModel {
             isSnapped = snapped
             if snapped { selectionTick += 1 }
         }
-        let rect = SafeZone.layerRect(normalizedSize: size, position: text.position,
-                                      anchor: TextAnchor(x: center.x, y: center.y), sizeScale: scale)
+        let rect = placed(size, anchor: TextAnchor(x: center.x, y: center.y), scale: scale)
         let next = TextAnchor(x: rect.midX, y: rect.midY)
         guard next != anchor || abs(scale - sizeScale) > 0.0005 else { return }
         anchor = next
@@ -565,13 +586,14 @@ final class FinishEditorModel {
     private struct ReadabilityKey: Hashable {
         let look: LookID
         let text: TextOverlay
+        let grain: Bool, light: Bool
     }
 
     private func readabilityKey(look: LookID) -> ReadabilityKey? {
         guard var text = draft.text else { return nil }
         text.backdrop = .none
         text.animation = .none
-        return ReadabilityKey(look: look.resolved, text: text)
+        return ReadabilityKey(look: look.resolved, text: text, grain: grain, light: light)
     }
 
     /// The scrim decision for `key`: cached, or shared with a check already running, or made now
@@ -579,7 +601,7 @@ final class FinishEditorModel {
     private func backdrop(for key: ReadabilityKey) async -> TextBackdrop {
         if let cached = decided[key] { return cached }
         if let running = deciding[key] { return await running.value }
-        let job = makeJob(ClipFinish(look: key.look, text: key.text))
+        let job = makeJob(ClipFinish(look: key.look, text: key.text, grain: key.grain, light: key.light))
         let task = Task.detached(priority: .utility) { await FinishExporter.decideBackdrop(job) }
         deciding[key] = task
         let result = await task.value
@@ -634,13 +656,14 @@ final class FinishEditorModel {
     /// What the cards show, so an unchanged draft doesn't render them again.
     private struct CardsKey: Hashable {
         let text: TextOverlay?
+        let grain: Bool, light: Bool
     }
 
     private func scheduleCards(debounce: Duration) {
         guard info != nil else { return }
         var text = draft.text
         text?.backdrop = .none
-        let key = CardsKey(text: text)
+        let key = CardsKey(text: text, grain: grain, light: light)
         if key == cardsKey, LookID.all.allSatisfy({ lookCards[$0] != nil }) { return }
         cardsTask?.cancel()
         cardsTask = Task { [weak self] in
@@ -661,7 +684,7 @@ final class FinishEditorModel {
     /// of the whole draft in each look, with that look's own scrim decision.
     private func renderCards(key: CardsKey) async {
         guard let info else { return }
-        let size = CGSize(width: 324, height: 576)
+        let size = FinishExporter.stillSize(for: info, short: 324)
         let text = draft.text
         await withTaskGroup(of: (LookID, CGImage?).self) { group in
             for look in LookID.all {
@@ -671,9 +694,9 @@ final class FinishEditorModel {
                         var normalized = current
                         normalized.backdrop = .none
                         normalized.animation = .none
-                        overlay?.backdrop = await self.backdrop(for: ReadabilityKey(look: look, text: normalized))
+                        overlay?.backdrop = await self.backdrop(for: ReadabilityKey(look: look, text: normalized, grain: key.grain, light: key.light))
                     }
-                    let job = await self.makeJob(ClipFinish(look: look, text: overlay))
+                    let job = await self.makeJob(ClipFinish(look: look, text: overlay, grain: key.grain, light: key.light))
                     let seconds = FinishExporter.restSeconds(job, master: info)
                     return (look, try? await FinishExporter.still(job, atSeconds: seconds, size: size))
                 }
@@ -698,6 +721,7 @@ final class FinishEditorModel {
         let animation: TextAnimationID?
         let anchor: TextAnchor?
         let sizeScale: Double?
+        let grain: Bool, light: Bool
 
         init(_ finish: ClipFinish) {
             look = finish.look
@@ -708,6 +732,8 @@ final class FinishEditorModel {
             animation = finish.text?.animation
             anchor = finish.text?.anchor
             sizeScale = finish.text?.sizeScale
+            grain = finish.grain
+            light = finish.light
         }
     }
 

@@ -184,7 +184,10 @@ struct SetStage: @unchecked Sendable {
         var state = seed
         func random() -> Double { state = state &* 6364136223846793005 &+ 1442695040888963407; return Double(state >> 33) / Double(1 << 31) }
         for _ in 0..<8 { _ = random() }
-        return canvas(size) { context in
+        // Wider than the frame, so swaying sideways never shows where the drawing ends.
+        let margin = (size.width * 0.02).rounded(.up)
+        return canvas(CGSize(width: size.width + margin * 2, height: size.height)) { context in
+            context.translateBy(x: margin, y: 0)
             for index in 0..<count {
                 // One in each band, so they spread out.
                 let point = CGPoint(x: random() * size.width, y: size.height * (0.03 + 0.94 * (Double(index) + random()) / Double(count)))
@@ -195,7 +198,7 @@ struct SetStage: @unchecked Sendable {
                     draw(context, CGPoint(x: point.x, y: point.y + shift * size.height), min(size.width, size.height), random)
                 }
             }
-        }
+        }?.transformed(by: CGAffineTransform(translationX: -margin, y: 0))
     }
     private static func dot(_ radius: ClosedRange<Double>, _ alpha: Double) -> (CGContext, CGPoint, Double, () -> Double) -> Void {
         { context, at, width, random in

@@ -115,7 +115,7 @@ struct PlaybackRest: Equatable, Sendable {
 
     /// The template's thumbnail moment, as the finish jobs snapshot it.
     static func thumbnailTime(templateID: String) -> Double {
-        TemplateCatalog.template(id: templateID).map { MotionEngine.thumbnailTime(for: $0.modelConfig) } ?? 0.5
+        TemplateCatalog.template(id: templateID).map { MotionEngine.thumbnailTime(for: $0.modelConfig) } ?? PhotoSet.steadyTime(templateID: templateID)
     }
 
     /// `FinishExporter.restSeconds`: the rest time of `finish` over a video `clipSeconds` long.
@@ -156,6 +156,7 @@ struct ClipPlayerCard: View {
     var showSafeZones: Bool
     /// Names the video to VoiceOver: "<title> video preview".
     var title: String
+    private var isWide = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// nil until the user taps; then their choice wins over the autoplay default.
@@ -185,7 +186,8 @@ struct ClipPlayerCard: View {
     /// the model again.
     init(clip: Clip, source: PlaybackSource? = nil, showSafeZones: Bool) {
         self.init(source: source ?? .file(clip.videoURL), restTime: PlaybackRest(clip: clip),
-                  showSafeZones: showSafeZones, title: clip.templateName)
+                  showSafeZones: showSafeZones, title: clip.name)
+        isWide = clip.isWide
     }
 
     private var isPlaying: Bool {
@@ -207,7 +209,7 @@ struct ClipPlayerCard: View {
         .task(id: source) { await show(source) }
         .task(id: source.url) { hasSound = (try? await AVURLAsset(url: source.url).loadTracks(withMediaType: .audio))?.isEmpty == false }
         .overlay {
-            if showSafeZones {
+            if showSafeZones, !isWide {
                 SafeZoneOverlay().transition(.opacity)
             }
         }
@@ -221,7 +223,7 @@ struct ClipPlayerCard: View {
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
-        .aspectRatio(9 / 16, contentMode: .fit)
+        .aspectRatio(isWide ? 16 / 9 : 9 / 16, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .onTapGesture(perform: togglePlayback)
