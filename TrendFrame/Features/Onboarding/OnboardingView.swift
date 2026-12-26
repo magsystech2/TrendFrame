@@ -68,11 +68,13 @@ struct OnboardingView: View {
                 }
             }
 
-            Button("Skip", action: onFinish)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.white.opacity(0.6))
-                .frame(minWidth: 88, minHeight: 44)
-                .contentShape(Rectangle())
+            Button(action: onFinish) {
+                Text("Skip")
+                    .frame(minWidth: 88, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.white.opacity(0.6))
                 .opacity(page == pages.count - 1 ? 0 : 1)
                 .disabled(page == pages.count - 1)
         }

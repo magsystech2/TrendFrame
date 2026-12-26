@@ -108,22 +108,26 @@ struct PhotoFixCard: View {
     @ViewBuilder
     private var trailing: some View {
         if let failure = session.failure {
-            Button("Try Again") { session.retry() }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(PhotoFixColors.onLabel(colorScheme))
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .accessibilityLabel("Try again")
-                .accessibilityHint(failure.fix == .restore ? "Tries restoring again" : "Tries colorizing again")
-                .accessibilitySortPriority(2)
+            Button { session.retry() } label: {
+                Text("Try Again")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(PhotoFixColors.onLabel(colorScheme))
+            .accessibilityLabel("Try again")
+            .accessibilityHint(failure.fix == .restore ? "Tries restoring again" : "Tries colorizing again")
+            .accessibilitySortPriority(2)
         } else if !session.appliedFixes.isEmpty, session.activity == nil {
-            Button("Compare", action: onCompare)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(PhotoFixColors.onLabel(colorScheme))
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .accessibilityHint("Shows your photo before and after.")
-                .accessibilitySortPriority(2)
+            Button { onCompare() } label: {
+                Text("Compare")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(PhotoFixColors.onLabel(colorScheme))
+            .accessibilityHint("Shows your photo before and after.")
+            .accessibilitySortPriority(2)
         }
     }
 

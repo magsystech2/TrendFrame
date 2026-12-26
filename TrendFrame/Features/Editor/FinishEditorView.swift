@@ -116,12 +116,14 @@ private struct FinishEditorContent: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            Button("Cancel") {
+            Button {
                 if model.hasChanges { confirmsDiscard = true } else { dismiss() }
+            } label: {
+                Text("Cancel")
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .font(.body)
-            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
 
             Spacer(minLength: 0)
             tabSwitch

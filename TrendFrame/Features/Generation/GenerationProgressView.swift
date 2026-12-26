@@ -27,10 +27,13 @@ struct GenerationProgressView: View {
 
             VStack(spacing: 24) {
                 HStack {
-                    Button("Cancel", action: onCancel)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .frame(minWidth: 44, minHeight: 44)
+                    Button(action: onCancel) {
+                        Text("Cancel")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.85))
                     Spacer()
                     queueBadge
                 }

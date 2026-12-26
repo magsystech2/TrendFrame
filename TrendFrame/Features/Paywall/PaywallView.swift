@@ -240,12 +240,15 @@ struct PaywallView: View {
 
             if !store.canPurchase {
                 // A release build can only buy what the App Store returned: say so, and offer a retry.
-                Button("Plans can't load right now. Tap to try again.") {
+                Button {
                     Task { await store.loadProducts() }
+                } label: {
+                    Text("Plans can't load right now. Tap to try again.")
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.brandOnDark)
-                .frame(minHeight: 44)
             }
 
             Text(billingNote)

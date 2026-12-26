@@ -102,9 +102,12 @@ struct AIComingSoonView: View {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.brandFill)
                     Text("You're on the list").font(.headline)
                     Spacer(minLength: 0)
-                    Button("Undo") { withAnimation(.snappy) { isOnList = false } }
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minHeight: 44)
+                    Button { withAnimation(.snappy) { isOnList = false } } label: {
+                        Text("Undo")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .font(.subheadline.weight(.semibold))
                 }
                 .padding(.horizontal, 18)
                 .frame(minHeight: 56)
