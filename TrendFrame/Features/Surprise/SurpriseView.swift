@@ -169,6 +169,8 @@ struct SurpriseView: View {
             if textSize.isAccessibilitySize { edit; style } else { HStack(spacing: 10) { edit; style } }
             if maker.fromLibrary, !maker.week {
                 Button { maker.surprise() } label: { quiet("Surprise me again", "arrow.clockwise") }.buttonStyle(.plain).disabled(busy)
+            } else if maker.week, maker.hasOthers {
+                Button { maker.others() } label: { quiet("Other photos", "arrow.clockwise") }.buttonStyle(.plain).disabled(busy)
             }
         }
     }

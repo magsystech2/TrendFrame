@@ -46,6 +46,7 @@ struct TemplateGalleryView: View {
     @FocusState private var searching: Bool
     @State private var path: [Route] = []
     @State private var weekly = SurpriseMaker(week: true)
+    @State private var wasAway = false
     @State private var surprise = SurpriseMaker()
     @State private var opened: Opened?
     @State private var wasSurprise = false
@@ -156,7 +157,8 @@ struct TemplateGalleryView: View {
             .fullScreenCover(item: $opened, onDismiss: { weekly.close(); if wasSurprise { wasSurprise = false; surprise.close() }; Task { await weekly.peek() } }) { which in
                 SurpriseView(maker: which == .week ? weekly : surprise).environment(app).environment(finishCoordinator)
             }
-            .task { await weekly.peek() }
+            // Other photos of the week on each visit, but not on each change of tab.
+            .task { if weekly.recent.isEmpty { await weekly.turnCard(asked: false) } else { await weekly.peek() } }
             .sheet(isPresented: $showPaywall) {
                 PaywallView().environment(app)
             }
@@ -169,8 +171,11 @@ struct TemplateGalleryView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .background: photoSession.suspend(); weekly.suspend(); surprise.suspend()
-            case .active: photoSession.resume(); weekly.resume(); surprise.resume(); Task { await weekly.peek() }
+            case .background: wasAway = true; photoSession.suspend(); weekly.suspend(); surprise.suspend()
+            case .active: photoSession.resume(); weekly.resume(); surprise.resume()
+                let isNewVisit = wasAway && opened == nil
+                wasAway = false
+                Task { if isNewVisit { await weekly.turnCard(asked: false) } else { await weekly.peek() } }
             default: break
             }
         }
@@ -382,6 +387,7 @@ struct TemplateGalleryView: View {
                         Text("From this week").font(.display(.title3)).foregroundStyle(Color.ink)
                         Text("A video from your latest photos").font(.subheadline).foregroundStyle(Color.muted)
                     }
+                    .padding(.trailing, weekly.hasMore ? 28 : 0) // room for the button in the corner
                 }
                 if !weekly.recent.isEmpty {
                     HStack(spacing: 8) {
@@ -397,6 +403,15 @@ struct TemplateGalleryView: View {
             .cardSurface()
         }
         .buttonStyle(PressableButtonStyle(scale: 0.98)).accessibilityElement(children: .combine)
+        .overlay(alignment: .topTrailing) {
+            if weekly.hasMore {
+                Button { tapHaptic(); Task { await weekly.turnCard(asked: true) } } label: {
+                    Image(systemName: "arrow.clockwise").font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color.brass)
+                        .frame(width: 44, height: 44).contentShape(.rect)
+                }
+                .buttonStyle(.plain).padding(8).accessibilityLabel("Show other photos from this week")
+            }
+        }
     }
 
     private var surpriseCard: some View {

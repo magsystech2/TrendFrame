@@ -59,6 +59,26 @@ final class SurpriseMaker {
     /// The week's good photos, so another mood doesn't look through them all again.
     private var good: [Looked] = []
     private var moment: Surprise.Moment?
+    /// The library id of each photo opened, and the ones already used since the page opened.
+    private var sources: [UUID: String] = [:]
+    private var used: Swift.Set<String> = []
+
+    /// Whether the week has good photos the video doesn't show.
+    var hasOthers: Bool { week && fromLibrary && good.count > composed.items.count }
+
+    /// The same style with other photos of the week. Once all have been used it starts over.
+    func others() {
+        guard hasOthers, let moment else { return }
+        let now = Swift.Set(composed.items.compactMap { sources[$0.id] })
+        used.formUnion(now)
+        if good.allSatisfy({ used.contains($0.id) }) { used = now }
+        wanted = []
+        run { [self] in
+            note = "Choosing photos…"
+            guard try await fill(moment, keepsStyle: true) else { step = .nothing; return }
+            try await render()
+        }
+    }
 
     func feel(_ next: Surprise.Mood?) {
         guard week, next != asked, let moment else { return }
@@ -104,6 +124,7 @@ final class SurpriseMaker {
             drop()
             (items, ranks) = ([], [:])
             (step, shown, asked, good, moment) = (.welcome, [], nil, [], nil)
+            (sources, used) = ([:], [])
             return
         }
         // Photos someone chose stay, in a new style.
@@ -132,16 +153,37 @@ final class SurpriseMaker {
     /// A few of this week's photos, only once TrendFrame may see them.
     private(set) var recent: [UIImage] = []
     private var peeked: [String] = []
+    /// Whether the week has more photos than the card shows.
+    private(set) var hasMore = false
+    /// The photos someone turned to on the card. The video uses them first.
+    private var wanted: Swift.Set<String> = []
+    private static let turnKey = "surprise.week.turn"
+    private var turn: Int {
+        get { UserDefaults.standard.integer(forKey: Self.turnKey) }
+        set { UserDefaults.standard.set(newValue % 100_000, forKey: Self.turnKey) }
+    }
+
+    /// Shows other photos on the card, either because someone asked or for a new visit.
+    func turnCard(asked: Bool) async {
+        turn += 1
+        wanted = []
+        await peek()
+        if asked { wanted = Swift.Set(peeked) }
+    }
 
     func peek() async {
         guard Self.allowed else { return }
+        let turn = turn
         let hidden = Swift.Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? [])
         let ids = await Task.detached { Surprise.week(Self.photos(), hidden: hidden)?.photos.map(\.id) ?? [] }.value
-        let few = stride(from: 0, to: Double(ids.count), by: max(1, Double(ids.count) / 5)).prefix(5).map { ids[Int($0)] }
+        let few = Surprise.glimpse(ids, turn: turn)
+        hasMore = ids.count > few.count
         guard few != peeked else { return }
         let assets = Self.assets(few)
         var found: [UIImage] = []
         for id in few { if let asset = assets[id], let image = await Self.image(asset, side: 240) { found.append(image) } }
+        // Someone may have turned the card again while these were opening.
+        guard turn == self.turn else { return }
         (recent, peeked) = (found, few)
     }
 
@@ -310,7 +352,8 @@ final class SurpriseMaker {
     private func load(_ moment: Surprise.Moment) async throws -> Bool {
         // Looking closely takes time, so a busy day is sampled evenly.
         let all = moment.photos, step = max(1, Double(all.count) / 30)
-        let sample = stride(from: 0, to: Double(all.count), by: step).map { all[Int($0)] }
+        let picked = Swift.Set(stride(from: 0, to: Double(all.count), by: step).map { all[Int($0)].id }).union(week ? wanted : [])
+        let sample = all.filter { picked.contains($0.id) }
         let assets = Self.assets(sample.map(\.id))
         var seen: [Looked] = []
         for photo in sample {
@@ -323,29 +366,33 @@ final class SurpriseMaker {
     }
 
     /// Opens the best of the good photos, the ones that suit the mood first.
-    private func fill(_ moment: Surprise.Moment) async throws -> Bool {
+    private func fill(_ moment: Surprise.Moment, keepsStyle: Bool = false) async throws -> Bool {
         self.moment = moment
         if week { mood = asked ?? Surprise.Mood.shared(good.map(\.fits)) }
         // A mood someone asked for leaves out what doesn't fit it, if enough does.
         let best = asked?.fitting(good) { $0.fits } ?? good
-        let scores = Dictionary(uniqueKeysWithValues: best.map { ($0.id, $0.score + (week ? $0.fits[mood, default: 0] : 0)) })
+        // Far enough apart that nothing else decides: photos someone turned to first, ones already used last.
+        let scores = Dictionary(uniqueKeysWithValues: best.map { one in
+            (one.id, one.score + (week ? one.fits[mood, default: 0] + (wanted.contains(one.id) ? 20 : 0) - (used.contains(one.id) ? 40 : 0) : 0))
+        })
         let assets = Self.assets(best.map(\.id))
-        var found: [PhotoSetItem] = [], ranks: [UUID: Double] = [:]
+        var found: [PhotoSetItem] = [], ranks: [UUID: Double] = [:], sources: [UUID: String] = [:]
         for id in Surprise.choose(best.map(\.id), scores: scores) {
             try Task.checkCancellation()
             guard let asset = assets[id], let whole = await Self.image(asset, side: 1920), let data = whole.jpegData(compressionQuality: 0.92), var item = await PhotoSetItem.read(data) else { continue }
             item.taken = asset.creationDate
             found.append(item)
             ranks[item.id] = scores[id]
+            sources[item.id] = id
         }
         guard found.count >= Surprise.fewest else { return false }
-        (items, self.ranks) = (found, ranks)
+        (items, self.ranks, self.sources) = (found, ranks, sources)
         (title, shown) = (moment.title, moment.photos.map(\.id))
         let thisYear = Calendar.current.isDate(moment.start, equalTo: .now, toGranularity: .year)
         let days = Calendar.current.isDate(moment.start, inSameDayAs: moment.end) ? moment.start.formatted(thisYear ? .dateTime.month(.wide).day() : .dateTime.month(.wide).day().year())
             : (moment.start..<moment.end).formatted(thisYear ? .interval.month(.wide).day() : .interval.month(.wide).day().year())
         detail = "from \(days)"
-        pick()
+        if !keepsStyle { pick() }
         return true
     }
 

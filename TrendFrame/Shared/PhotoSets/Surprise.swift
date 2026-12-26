@@ -45,6 +45,17 @@ enum Surprise {
         return kept.count < fewest ? nil : Moment(title: "This week", photos: kept)
     }
 
+    /// Five of them from across the week, in the order they were taken. Each turn shows others until all have been shown.
+    static func glimpse(_ ids: [String], turn: Int, count: Int = 5) -> [String] {
+        guard ids.count > count else { return ids }
+        // The first of each fifth of the week, then the second of each, and so on.
+        let parts = (0..<count).map { Array(ids[$0 * ids.count / count..<($0 + 1) * ids.count / count]) }
+        let mixed = (0..<(parts.map(\.count).max() ?? 0)).flatMap { row in parts.compactMap { row < $0.count ? $0[row] : nil } }
+        let first = (max(0, turn) % mixed.count) * count % mixed.count
+        let few = Set((0..<count).map { mixed[(first + $0) % mixed.count] })
+        return ids.filter(few.contains)
+    }
+
     /// One photo from each burst, a favorite if there is one.
     static func withoutBursts(_ photos: [Photo]) -> [Photo] {
         var kept: [Photo] = []
