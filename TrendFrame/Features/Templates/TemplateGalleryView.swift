@@ -29,8 +29,8 @@ struct TemplateGalleryView: View {
     @State private var photoSession = PhotoSession()
     @Environment(\.scenePhase) private var scenePhase
     /// The look picked on a template screen. Like the photo, it carries over from one template
-    /// to the next for the session; it isn't persisted.
-    @State private var look: LookID = .original
+    /// to the next, and it is remembered for the next launch.
+    @State private var look = LookID(UserDefaults.standard.string(forKey: "tf.lastLook") ?? LookID.original.rawValue)
     @Namespace private var zoom
     @Namespace private var filterPill
 
@@ -104,6 +104,9 @@ struct TemplateGalleryView: View {
         // The fixes draw on the GPU, which iOS refuses in the background: they stop quietly there
         // and run again on return. Only `.background` suspends, never `.inactive` (Notification
         // Center and the app switcher cause that, and nothing is lost by carrying on).
+        .onChange(of: look) { _, look in
+            UserDefaults.standard.set(look.rawValue, forKey: "tf.lastLook")
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background: photoSession.suspend()
