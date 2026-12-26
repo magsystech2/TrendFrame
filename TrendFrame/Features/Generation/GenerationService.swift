@@ -20,6 +20,11 @@ struct GenerationRequest: @unchecked Sendable {
     /// mock and a provider adapter ignore the fixes and only carry them to the clip, while the
     /// finish draws the print from `photoInfo.print`.
     var photoInfo: ClipPhotoInfo = .unknown
+    /// Set for a design with several photos: the master is made from these, and `image` is only the
+    /// first of them.
+    var set: PhotoSetJob?
+
+    var duration: Double { self.set?.plan.duration ?? template.duration }
 }
 
 /// Files produced by a finished generation (names are relative to `ClipStorage.directory`).
@@ -126,6 +131,14 @@ extension VideoGenerationService {
         }
     }
 
+    /// Makes the master of a design with several photos. It draws on the GPU too, so it stops the
+    /// same way when the app leaves the foreground.
+    static func renderSet(_ job: PhotoSetJob, size: CGSize, to url: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+        try await inForeground {
+            try await PhotoSetRenderer(plan: job.plan, photos: job.photos, size: size).write(to: url, progress: progress)
+        }
+    }
+
     /// Runs `work` while the app is in the foreground: it is cancelled, and this throws
     /// `GenerationError.interrupted`, if the app is in the background or goes there before
     /// `work` ends.
@@ -193,7 +206,7 @@ struct MockGenerationService: VideoGenerationService {
         // The master is clean on every plan: the finish draws the watermark.
         let settings = VideoRenderer.Settings(
             size: request.quality.pixelSize,
-            duration: request.template.duration,
+            duration: request.duration,
             watermark: false
         )
         let job = FinishJob(
@@ -201,10 +214,11 @@ struct MockGenerationService: VideoGenerationService {
             finish: request.finish,
             drawsWatermark: request.watermark,
             tuning: LookTuning(templateID: request.template.id),
-            thumbnailTime: MotionEngine.thumbnailTime(for: config),
+            // A design has no camera move of its own, so later edits find neither time nor motion.
+            thumbnailTime: request.set == nil ? MotionEngine.thumbnailTime(for: config) : 0.5,
             // The print moves with the picture and keeps off the photo's faces (amendment P.5),
             // exactly as every later re-finish of the clip will draw it.
-            motionConfig: config,
+            motionConfig: request.set == nil ? config : nil,
             print: request.photoInfo.print
         )
 
@@ -216,13 +230,18 @@ struct MockGenerationService: VideoGenerationService {
         let render = Task.detached(priority: .userInitiated) {
             do {
                 // The master is 80% of the render when a finish follows, and all of it otherwise.
-                try await VideoRenderer.render(
-                    image: request.image,
-                    config: config,
-                    settings: settings,
-                    to: masterPartialURL,
-                    progress: { renderProgress.value = needsFinish ? 0.8 * $0 : $0 }
-                )
+                let report: @Sendable (Double) -> Void = { renderProgress.value = needsFinish ? 0.8 * $0 : 0.99 * $0 }
+                if let set = request.set {
+                    try await Self.renderSet(set, size: settings.size, to: masterPartialURL, progress: report)
+                } else {
+                    try await VideoRenderer.render(
+                        image: request.image,
+                        config: config,
+                        settings: settings,
+                        to: masterPartialURL,
+                        progress: report
+                    )
+                }
                 try Task.checkCancellation()
                 try ClipStorage.moveIntoLibrary(masterPartialURL, as: masterName)
                 try await Self.finishMaster(
@@ -268,7 +287,7 @@ struct MockGenerationService: VideoGenerationService {
             thumbnailFileName: thumbName,
             masterFileName: masterName,
             finishData: request.finish.isIdentity ? nil : request.finish.encoded(),
-            duration: request.template.duration,
+            duration: request.duration,
             pixelSize: request.quality.pixelSize
         )
     }

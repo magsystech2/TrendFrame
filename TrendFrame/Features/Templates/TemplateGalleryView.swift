@@ -8,6 +8,9 @@ struct TemplateGalleryView: View {
         case trending = "Trending"
         case new = "New"
         case earlyAccess = "Early Access"
+        /// LineCut's designs for several photos, and the ones built around words.
+        case photoSets = "Photo sets"
+        case words = "Words"
 
         var id: String { rawValue }
 
@@ -17,6 +20,15 @@ struct TemplateGalleryView: View {
             case .trending: template.isTrending
             case .new: template.isNew
             case .earlyAccess: template.isEarlyAccess
+            case .photoSets, .words: false
+            }
+        }
+
+        var sets: [PhotoSet] {
+            switch self {
+            case .photoSets: PhotoSet.allCases.filter { !$0.isAboutWords }
+            case .words: PhotoSet.allCases.filter(\.isAboutWords)
+            default: []
             }
         }
     }
@@ -34,6 +46,8 @@ struct TemplateGalleryView: View {
     @Namespace private var zoom
     @Namespace private var filterPill
 
+    /// The shelf's cards widen with the text, so their names stay whole.
+    @ScaledMetric(relativeTo: .headline) private var shelfWidth = 132.0
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
     /// The catalog can be replaced by a newer download while the app is open. Reading its
@@ -65,9 +79,11 @@ struct TemplateGalleryView: View {
                             .padding(.top, 40)
                     }
                     if filter == .all, let featured { featuredCard(featured) }
+                    if filter == .all { setsShelf }
                     // Extra air between the hero and the chips, so the card gets the attention.
                     filterBar.padding(.top, 8)
                     LazyVGrid(columns: columns, spacing: 24) {
+                        ForEach(filter.sets) { setLink($0) }
                         ForEach(filtered) { template in
                             NavigationLink(value: template) {
                                 TemplateCardView(template: template)
@@ -90,6 +106,10 @@ struct TemplateGalleryView: View {
             .navigationDestination(for: MotionTemplate.self) { template in
                 TemplateDetailView(template: template, session: photoSession, look: $look)
                     .zoomDestination(id: template.id, in: zoom)
+            }
+            .navigationDestination(for: PhotoSet.self) { set in
+                PhotoSetView(set: set)
+                    .zoomDestination(id: set.templateID, in: zoom)
             }
             .sheet(isPresented: $showPaywall) {
                 PaywallView().environment(app)
@@ -264,6 +284,31 @@ struct TemplateGalleryView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(featured.requiresPro && !app.isPro ? "Locked, Pro only. " : "")Featured, trending: \(featured.name). \(featured.tagline).")
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// The designs for several photos, side by side.
+    private var setsShelf: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Photo sets and words").font(.display(.title2)).accessibilityAddTraits(.isHeader)
+                Text("Put several photos in one video").font(.footnote).foregroundStyle(Color.muted)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(Filter.photoSets.sets + Filter.words.sets) { setLink($0).frame(width: min(shelfWidth, 280)) }
+                }
+            }
+            .scrollClipDisabled()
+        }
+        .padding(.top, 8)
+    }
+
+    private func setLink(_ set: PhotoSet) -> some View {
+        NavigationLink(value: set) {
+            PhotoSetCard(set: set).zoomSource(id: set.templateID, in: zoom)
+        }
+        .buttonStyle(PressableButtonStyle())
+        .simultaneousGesture(TapGesture().onEnded { tapHaptic() })
     }
 
     private var filterBar: some View {

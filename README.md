@@ -1,6 +1,7 @@
 # TrendFrame
 
-One photo → one trending motion template → a vertical 9:16 video ready for TikTok, Reels and WhatsApp.
+One photo → one trending motion template → a vertical 9:16 video ready for TikTok, Reels and WhatsApp. Or several
+photos and a few words → one of 15 photo sets.
 
 SwiftUI · Swift Concurrency · SwiftData · iOS 17+ · no third-party code · one bundled third-party model (DDColor, see below) · no network calls.
 
@@ -65,12 +66,18 @@ TrendFrame/
 │  └─ Settings/
 ├─ Shared/
 │  ├─ Models/                MotionTemplate, ModelConfig, MotionEngine, TemplateCatalog, Clip (@Model), plans
-│  ├─ Resources/             templates.json: the 21 templates and their model_config
+│  ├─ PhotoSets/             LineCut's 15 designs for several photos: the designs, their drawing and the video writer
+│  ├─ Resources/             templates.json: the 21 templates and their model_config; PhotoSets/: a sample of each set
 │  ├─ Components/            MotionPreview, SafeZoneOverlay, LoopingPlayerView, ShareRow, design system
 │  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, SamplePhoto, SampleArtwork, ImageLoader, ClipStorage
 └─ Assets.xcassets           App icon + accent color
 ```
 
+- **Photo sets are code.** `PhotoSet` lists 15 designs from LineCut (Photo dump, Recap, One day, Big words…): which
+  photo shows when, how it moves and what its words do. `PhotoSetView` picks the photos (fewer than a design has places
+  for repeat), sorts One day and Before & After by the time they were taken, puts faces first in People first, and plays
+  a small version made from them. `PhotoSetRenderer` writes the master; looks, text and the watermark then work as for
+  any clip. They are open to everyone, within the 3 free videos a day, and take photos only, not videos.
 - **Templates are data.** `Shared/Resources/templates.json` holds 21 templates. Each has a `model_config` in the
   shape a Supabase JSONB column would store: motion type, duration, camera zoom and pan, intensity, effects and beat
   sync. Only `id`, `name`, `motion_type` and a positive `duration_seconds` are required: a row that leaves out
@@ -160,6 +167,10 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
   a library photo with the system photo picker, generating a video (1080×1920 with the watermark), the share sheet,
   Save to Photos (permission prompt, then saved), History, Settings and the paywall. History, the free-video count
   and the onboarding flag all survived relaunching the app.
+- **The 15 photo sets.** A Mac test program built from the app's own sources draws each one and compares it with
+  LineCut's sample: same length, same moves. It also draws each with one photo and no words, and with very wide and very
+  tall photos and long lines. In the Simulator: real videos of Photo dump and One day, the photo picker, and light, dark
+  and the largest text size.
 - **The 21 templates.** A test program built from the app's own sources decodes the catalog and checks that unknown
   values decode and a broken row is skipped. It checks that no frame of any template leaves an edge of the video
   uncovered and that looping templates line up where they loop, and it exports every template at 1080p and the three

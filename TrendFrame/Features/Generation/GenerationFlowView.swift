@@ -12,6 +12,8 @@ struct GenerationFlowView: View {
     /// The fixes baked into `photo` and its print context (`PhotoSession.appliedFixes` and
     /// `printContext`). "Export again" keeps them: it re-runs with the same processed photo.
     let photoInfo: ClipPhotoInfo
+    /// Set for a design with several photos; `photo` is then its first one.
+    let set: PhotoSetJob?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -25,11 +27,13 @@ struct GenerationFlowView: View {
     @State private var interruptedInBackground = false
     @Namespace private var card
 
-    init(template: MotionTemplate, photo: UIImage, finish: ClipFinish = .identity, photoInfo: ClipPhotoInfo = .unknown) {
+    init(template: MotionTemplate, photo: UIImage, finish: ClipFinish = .identity, photoInfo: ClipPhotoInfo = .unknown,
+         set: PhotoSetJob? = nil) {
         self.template = template
         self.photo = photo
         self.finish = finish
         self.photoInfo = photoInfo
+        self.set = set
     }
 
     var body: some View {
@@ -70,7 +74,7 @@ struct GenerationFlowView: View {
             }
         }
         .task(id: attempt) {
-            await model.run(template: template, photo: photo, finish: runFinish, photoInfo: photoInfo, app: app, context: modelContext)
+            await model.run(template: template, photo: photo, finish: runFinish, photoInfo: photoInfo, set: set, app: app, context: modelContext)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background, model.isRunning { interruptedInBackground = true }

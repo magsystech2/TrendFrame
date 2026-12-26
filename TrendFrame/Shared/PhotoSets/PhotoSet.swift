@@ -1,0 +1,218 @@
+import CoreGraphics
+import CoreText
+import Foundation
+
+// LineCut's designs for several photos and for words. The places, times, words and sizes are
+// LineCut's own (KeelCore/Template.swift), so change them in both apps.
+
+/// How a design shows one photo, and how that photo comes in.
+struct Dressing: Equatable, Sendable {
+    /// Filling the frame, as a printed photo, or as a small pile of them.
+    /// Blur is a backdrop for words, inset puts color on black and white, and develop turns from one to the other.
+    enum Layout: Sendable { case full, card, stack, blur, inset, develop }
+    enum Entrance: Sendable { case cut, fade, slide, rise, zoom, flash, spin, strips, sweep }
+    var layout: Layout
+    var entrance: Entrance
+    /// Degrees.
+    var tilt = 0.0
+    /// How much darker, so words stand out.
+    var dim = 0.0
+    init(_ layout: Layout, _ entrance: Entrance, tilt: Double = 0, dim: Double = 0) { (self.layout, self.entrance, self.tilt, self.dim) = (layout, entrance, tilt, dim) }
+}
+
+/// A ready-made video for several photos: timed places for them, with words, a background and moves of its own.
+enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
+    case photoWords, storyText, photoDump, filmCuts, recap, oneDay, peopleFirst, threeWords, beforeAfter, list, quote, bigWords, birthday, holiday, product
+    var id: Self { self }
+
+    enum Face: Sendable {
+        case clean, rounded, serif, poster, typed, script
+    }
+
+    enum Tint: Sendable {
+        case white, black, yellow, red, green, blue, pink
+        var rgb: (Double, Double, Double) {
+            switch self {
+            case .white: (1, 1, 1); case .black: (0.07, 0.07, 0.07); case .yellow: (1, 0.84, 0.2); case .red: (1, 0.27, 0.23)
+            case .green: (0.35, 0.9, 0.45); case .blue: (0.35, 0.68, 1); case .pink: (1, 0.5, 0.75)
+            }
+        }
+    }
+
+    enum Back: Sendable {
+        case shadow, outline, dark, light, plain
+        /// Huge letters with the video showing through them, and black around them.
+        case photo
+    }
+
+    enum Motion: Sendable {
+        case none, fade, pop, rise
+        /// One word after another.
+        case words
+    }
+
+    /// Behind the printed photos. The blur is made from the photo itself.
+    enum Paper: Sendable { case blur, colors((Double, Double, Double), (Double, Double, Double)) }
+    enum Decor: Sendable { case none, confetti, snow, glow }
+
+    struct Slot: Equatable, Sendable {
+        var length: Double
+        var dressing: Dressing
+        /// Shows the picture of the place before it again.
+        var again = false
+    }
+
+    /// Words the person can change.
+    struct Line: Sendable {
+        var prompt: String
+        var text: String
+        /// The first place it shows on, and how many it stays for.
+        var from: Int, places: Int
+        var y: Double, size: Double
+        var face: Face, color: Tint, back: Back, motion: Motion
+        var tall = 0.24
+        var delay: Double? = nil
+    }
+
+    var title: String {
+        switch self {
+        case .photoDump: "Photo dump"; case .recap: "Recap"; case .birthday: "Birthday"; case .holiday: "Holiday"; case .bigWords: "Big words"; case .product: "Product"
+        case .photoWords: "Photo words"; case .storyText: "Story text"; case .quote: "Quote"; case .filmCuts: "Film cuts"
+        case .oneDay: "One day"; case .peopleFirst: "People first"; case .threeWords: "Three words"; case .beforeAfter: "Before & After"; case .list: "List"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .photoDump: "Quick cuts and piles of prints."
+        case .recap: "A calm look back at a year, a trip or a day."
+        case .birthday: "Prints and confetti for someone you love."
+        case .holiday: "Prints and falling snow."
+        case .bigWords: "Your sentence, one huge word at a time."
+        case .product: "Show a product, two reasons and a price."
+        case .photoWords: "Your photo inside huge letters."
+        case .storyText: "A few lines build up, then your photos."
+        case .quote: "One photo, words that come slowly."
+        case .oneDay: "Prints in order, each with its time."
+        case .peopleFirst: "Slow, warm looks at the people you love."
+        case .threeWords: "Three quiet words, a photo for each."
+        case .beforeAfter: "How it was, then how it is now."
+        case .list: "A title, then one thing on each photo."
+        case .filmCuts: "Strips, light and black and white to color."
+        }
+    }
+
+    var paper: Paper {
+        switch self {
+        case .photoDump, .recap, .bigWords, .photoWords, .storyText, .quote, .filmCuts, .peopleFirst, .threeWords, .beforeAfter, .list: .blur
+        case .oneDay: .colors((0.97, 0.95, 0.91), (0.93, 0.89, 0.82))
+        case .birthday: .colors((1, 0.62, 0.72), (0.99, 0.82, 0.55))
+        case .holiday: .colors((0.05, 0.3, 0.22), (0.02, 0.13, 0.12))
+        case .product: .colors((0.99, 0.95, 0.88), (0.95, 0.85, 0.74))
+        }
+    }
+    var decor: Decor {
+        switch self { case .birthday: .confetti; case .holiday: .snow; case .recap: .glow; default: .none }
+    }
+
+    var lines: [Line] {
+        let year = Calendar.current.component(.year, from: .now)
+        return switch self {
+        case .photoDump: [Line(prompt: "Title", text: "photo dump", from: 0, places: 1, y: 0.15, size: 0.15, face: .rounded, color: .white, back: .shadow, motion: .pop)]
+        case .recap: [
+            Line(prompt: "Title", text: "My \(year)", from: 0, places: 1, y: 0.48, size: 0.2, face: .serif, color: .white, back: .shadow, motion: .fade),
+            Line(prompt: "Ending", text: "See you in \(year + 1)", from: -1, places: 1, y: 0.48, size: 0.13, face: .serif, color: .white, back: .shadow, motion: .fade)]
+        case .birthday: [
+            Line(prompt: "Title", text: "Happy birthday", from: 0, places: 99, y: 0.115, size: 0.125, face: .rounded, color: .white, back: .shadow, motion: .pop, tall: 0.17),
+            Line(prompt: "Name or message", text: "to my favorite person", from: 0, places: 99, y: 0.87, size: 0.075, face: .rounded, color: .white, back: .shadow, motion: .rise, tall: 0.12)]
+        case .holiday: [
+            Line(prompt: "Title", text: "Happy holidays", from: 0, places: 99, y: 0.115, size: 0.125, face: .serif, color: .yellow, back: .shadow, motion: .fade, tall: 0.17),
+            Line(prompt: "Message", text: "from our home to yours", from: 0, places: 99, y: 0.87, size: 0.07, face: .serif, color: .white, back: .shadow, motion: .fade, tall: 0.12)]
+        case .bigWords: [Line(prompt: "Your sentence, up to 10 words", text: "Keep going you are so close", from: 0, places: 1, y: 0.5, size: 0.42, face: .poster, color: .white, back: .plain, motion: .pop, tall: 0.34)]
+        case .photoWords: [
+            Line(prompt: "First words", text: "You make every day", from: 0, places: 1, y: 0.5, size: 0.46, face: .poster, color: .white, back: .photo, motion: .words),
+            Line(prompt: "Last words", text: "Feel like summer", from: 2, places: 1, y: 0.5, size: 0.46, face: .poster, color: .white, back: .photo, motion: .words)]
+        case .storyText: [
+            Line(prompt: "First line", text: "it started as", from: 0, places: 1, y: 0.33, size: 0.08, face: .clean, color: .white, back: .shadow, motion: .words, tall: 0.06),
+            Line(prompt: "Second line", text: "just a quiet", from: 0, places: 1, y: 0.41, size: 0.15, face: .script, color: .white, back: .shadow, motion: .words, tall: 0.12, delay: 0.8),
+            Line(prompt: "Third line", text: "little weekend", from: 0, places: 1, y: 0.5, size: 0.12, face: .serif, color: .white, back: .shadow, motion: .words, tall: 0.1, delay: 1.5),
+            Line(prompt: "Big ending", text: "THEN THIS", from: 0, places: 1, y: 0.62, size: 0.26, face: .poster, color: .yellow, back: .shadow, motion: .pop, tall: 0.2, delay: 2.2)]
+        case .quote: [
+            Line(prompt: "Quote", text: "Go slowly, look around, and take the long way home.", from: 0, places: 1, y: 0.45, size: 0.115, face: .serif, color: .white, back: .shadow, motion: .words, tall: 0.45),
+            Line(prompt: "Name, if you want one", text: "", from: 0, places: 1, y: 0.76, size: 0.055, face: .clean, color: .white, back: .shadow, motion: .fade, tall: 0.08, delay: 3)]
+        case .oneDay: [Line(prompt: "Title", text: "One day", from: 0, places: 99, y: 0.115, size: 0.13, face: .serif, color: .black, back: .plain, motion: .fade, tall: 0.15)]
+            + zip(["First", "Second", "Third", "Fourth", "Fifth"], ["Morning", "Late morning", "Afternoon", "Evening", "Night"]).enumerated().map { at, words in
+                Line(prompt: "\(words.0) photo", text: words.1, from: at, places: 1, y: 0.85, size: 0.075, face: .serif, color: .black, back: .plain, motion: .fade, tall: 0.1)
+            }
+        case .peopleFirst: [
+            Line(prompt: "Title", text: "my people", from: 0, places: 1, y: 0.5, size: 0.24, face: .script, color: .white, back: .shadow, motion: .fade),
+            Line(prompt: "Ending", text: "always", from: -1, places: 1, y: 0.5, size: 0.24, face: .script, color: .white, back: .shadow, motion: .fade)]
+        case .threeWords: zip(["First", "Second", "Third"], ["Rest", "Wander", "Repeat"]).enumerated().map { at, words in
+            Line(prompt: "\(words.0) word", text: words.1, from: at, places: 1, y: 0.5, size: 0.24, face: .serif, color: .white, back: .shadow, motion: .fade)
+        }
+        case .beforeAfter: [
+            Line(prompt: "First label", text: "Before", from: 0, places: 1, y: 0.23, size: 0.17, face: .serif, color: .white, back: .shadow, motion: .fade, tall: 0.14),
+            Line(prompt: "Second label", text: "After", from: 1, places: 1, y: 0.23, size: 0.17, face: .serif, color: .white, back: .shadow, motion: .rise, tall: 0.14, delay: 0.4),
+            Line(prompt: "What changed, if you want", text: "", from: 1, places: 1, y: 0.85, size: 0.085, face: .clean, color: .white, back: .shadow, motion: .rise, tall: 0.14, delay: 1)]
+        case .list: [Line(prompt: "Title", text: "5 small things I love", from: 0, places: 1, y: 0.48, size: 0.17, face: .serif, color: .white, back: .shadow, motion: .fade, tall: 0.36)]
+            + zip(["First", "Second", "Third", "Fourth", "Fifth"], ["1. Golden evenings", "2. Long walks", "3. Good company", "4. City lights", "5. This face"]).enumerated().map { at, words in
+                Line(prompt: "\(words.0) thing", text: words.1, from: at + 1, places: 1, y: 0.82, size: 0.1, face: .serif, color: .white, back: .shadow, motion: .rise, tall: 0.14)
+            }
+        case .filmCuts: [Line(prompt: "Title", text: "One good day", from: 0, places: 1, y: 0.5, size: 0.17, face: .serif, color: .white, back: .shadow, motion: .fade)]
+        case .product: [
+            Line(prompt: "Product name", text: "Your product", from: 0, places: 1, y: 0.115, size: 0.14, face: .poster, color: .black, back: .plain, motion: .rise, tall: 0.17),
+            Line(prompt: "First reason", text: "Why people love it", from: 1, places: 1, y: 0.78, size: 0.09, face: .clean, color: .black, back: .light, motion: .rise),
+            Line(prompt: "Second reason", text: "One more good reason", from: 2, places: 1, y: 0.78, size: 0.09, face: .clean, color: .black, back: .light, motion: .rise),
+            Line(prompt: "Price", text: "$25", from: -1, places: 1, y: 0.13, size: 0.22, face: .poster, color: .red, back: .plain, motion: .pop),
+            Line(prompt: "What to do next", text: "Link in bio", from: -1, places: 1, y: 0.87, size: 0.09, face: .clean, color: .white, back: .dark, motion: .rise, tall: 0.12)]
+        }
+    }
+
+    static func words(_ text: String) -> [String] { text.split(whereSeparator: \.isWhitespace).prefix(10).map(String.init) }
+
+    /// The places to fill. Big words has one for each word.
+    func slots(_ texts: [String]) -> [Slot] {
+        func slot(_ length: Double, _ layout: Dressing.Layout, _ entrance: Dressing.Entrance, _ tilt: Double = 0, dim: Double = 0, again: Bool = false) -> Slot { Slot(length: length, dressing: Dressing(layout, entrance, tilt: tilt, dim: dim), again: again) }
+        switch self {
+        case .photoDump: return [slot(1.6, .stack, .cut, -3), slot(0.5, .full, .flash), slot(0.5, .full, .cut), slot(0.5, .full, .cut), slot(0.9, .card, .spin, 5), slot(0.5, .full, .flash),
+                                 slot(0.5, .full, .cut), slot(0.9, .card, .slide, -4), slot(0.5, .full, .flash), slot(1.6, .stack, .zoom, 3)]
+        case .recap: return [slot(2.2, .full, .cut, dim: 0.35), slot(1.6, .full, .fade), slot(1.6, .full, .slide), slot(1.6, .full, .zoom), slot(1.6, .full, .rise), slot(1.6, .full, .fade), slot(2.4, .full, .fade, dim: 0.4)]
+        case .birthday: return [slot(2, .card, .cut, -4), slot(1.6, .card, .spin, 5), slot(1.6, .card, .slide, -3), slot(1.6, .stack, .rise, 3), slot(1.6, .card, .spin, -5), slot(2.2, .card, .zoom, 2)]
+        case .holiday: return [slot(2.2, .card, .cut, 3), slot(1.8, .card, .fade, -4), slot(1.8, .card, .slide, 4), slot(1.8, .stack, .fade, -2), slot(1.8, .card, .rise, 3), slot(2.4, .card, .fade, -2)]
+        case .bigWords:
+            let count = max(1, texts.first.map { Self.words($0).count } ?? 1)
+            return (0..<count).map { slot($0 + 1 == count ? 1.6 : 0.8, .full, $0 == 0 ? .cut : $0 % 3 == 0 ? .zoom : $0 % 3 == 1 ? .cut : .flash, dim: 0.35) }
+        case .photoWords: return [slot(3.2, .full, .cut), slot(1.2, .full, .cut, again: true), slot(3, .full, .flash), slot(1.8, .full, .cut, again: true)]
+        case .storyText: return [slot(4.6, .blur, .cut, dim: 0.94), slot(1.6, .full, .flash, again: true), slot(1.4, .full, .fade), slot(1.4, .full, .zoom), slot(2, .full, .fade)]
+        case .quote: return [slot(7, .full, .cut, dim: 0.42)]
+        case .filmCuts: return [slot(2, .develop, .cut, dim: 0.15), slot(1.3, .full, .strips), slot(1.4, .inset, .sweep), slot(1.2, .full, .strips), slot(1.8, .develop, .sweep), slot(1.4, .inset, .strips), slot(2, .full, .sweep)]
+        case .oneDay: return [slot(2, .card, .cut), slot(1.8, .card, .fade), slot(1.8, .card, .fade), slot(1.8, .card, .fade), slot(2.4, .card, .fade)]
+        case .peopleFirst: return [slot(2.6, .full, .cut, dim: 0.3), slot(2.6, .develop, .fade), slot(2.4, .card, .fade, -2), slot(2.6, .develop, .fade), slot(2.8, .full, .fade, dim: 0.35)]
+        case .threeWords: return [slot(1.9, .full, .cut, dim: 0.3), slot(1.9, .full, .fade, dim: 0.3), slot(1.9, .full, .fade, dim: 0.3), slot(2.8, .blur, .fade, dim: 0.35, again: true)]
+        case .beforeAfter: return [slot(2.2, .full, .cut, dim: 0.12), slot(3.4, .full, .sweep)]
+        case .list: return [slot(2, .full, .cut, dim: 0.4), slot(1.8, .full, .slide, dim: 0.12), slot(1.8, .full, .slide, dim: 0.12), slot(1.8, .full, .slide, dim: 0.12), slot(1.8, .full, .slide, dim: 0.12), slot(2.4, .full, .zoom, dim: 0.12)]
+        case .product: return [slot(2.2, .card, .cut, -2), slot(2, .full, .slide), slot(2, .full, .slide), slot(1.6, .stack, .zoom, 2), slot(2.6, .card, .rise, 2)]
+        }
+    }
+
+    /// Which of the chosen pictures each place shows.
+    func pictures(_ texts: [String]) -> [Int] {
+        var at = -1
+        return slots(texts).map { if !$0.again || at < 0 { at += 1 }; return at }
+    }
+    /// How many different pictures there is room for.
+    func room(_ texts: [String]) -> Int { (pictures(texts).last ?? 0) + 1 }
+
+    /// The largest size, up to the design's own, at which no word breaks and the text keeps to its place.
+    static func fit(_ text: String, _ line: Line) -> Double {
+        func measure(_ text: String, _ points: Double, _ room: Double) -> CGSize {
+            let text = NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): SetWords.font(points, line.face)])
+            return CTFramesetterSuggestFrameSizeWithConstraints(CTFramesetterCreateWithAttributedString(text), CFRange(), nil, CGSize(width: room, height: 1e5), nil)
+        }
+        let longest = text.split(whereSeparator: \.isWhitespace).map(String.init).max { measure($0, 100, 1e5).width < measure($1, 100, 1e5).width } ?? text
+        var size = line.size
+        // The short side is 1000, and the long one 1778.
+        let across = 900.0, down = 1778.0
+        while size > 0.03, measure(longest, size * 1000, 1e5).width > across - 40 || measure(text, size * 1000, across).height > line.tall * down { size *= 0.94 }
+        return size
+    }
+}
