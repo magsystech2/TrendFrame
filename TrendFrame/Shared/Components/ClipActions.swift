@@ -25,50 +25,102 @@ struct ClipThumbnail: View {
     }
 }
 
-/// TikTok / Instagram / WhatsApp / More share buttons.
-///
-/// V1 hands the MP4 to the system share sheet, where those apps appear as targets.
-/// Direct posting later needs each platform's SDK (TikTok OpenSDK, Instagram Stories
-/// pasteboard API, etc.); swap the `ShareLink` per button when you add them.
+/// TikTok, Instagram and WhatsApp each open their own app (`ShareTarget`); More opens the share sheet.
 struct ShareRow: View {
     let url: URL
     let title: String
     /// Shown at the top of the share sheet; without it iOS shows a generic file icon.
     var thumbnailURL: URL?
 
+    @Environment(\.openURL) private var openURL
     @State private var thumbnail: Image?
+    /// The app whose video is being saved.
+    @State private var opening: ShareTarget?
+    @State private var notice: Notice?
 
-    private struct Destination: Identifiable {
-        let id: String
-        let symbol: String
+    private enum Notice {
+        case steps(ShareTarget), missing(ShareTarget), denied, failed(ShareTarget)
+
+        var title: String {
+            switch self {
+            case .steps(let target): "Share to \(target.rawValue)"
+            case .missing(let target): "\(target.rawValue) isn't on this iPhone"
+            case .denied: "TrendFrame can't save to Photos"
+            case .failed(let target): "Couldn't share to \(target.rawValue)"
+            }
+        }
+        var message: String {
+            switch self {
+            case .steps(let target): target.steps
+            case .missing: "Install it first, or tap More to share another way."
+            case .denied: "Sharing to another app needs your video in Photos. Allow it in Settings, or tap More to share another way."
+            case .failed: "Try again, or tap More to share another way."
+            }
+        }
     }
-
-    private let destinations: [Destination] = [
-        Destination(id: "TikTok", symbol: "music.note"),
-        Destination(id: "Instagram", symbol: "camera"),
-        Destination(id: "WhatsApp", symbol: "phone.bubble.fill"),
-    ]
 
     var body: some View {
         HStack(spacing: 12) {
-            ForEach(destinations) { destination in
-                shareLink {
-                    shareTile(destination.id, symbol: destination.symbol)
+            ForEach(ShareTarget.allCases) { target in
+                Button { tapped(target) } label: {
+                    shareTile(target.rawValue, symbol: target.symbol, isBusy: opening == target)
                 }
                 .buttonStyle(PressableButtonStyle())
-                .accessibilityLabel("Share to \(destination.id)")
-                .accessibilityHint("Opens the share sheet")
+                .disabled(opening != nil)
+                .accessibilityLabel("Share to \(target.rawValue)")
+                .accessibilityHint("Saves the video to Photos and opens \(target.rawValue)")
             }
             shareLink {
                 shareTile("More", symbol: "square.and.arrow.up")
             }
             .buttonStyle(PressableButtonStyle())
             .accessibilityLabel("More sharing options")
+            .accessibilityHint("Opens the share sheet")
         }
+        .alert(notice?.title ?? "", isPresented: Binding { notice != nil } set: { if !$0 { notice = nil } }, presenting: notice) { notice in
+            switch notice {
+            case .steps(let target):
+                Button("Open \(target.rawValue)") {
+                    UserDefaults.standard.set(true, forKey: Self.key(target))
+                    share(to: target)
+                }
+                Button("Cancel", role: .cancel) {}
+            case .denied:
+                Button("Open Settings") { if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) } }
+                Button("Cancel", role: .cancel) {}
+            case .missing, .failed:
+                Button("OK", role: .cancel) {}
+            }
+        } message: { Text($0.message) }
         .task(id: thumbnailURL) {
             guard let thumbnailURL else { return }
             let loaded = await Task.detached(priority: .utility) { UIImage(contentsOfFile: thumbnailURL.path) }.value
             thumbnail = loaded.map { Image(uiImage: $0) }
+        }
+    }
+
+    /// Set once the steps for an app have been read; after that its button goes straight there.
+    private static func key(_ target: ShareTarget) -> String { "tf.shareSteps.\(target.rawValue)" }
+
+    private func tapped(_ target: ShareTarget) {
+        if !target.isInstalled { notice = .missing(target) }
+        else if UserDefaults.standard.bool(forKey: Self.key(target)) { share(to: target) }
+        else { notice = .steps(target) }
+    }
+
+    private func share(to target: ShareTarget) {
+        guard opening == nil else { return }
+        opening = target
+        Task {
+            defer { opening = nil }
+            do {
+                let id = try await PhotoSaver.shared.saveOnce(url)
+                if await !target.open(assetID: id) { notice = .failed(target) }
+            } catch PhotoSaver.Problem.denied, PhotoSaver.Problem.restricted {
+                notice = .denied
+            } catch {
+                notice = .failed(target)
+            }
         }
     }
 
@@ -83,11 +135,13 @@ struct ShareRow: View {
         }
     }
 
-    private func shareTile(_ name: String, symbol: String) -> some View {
+    private func shareTile(_ name: String, symbol: String, isBusy: Bool = false) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.primary)
+                .opacity(isBusy ? 0 : 1)
+                .overlay { if isBusy { ProgressView() } }
                 .frame(width: 56, height: 56)
                 .background(Color.lift, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             Text(name)
@@ -169,23 +223,16 @@ struct SaveToPhotosButton: View {
     @MainActor
     private func save() async {
         state = .saving
-        switch await PHPhotoLibrary.requestAuthorization(for: .addOnly) {
-        case .authorized, .limited:
-            break
-        case .restricted:
-            state = .restricted
-            return
-        default:
-            state = .denied
-            return
-        }
         do {
-            let url = url
-            try await PHPhotoLibrary.shared().performChanges {
-                _ = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-            }
+            try await PhotoSaver.shared.save(url)
             withAnimation(.spring) { state = .saved }
             ReviewPrompt.shared.savedWell(clipID)
+        } catch PhotoSaver.Problem.denied {
+            state = .denied
+            return
+        } catch PhotoSaver.Problem.restricted {
+            state = .restricted
+            return
         } catch {
             state = .failed
             ReviewPrompt.shared.wentWrong()

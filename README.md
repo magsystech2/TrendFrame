@@ -40,7 +40,7 @@ xcrun simctl launch booted com.example.TrendFrame
 | Same photo, new template | Go back and open another template. Your photo comes with you; the circle button next to Generate changes it |
 | Template specs | Open any template: its motion, length, intensity, what it's best for and its effects sit under the name |
 | Pause the video | Tap the video on the result screen |
-| Share | Tap TikTok / Instagram / WhatsApp / More. In V1 each opens the system share sheet, where you pick the app |
+| Share | TikTok, Instagram and WhatsApp each save the video to Photos and open their own app; Instagram opens on the video. More opens the system share sheet |
 | Save to Photos | Asks for add-only access. If you said no, the button takes you to Settings |
 | Cancel | Tap Cancel while it's generating: nothing is saved and the free video isn't used up |
 | History persists | Generate a clip, stop the app in Xcode, run again → History tab |
@@ -127,7 +127,7 @@ TrendFrame/
 | `TemplateCatalog.all` | A fetch from a Supabase `templates` table with the same columns as `templates.json`: `model_config` as JSONB, plus `provider_hints` and `credit_cost`. `MotionTemplate` already decodes those snake_case keys. The Edge Function turns `model_config` into each provider's prompt or camera settings. `pan_x` and `pan_y` say how far the *picture* moves (+x right, +y up), so flip their signs for camera controls that move the camera instead (the spec's "left-to-right pan" is `pan_x` −0.16). Beat templates hold round(`duration_seconds` × `bpm` / 60) beats. |
 | `AIPromptMatcher` (AI tab) | The backend call: send the prompt, the photo and `AIVideoModel.provider` to the Edge Function, then stream progress as `.progress` events like any other generation. `AIVideoModel.credits` is what a clip would cost; `GenerationRequest` doesn't carry the prompt yet, so add it there when the provider path exists. |
 | `PurchaseStore` / `AppModel.setSubscription` | Already StoreKit 2. Before launch, create the products in App Store Connect, add a server-side check (App Store Server Notifications) only if you later sell things the device alone can't enforce. |
-| `ShareRow` destinations | TikTok OpenSDK / Instagram sharing APIs for direct posting. V1 opens the system share sheet from every tile, which already lists those apps. |
+| `ShareTarget` | TikTok OpenSDK / Instagram sharing APIs for direct posting; both need a registered developer app. Today `ShareTarget` saves the video to Photos and opens the app. |
 
 ## Text, looks, Restore and Colorize
 

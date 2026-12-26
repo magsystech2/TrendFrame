@@ -22,7 +22,7 @@ Pick a motion template, choose a photo and make your video. Drag and pinch the p
 - Choose a look: Original, B&W or Old photo
 - Restore faded or scratched prints, and add color to black-and-white photos. The colors are an AI guess, not the photo's real colors.
 - Your photos are chosen and edited on your iPhone, and never uploaded
-- Save to Photos or share through the share sheet
+- Save to Photos, open the video in your social apps, or use the share sheet
 
 Free: 4 templates, all 15 photo sets, 3 videos a day, 1080p with a watermark.
 
