@@ -21,6 +21,8 @@ extension Color {
     static let brandFill = Color(hex: 0xE11D48)
     /// Brighter rose for icons, strokes and text on always-dark screens (7.7:1 on black).
     static let brandOnDark = Color(hex: 0xFF6B85)
+    /// Green for a finished save, behind white text (5:1).
+    static let savedFill = Color(hex: 0x15803D)
 }
 
 extension MotionTemplate {

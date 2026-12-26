@@ -114,6 +114,7 @@ struct SaveToPhotosButton: View {
 
     var body: some View {
         Button {
+            guard state != .saved else { return }
             if state == .denied {
                 // Once access is denied iOS never asks again: the only fix is in Settings.
                 if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
@@ -128,8 +129,10 @@ struct SaveToPhotosButton: View {
         }
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.capsule)
-        .tint(state == .saved ? Color.green : Color.brandFill)
-        .disabled(state == .saving || state == .saved || state == .restricted)
+        .tint(state == .saved ? Color.savedFill : Color.brandFill)
+        // "Saved" stays enabled so it keeps its green: a disabled filled button turns gray.
+        .disabled(state == .saving || state == .restricted)
+        .allowsHitTesting(state != .saved)
         .sensoryFeedback(.success, trigger: state == .saved) { _, saved in saved && app.hapticsEnabled }
         .onChange(of: scenePhase) { _, phase in
             // Back from Settings with access granted: offer the save again.
