@@ -29,7 +29,7 @@ Free: 4 templates, all 15 photo sets, 3 videos a day, 1080p with a watermark.
 TrendFrame Pro (subscription): every template, unlimited videos, 4K and no watermark. It renews until you cancel; you can cancel in your Apple ID settings.
 
 Terms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Privacy Policy: (add the real address before submitting)
+Privacy Policy: https://magsystech.com/trendframe/privacy (publish the page before submitting)
 
 ## Screenshots, in order
 
@@ -45,6 +45,6 @@ Privacy Policy: (add the real address before submitting)
 
 ## Left out on purpose
 
-- AI Studio: it says "Coming soon" in the app, so the listing does not mention AI motion.
+- AI Studio: hidden in this version, so the listing does not mention AI motion.
 - Other companies' names (TikTok, Instagram, WhatsApp) in the name, subtitle and keywords.
 - A priority queue, usage counts and "everyone's posting this": videos are made on the phone and nothing is counted, so the app no longer says any of them.

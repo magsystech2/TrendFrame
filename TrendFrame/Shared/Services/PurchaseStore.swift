@@ -221,13 +221,15 @@ final class PurchaseStore {
     // MARK: Entitlements
 
     /// Reads what is owned right now and tells the app. Safe to call often.
+    ///
+    /// `currentEntitlements` already leaves out what has expired. It keeps a subscription in its
+    /// billing grace period, whose expiration date has passed, so that date isn't checked here.
     func refreshEntitlements() async {
         var active = false
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result,
                   SubscriptionPlan.allCases.contains(where: { $0.productID == transaction.productID }),
-                  transaction.revocationDate == nil,
-                  (transaction.expirationDate ?? .distantFuture) > .now
+                  transaction.revocationDate == nil
             else { continue }
             active = true
         }

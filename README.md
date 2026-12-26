@@ -14,7 +14,7 @@ SwiftUI · Swift Concurrency · SwiftData · iOS 17+ · no third-party code · o
 4. Press **⌘R**.
 
 Signing: the Simulator needs no team. To run on a real iPhone, pick your team under
-*Target → Signing & Capabilities* and change the bundle id (`com.example.TrendFrame`).
+*Target → Signing & Capabilities*. The bundle id is `com.magsystech2.trendframe`.
 
 From the command line (run in this folder; use any simulator name from `xcrun simctl list devices`):
 
@@ -24,7 +24,7 @@ xcodebuild -project TrendFrame.xcodeproj -scheme TrendFrame \
 xcrun simctl boot "iPhone 16 Pro"
 open -a Simulator
 xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/TrendFrame.app
-xcrun simctl launch booted com.example.TrendFrame
+xcrun simctl launch booted com.magsystech2.trendframe
 ```
 
 ### Things to try
@@ -34,7 +34,7 @@ xcrun simctl launch booted com.example.TrendFrame
 | Full flow | Create → pick a template → **Library** (the Simulator ships with sample photos) or **Sample** → **Generate Video** |
 | Frame the photo | On the template screen, drag the preview to move your photo and pinch to zoom before you generate. **Reset** (top right of the preview) goes back to the automatic crop. A vertical drag that starts on the preview moves the photo, so scroll the page from anywhere else |
 | Free and Pro templates | 4 templates are free (The Reveal, Glow Up, Heartbeat, Orbit). The other 17 show a lock: you can open one and watch its preview, but **Unlock with Pro** replaces the photo buttons until you subscribe. Set `is_free` in `templates.json` to change which are free. Settings → Developer → *Simulate Pro* off shows the free view |
-| AI tab | Shows **Coming soon** with a **Notify me** button (kept on the phone only) and a shortcut to Create. The simulated AI Studio (photo + prompt + Kling/Seedance; `AIPromptMatcher` picks the closest template and the on-device renderer makes the clip) is still in the code: set `AIStudioAvailability.isLive = true` to bring it back. It is off because it isn't real AI yet |
+| AI Studio | Hidden for launch: there is no AI tab. The simulated studio (photo + prompt; `AIPromptMatcher` picks the closest template and the on-device renderer makes the clip) is still in the code: set `AIStudioAvailability.isLive = true` to bring the tab back once it is real AI |
 | Paywall plans | Weekly **$4.99 with a 3-day free trial** (selected first), Monthly $9.99, Yearly $49.99 (BEST VALUE). Real subscriptions through StoreKit 2 (`PurchaseStore`): the paywall shows the App Store's own prices and trial, buys, restores, and keeps Pro in step with renewals and refunds. Product ids are `com.magsystech2.trendframe.pro.{weekly,monthly,yearly}`; create the same three in App Store Connect (one subscription group, a 3-day free introductory offer on weekly). To test in Xcode, run the TrendFrame scheme: it uses `TrendFrame.storekit` (if Xcode doesn't pick it up, set it under Scheme → Run → Options → StoreKit Configuration). Debug builds with no StoreKit products fall back to a demo purchase; release builds never do. |
 | Remote templates | The gallery can change without an App Store update. On launch (at most once an hour) the app downloads `catalog/templates.json` from this repo's `main` branch (`CatalogStore.remoteURL`), checks it, saves it on the phone and swaps it in. Offline, or if the file is missing or broken, the app keeps the last good download, or the catalog bundled in the app. A downloaded file is ignored unless it has at least 6 usable templates and one free one. The file may announce the next drop with `next_refresh`, and the countdown follows it; otherwise it counts to Monday 00:00. Nothing about the person is sent: it is one plain GET. |
 | Same photo, new template | Go back and open another template. Your photo comes with you; the circle button next to Generate changes it |
@@ -203,8 +203,8 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
 ## Before App Store submission
 
 - [ ] Create the 3 subscriptions in App Store Connect (ids above), with the 3-day free offer on weekly, and attach them to the app version.
-- [ ] Replace `AppLinks.privacy` (still `example.com`) with your real privacy policy page; `AppLinks.terms` uses Apple's standard license agreement.
-- [ ] Change the bundle id from `com.example.TrendFrame` in Xcode (Signing & Capabilities) and pick your team. The privacy manifest (`PrivacyInfo.xcprivacy`) declares no tracking and no data collection, plus the required-reason APIs the code uses.
+- [ ] Publish the privacy page at `magsystech.com/trendframe/privacy` (`AppLinks.privacy`) and check that the link opens; `AppLinks.terms` uses Apple's standard license agreement.
+- [ ] Pick your team in Xcode (Signing & Capabilities). The bundle id is `com.magsystech2.trendframe`. The privacy manifest (`PrivacyInfo.xcprivacy`) declares no tracking and no data collection, plus the required-reason APIs the code uses.
 - [ ] Fill in App Privacy in App Store Connect: photos are processed on the device and never leave it.
 - [ ] App Privacy: the app makes one request to raw.githubusercontent.com for the template catalog and sends nothing about the person, so answers stay "no data collected". If you move the catalog elsewhere, update `CatalogStore.remoteURL`.
 - [ ] Add analytics and crash reporting if you want them (neither is in the app yet).
