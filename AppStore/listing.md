@@ -39,4 +39,4 @@ Privacy Policy: (add the real address before submitting)
 
 - AI Studio: it says "Coming soon" in the app, so the listing does not mention AI motion.
 - Other companies' names (TikTok, Instagram, WhatsApp) in the name, subtitle and keywords.
-- "Priority queue": rendering happens on the device in this version. Review that line in the paywall before submitting.
+- A priority queue, usage counts and "everyone's posting this": videos are made on the phone and nothing is counted, so the app no longer says any of them.

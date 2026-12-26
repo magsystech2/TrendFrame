@@ -14,7 +14,7 @@ final class GenerationViewModel {
     }
 
     private(set) var phase: Phase = .running
-    private(set) var stage: GenerationStage = .uploading
+    private(set) var stage: GenerationStage = .preparing
     private(set) var progress: Double = 0
     /// The last run failed because the app left the foreground while the clip was being
     /// finished (`GenerationError.interrupted`). `GenerationFlowView` runs it again on return.
@@ -60,7 +60,7 @@ final class GenerationViewModel {
         isCancelled = false
         wasInterrupted = false
         phase = .running
-        stage = .uploading
+        stage = .preparing
         progress = 0
         announce("Making your video")
 
@@ -83,7 +83,6 @@ final class GenerationViewModel {
             image: cgImage,
             quality: app.effectiveQuality,
             watermark: !app.isPro,
-            priority: app.isPro,
             finish: finish,
             photoInfo: photoInfo
         )

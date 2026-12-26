@@ -7,7 +7,6 @@
       "name": "The Reveal",
       "tagline": "Uncover the whole moment",
       "best_for": "Any photo",
-      "social_proof": "Everyone's posting this",
       "palette": [
         "#0B1D3A",
         "#3A7BD5",
@@ -18,7 +17,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": true,
-      "weekly_uses": 64100,
       "provider_hints": [
         "on_device",
         "kling"
@@ -46,7 +44,6 @@
       "name": "Beat Drop",
       "tagline": "Builds up, hits the drop",
       "best_for": "Faces & groups",
-      "social_proof": "Most shared with music this week",
       "palette": [
         "#14002B",
         "#D6246E",
@@ -57,7 +54,6 @@
       "is_new": true,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 58700,
       "provider_hints": [
         "seedance",
         "kling"
@@ -97,7 +93,6 @@
       "is_new": true,
       "is_early_access": false,
       "is_free": true,
-      "weekly_uses": 47900,
       "provider_hints": [
         "kling"
       ],
@@ -137,7 +132,6 @@
       "is_new": true,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 41300,
       "provider_hints": [
         "kling"
       ],
@@ -177,7 +171,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": true,
-      "weekly_uses": 39700,
       "provider_hints": [
         "seedance"
       ],
@@ -215,7 +208,6 @@
       "is_new": true,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 22600,
       "provider_hints": [
         "kling"
       ],
@@ -254,7 +246,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": true,
-      "weekly_uses": 31050,
       "provider_hints": [
         "kling"
       ],
@@ -294,7 +285,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 18300,
       "provider_hints": [
         "kling"
       ],
@@ -332,7 +322,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 28400,
       "provider_hints": [
         "kling",
         "seedance"
@@ -371,7 +360,6 @@
       "is_new": true,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 16900,
       "provider_hints": [
         "kling"
       ],
@@ -409,7 +397,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 9400,
       "provider_hints": [
         "seedance"
       ],
@@ -448,7 +435,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 14200,
       "provider_hints": [
         "seedance"
       ],
@@ -486,7 +472,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 8700,
       "provider_hints": [
         "on_device"
       ],
@@ -523,7 +508,6 @@
       "is_new": true,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 6300,
       "provider_hints": [
         "seedance"
       ],
@@ -562,7 +546,6 @@
       "is_new": true,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 7800,
       "provider_hints": [
         "kling"
       ],
@@ -599,7 +582,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 12900,
       "provider_hints": [
         "seedance"
       ],
@@ -638,7 +620,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 9800,
       "provider_hints": [
         "seedance"
       ],
@@ -676,7 +657,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 15600,
       "provider_hints": [
         "kling"
       ],
@@ -714,7 +694,6 @@
       "is_new": false,
       "is_early_access": false,
       "is_free": false,
-      "weekly_uses": 6200,
       "provider_hints": [
         "kling"
       ],
@@ -752,7 +731,6 @@
       "is_new": true,
       "is_early_access": true,
       "is_free": false,
-      "weekly_uses": 2100,
       "provider_hints": [
         "kling"
       ],
@@ -791,7 +769,6 @@
       "is_new": true,
       "is_early_access": true,
       "is_free": false,
-      "weekly_uses": 1480,
       "provider_hints": [
         "kling"
       ],

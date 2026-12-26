@@ -203,7 +203,7 @@ struct TemplateGalleryView: View {
     private func featuredCard(_ featured: MotionTemplate) -> some View {
         NavigationLink(value: featured) {
             VStack(alignment: .leading, spacing: 16) {
-                // The title and its two lines sit together, so they read as one caption.
+                // The title and its line sit together, so they read as one caption.
                 VStack(alignment: .leading, spacing: 4) {
                     Text(featured.name)
                         .font(.system(.largeTitle, weight: .heavy))
@@ -213,9 +213,6 @@ struct TemplateGalleryView: View {
                         .font(.subheadline)
                         .opacity(0.9)
                         .lineLimit(2)
-                    Text(featured.socialProof ?? "#1 this week")
-                        .font(.footnote.weight(.semibold))
-                        .opacity(0.75)
                 }
                 // The page's one main button, the full width of the card.
                 Label("Use this template", systemImage: "play.fill")
@@ -250,7 +247,7 @@ struct TemplateGalleryView: View {
         .buttonStyle(PressableButtonStyle(scale: 0.98))
         .simultaneousGesture(TapGesture().onEnded { tapHaptic() })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(featured.requiresPro && !app.isPro ? "Locked, Pro only. " : "")Featured, trending: \(featured.name). \(featured.tagline). \(featured.socialProof ?? "Number 1 this week").")
+        .accessibilityLabel("\(featured.requiresPro && !app.isPro ? "Locked, Pro only. " : "")Featured, trending: \(featured.name). \(featured.tagline).")
         .accessibilityAddTraits(.isButton)
     }
 

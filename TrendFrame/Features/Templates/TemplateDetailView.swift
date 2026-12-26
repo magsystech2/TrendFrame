@@ -355,15 +355,6 @@ struct TemplateDetailView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            if let socialProof = template.socialProof {
-                Label {
-                    Text(socialProof)
-                } icon: {
-                    Image(systemName: "flame.fill").foregroundStyle(.tint)
-                }
-                .font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.center)
-            }
             specs
                 .padding(.top, 8)
             Text(footerHint)
@@ -390,7 +381,6 @@ struct TemplateDetailView: View {
         var rows = [("Motion", motion), ("Length", "\(seconds)s"), ("Intensity", intensity),
                     ("Best for", template.bestFor)]
         if !effects.isEmpty { rows.append(("Effects", effects.joined(separator: " · "))) }
-        rows.append(("This week", "\(template.usesLabel) uses"))
         return VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { Divider() }
@@ -546,7 +536,7 @@ struct TemplateDetailView: View {
     }
 
     private var footnote: String {
-        if app.isPro { return "Pro · unlimited · priority queue · \(app.effectiveQuality.label)" }
+        if app.isPro { return "Pro · unlimited · \(app.effectiveQuality.label)" }
         if isLocked {
             return template.isEarlyAccess
                 ? "Early-access templates are part of TrendFrame Pro"

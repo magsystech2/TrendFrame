@@ -31,7 +31,6 @@ struct PaywallView: View {
         Feature(symbol: "infinity", title: "Unlimited videos", detail: "No more 3-a-day limit"),
         Feature(symbol: "4k.tv", title: "4K export", detail: "Crisp on every screen"),
         Feature(symbol: "drop.halffull", title: "No watermark", detail: "Your content, clean"),
-        Feature(symbol: "bolt.fill", title: "Priority queue", detail: "Skip the line, every time"),
         Feature(symbol: "lock.open.fill", title: "Every template", detail: "Unlock all, plus early access"),
         Feature(symbol: "checkmark.seal", title: "Cancel anytime", detail: "No commitment"),
     ]

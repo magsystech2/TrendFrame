@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Grid card: animated 9:16 thumbnail with its badge, then the name, length and weekly uses.
+/// Grid card: animated 9:16 thumbnail with its badge, then the name and length.
 struct TemplateCardView: View {
     let template: MotionTemplate
     @Environment(AppModel.self) private var app
@@ -34,7 +34,7 @@ struct TemplateCardView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Text("\(seconds)s · \(template.usesLabel) uses")
+                Text("\(seconds)s")
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -57,7 +57,7 @@ struct TemplateCardView: View {
         case .pro, nil: nil
         }
         let lock = isLocked && template.primaryBadge != .earlyAccess ? "Locked, Pro only" : nil
-        return [lock, badge, template.name, template.tagline, "\(seconds) seconds", "\(template.usesLabel) uses this week"]
+        return [lock, badge, template.name, template.tagline, "\(seconds) seconds"]
             .compactMap { $0 }
             .joined(separator: ". ")
     }

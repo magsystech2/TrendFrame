@@ -86,8 +86,8 @@ TrendFrame/
   clip, wide-color camera photos are converted to 8-bit sRGB once instead of on every frame, and frames are drawn on
   several cores at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–2.0 s at 1080p, and about
   11 s at 4K for the heaviest templates.
-- **The mock pipeline makes real videos.** `MockGenerationService` simulates a 4–8 s cloud job (4–5 s on the
-  Pro "priority queue") while `VideoRenderer` encodes an actual H.264 MP4: aspect-fill crop to 9:16, the template's
+- **The mock pipeline makes real videos.** `MockGenerationService` runs on the phone, with no upload, queue or
+  added wait: `VideoRenderer` encodes an actual H.264 MP4: aspect-fill crop to 9:16, the template's
   motion and effects, and a watermark on the free plan, placed inside the safe zone so TikTok's buttons don't cover it.
   Free output is 1080×1920. Buying Pro switches exports to 4K (2160×3840); Settings → Resolution switches back.
 - **No half-finished files.** The encoder writes to a temporary file, which moves into `Documents/Clips` only when

@@ -12,8 +12,6 @@ struct GenerationRequest: @unchecked Sendable {
     /// The plan at generation time (true on the free plan). The finish draws the watermark
     /// over the clean master; it is never baked into the master.
     let watermark: Bool
-    /// Pro users skip the (simulated) queue.
-    let priority: Bool
     /// What the clip is finished with: the look chosen on the template screen, or on
     /// "Export again" the shown clip's finish.
     let finish: ClipFinish
@@ -41,12 +39,11 @@ struct GenerationOutput: Sendable {
 }
 
 enum GenerationStage: Int, CaseIterable, Sendable {
-    case uploading, analyzing, animating, finishing
+    case preparing, animating, finishing
 
     var title: String {
         switch self {
-        case .uploading: "Uploading photo"
-        case .analyzing: "Finding the subject"
+        case .preparing: "Preparing your photo"
         case .animating: "Animating motion"
         case .finishing: "Encoding for Reels & TikTok"
         }
@@ -54,25 +51,24 @@ enum GenerationStage: Int, CaseIterable, Sendable {
 
     var symbol: String {
         switch self {
-        case .uploading: "arrow.up.circle"
-        case .analyzing: "viewfinder"
+        case .preparing: "photo"
         case .animating: "wand.and.stars"
         case .finishing: "film"
         }
     }
 
-    /// Overall progress at which each stage starts.
+    /// Overall progress at which each stage starts: the master is the first 80% of the render
+    /// when a finish follows it.
     var threshold: Double {
         switch self {
-        case .uploading: 0
-        case .analyzing: 0.14
-        case .animating: 0.34
-        case .finishing: 0.86
+        case .preparing: 0
+        case .animating: 0.02
+        case .finishing: 0.8
         }
     }
 
     static func stage(for progress: Double) -> GenerationStage {
-        allCases.last { progress >= $0.threshold } ?? .uploading
+        allCases.last { progress >= $0.threshold } ?? .preparing
     }
 }
 
@@ -158,8 +154,8 @@ extension VideoGenerationService {
 
 // MARK: - Mock
 
-/// Simulates a cloud job (4–8 s, faster with priority) while rendering a real MP4 locally:
-/// a clean master, as a cloud model would deliver it, then the finish over it.
+/// Renders the MP4 on this device: a clean master, as a cloud model would deliver it, then the
+/// finish over it. The progress is the render's own: nothing waits, on any plan.
 struct MockGenerationService: VideoGenerationService {
     func generate(_ request: GenerationRequest) -> AsyncThrowingStream<GenerationEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -185,7 +181,6 @@ struct MockGenerationService: VideoGenerationService {
         _ request: GenerationRequest,
         report: @escaping @Sendable (GenerationStage, Double) -> Void
     ) async throws -> GenerationOutput {
-        let simulatedDuration = request.priority ? Double.random(in: 4...5) : Double.random(in: 5.5...8)
         let config = request.template.modelConfig
         // The finish draws the look, the text and the watermark over the master. With none of
         // them the master is the video, and only the thumbnail is made from it.
@@ -213,10 +208,9 @@ struct MockGenerationService: VideoGenerationService {
             print: request.photoInfo.print
         )
 
-        // The real render runs in parallel with the simulated "server" clock: the master, then
-        // the finish and the thumbnail. Each is written to a temporary file that only moves into
-        // the library once complete, so a kill mid-render never leaves a half-written video
-        // behind. The finish overlaps the clock too, so it rarely adds to the wait.
+        // The render makes the master, then the finish and the thumbnail. Each is written to a
+        // temporary file that only moves into the library once complete, so a kill mid-render
+        // never leaves a half-written video behind.
         let masterPartialURL = ClipStorage.temporaryURL(for: masterName)
         let renderProgress = ProgressBox()
         let render = Task.detached(priority: .userInitiated) {
@@ -245,16 +239,13 @@ struct MockGenerationService: VideoGenerationService {
         }
 
         do {
-            let start = Date()
             var displayed = 0.0
             while !renderProgress.failed {
                 try Task.checkCancellation()
-                let clock = min(Date().timeIntervalSince(start) / simulatedDuration, 1)
-                // Never claim more progress than the encoder has actually made.
-                let target = min(clock, 0.1 + 0.9 * renderProgress.value)
-                displayed = max(displayed, target)
+                let made = renderProgress.value
+                displayed = max(displayed, made)
                 report(.stage(for: displayed), displayed)
-                if clock >= 1, renderProgress.value >= 1 { break }
+                if made >= 1 { break }
                 try await Task.sleep(nanoseconds: 50_000_000)
             }
             try await render.value

@@ -12,8 +12,6 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
     let tagline: String
     /// The kind of photo it works best on, e.g. "Faces & groups".
     let bestFor: String
-    /// Optional social-proof line, e.g. "Everyone's posting this". Keep it to one or two templates.
-    let socialProof: String?
     /// Three sRGB colors: sky top, sky bottom, highlight. Drives the sample art and accents.
     let palette: [HexColor]
     /// Which built-in sample photo to draw for it.
@@ -25,8 +23,6 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
     /// Free templates anyone can generate with (within the daily limit). Every other template is
     /// Pro-only: free users see it and its preview, and can't use it until they subscribe.
     let isFree: Bool
-    /// Uses this week, for social proof on the cards.
-    let weeklyUses: Int
     /// Cloud models that suit it, best first: a routing hint for the backend.
     let providerHints: [Provider]
     /// Credits one generation costs. Stored for the backend; the free tier still counts videos.
@@ -37,12 +33,10 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, name, tagline, palette, artwork
         case bestFor = "best_for"
-        case socialProof = "social_proof"
         case isTrending = "is_trending"
         case isNew = "is_new"
         case isEarlyAccess = "is_early_access"
         case isFree = "is_free"
-        case weeklyUses = "weekly_uses"
         case providerHints = "provider_hints"
         case creditCost = "credit_cost"
         case modelConfig = "model_config"
@@ -53,24 +47,17 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
 
     /// Clip length in seconds: what the preview loops over and the export runs for.
     var duration: Double { modelConfig.clipDuration }
-
-    var usesLabel: String {
-        weeklyUses >= 1000
-            ? String(format: "%.1fK", Double(weeklyUses) / 1000).replacingOccurrences(of: ".0K", with: "K")
-            : "\(weeklyUses)"
-    }
 }
 
 extension MotionTemplate {
     /// `id`, `name` and `model_config` are required. Every other column falls back to a plain
-    /// default (a new template with no uses yet, say), so the row still shows up.
+    /// default, so the row still shows up.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         tagline = try c.decodeIfPresent(String.self, forKey: .tagline) ?? ""
         bestFor = try c.decodeIfPresent(String.self, forKey: .bestFor) ?? "Any photo"
-        socialProof = try c.decodeIfPresent(String.self, forKey: .socialProof)
         // A missing or malformed palette only changes the sample art's colors.
         let colors = (try? c.decodeIfPresent([HexColor].self, forKey: .palette)) ?? []
         palette = colors.isEmpty ? HexColor.fallbackPalette : colors
@@ -80,7 +67,6 @@ extension MotionTemplate {
         isEarlyAccess = try c.decodeIfPresent(Bool.self, forKey: .isEarlyAccess) ?? false
         // A row that doesn't say it is free is a Pro template.
         isFree = try c.decodeIfPresent(Bool.self, forKey: .isFree) ?? false
-        weeklyUses = try max(0, c.decodeIfPresent(Int.self, forKey: .weeklyUses) ?? 0)
         providerHints = try c.decodeIfPresent([Provider].self, forKey: .providerHints) ?? []
         creditCost = try max(1, c.decodeIfPresent(Int.self, forKey: .creditCost) ?? 1)
         modelConfig = try c.decode(ModelConfig.self, forKey: .modelConfig)
