@@ -99,6 +99,9 @@ TrendFrame/
 - **Quota.** `AppModel` counts successful generations per calendar day in UserDefaults (3/day free). It also
   refreshes at midnight and when the clock or time zone changes. Templates carry a `credit_cost` (Orbit and Ripple
   cost 2), but V1 doesn't use it yet: every generation counts as one.
+- **Review request.** `ReviewAsk` asks for Apple's own prompt only after 3 different clips were saved to Photos,
+  never within a day of a failed render or save, then at least 120 days and 3 new saves apart. `ReviewPrompt` waits
+  for the finished page to close with nothing else on screen. The counts stay on the device.
 - **Accessibility.** VoiceOver labels on cards, chips and the player; 44 pt touch targets; videos start paused when
   Reduce Motion is on or *Auto-Play Video Previews* is off; the brand red behind white text is #E11D48 (4.7:1 contrast).
 - **Thumbnails** are drawn procedurally, so there are no image assets to manage and the app works with an empty photo library.
