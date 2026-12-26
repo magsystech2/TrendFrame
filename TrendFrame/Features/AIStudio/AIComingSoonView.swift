@@ -36,6 +36,7 @@ struct AIComingSoonView: View {
                 .padding(.bottom, 56)
                 .frame(maxWidth: .infinity)
             }
+            .background(Color.paper)
             .navigationTitle("AI Studio")
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.success, trigger: isOnList) { _, joined in joined && app.hapticsEnabled }
@@ -45,28 +46,27 @@ struct AIComingSoonView: View {
     private var hero: some View {
         VStack(spacing: 14) {
             Image(systemName: "wand.and.stars")
-                .font(.system(size: 34, weight: .bold))
-                .foregroundStyle(.white)
+                .font(.system(size: 34, weight: .medium))
+                .foregroundStyle(Color.onBrand)
                 .frame(width: 84, height: 84)
-                .background(Color.brandFill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .background(Color.brandFill, in: .rect(cornerRadius: 20))
                 .accessibilityHidden(true)
 
             Text("COMING SOON")
                 .font(.caption.weight(.heavy))
                 .tracking(0.8)
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.onBrand)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Color.brandFill, in: Capsule())
+                .background(Color.brandFill, in: .rect(cornerRadius: 7))
 
             Text("Bring any photo to life")
-                .font(.system(.title, weight: .heavy))
-                .fontWidth(.expanded)
+                .font(.display(.title))
                 .multilineTextAlignment(.center)
 
             Text("Describe a motion and watch your photo move. We're still building it, and we'd rather get it right than ship it early.")
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
         }
         .accessibilityElement(children: .combine)
@@ -78,9 +78,9 @@ struct AIComingSoonView: View {
                 HStack(spacing: 14) {
                     Image(systemName: point.symbol)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.brandFill)
+                        .foregroundStyle(Color.brass)
                         .frame(width: 36, height: 36)
-                        .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(Color.lift, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     Text(point.text)
                         .font(.subheadline.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
@@ -97,7 +97,7 @@ struct AIComingSoonView: View {
         VStack(spacing: 12) {
             if isOnList {
                 HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.brandFill)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.brass)
                     Text("You're on the list").font(.headline)
                     Spacer(minLength: 0)
                     Button { withAnimation(.snappy) { isOnList = false } } label: {
@@ -108,11 +108,11 @@ struct AIComingSoonView: View {
                     .font(.subheadline.weight(.semibold))
                 }
                 .padding(.horizontal, 18)
-                .frame(minHeight: 56)
-                .background(Color(.secondarySystemFill), in: Capsule())
+                .frame(minHeight: 52)
+                .background(Color.lift, in: .rect(cornerRadius: Radius.control))
                 Text("We'll point it out here the moment AI Studio arrives.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
             } else {
                 PrimaryButton(title: "Notify me", systemImage: "bell.fill") {
                     withAnimation(.snappy) { isOnList = true }
@@ -122,9 +122,9 @@ struct AIComingSoonView: View {
             Button(action: onCreate) {
                 Text("Make a video now")
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(Color(.secondarySystemFill), in: Capsule())
-                    .contentShape(Capsule())
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(Color.lift, in: .rect(cornerRadius: Radius.control))
+                    .contentShape(.rect(cornerRadius: Radius.control))
             }
             .buttonStyle(PressableButtonStyle())
             .foregroundStyle(.primary)

@@ -28,16 +28,16 @@ struct TemplateCardView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(template.name)
-                    .font(.headline)
+                    .font(.display(.headline))
                     .foregroundStyle(.primary)
                 Text(template.tagline)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
                     .lineLimit(1)
                 Text("\(seconds)s")
                     .font(.caption)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
                     .lineLimit(1)
             }
             .padding(.horizontal, 2)

@@ -6,12 +6,12 @@ import SwiftUI
 /// They are real `Toggle`s: a custom style drops the system's toggle semantics, so this one puts
 /// them back with the `.isToggle` trait and an On, Off or "working" value.
 ///
-/// - **Off:** `secondarySystemFill` with a `.primary` label and the fix's symbol, the same fill
+/// - **Off:** `lift` with a `.primary` label and the fix's symbol, the same fill
 ///   as the Look chips.
 /// - **On:** a tinted fill (`brandFill` at 18%), a brand-colored label and a leading checkmark.
 /// - **Working:** the tinted fill with a small `ProgressView` where the checkmark is.
 ///
-/// Solid pink stays reserved for Generate and the selected Look ring. The label colors are chosen
+/// Solid brass stays reserved for Generate and the selected Look ring. The label colors are chosen
 /// for 4.5:1 or more on the tint in both appearances (`PhotoFixColors`).
 struct PhotoFixToggleStyle: ToggleStyle {
     let fix: PhotoSession.Fix
@@ -26,13 +26,13 @@ struct PhotoFixToggleStyle: ToggleStyle {
     }
 }
 
-/// Label colors on the On tint. Light: brand rose 800 on `brandFill` 18% over the card's
-/// `secondarySystemBackground` (#F2F2F7) is 5.4:1 (and 6.0:1 on white). Dark: a light rose on the
-/// same tint over #1C1C1E is 6.9:1 (5.8:1 over the lightest dark surface, #2C2C2E). The photoui
+/// Label colors on the On tint. Light: deep brass on `brandFill` 18% over the card's
+/// `surface`. Dark: a pale brass on the
+/// same tint. Both are well over 4.5:1. The photoui
 /// test reads these two constants and checks the contrast.
 enum PhotoFixColors {
-    static let onLabelLightHex: UInt32 = 0x9F1239
-    static let onLabelDarkHex: UInt32 = 0xFF8FA3
+    static let onLabelLightHex: UInt32 = 0x5F4827
+    static let onLabelDarkHex: UInt32 = 0xE0C79B
     /// The On fill's opacity: `Color.brandFill` at this opacity over the surface.
     static let onTint = 0.18
 
@@ -52,7 +52,7 @@ private struct PhotoFixToggleButton<Label: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
         let tinted = isOn || working != nil
         let tint = PhotoFixColors.onLabel(colorScheme)
         return Button {
@@ -69,7 +69,7 @@ private struct PhotoFixToggleButton<Label: View>: View {
             .padding(.vertical, 8)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 44, alignment: fillsWidth ? .leading : .center)
             .foregroundStyle(tinted ? tint : Color.primary)
-            .background(tinted ? Color.brandFill.opacity(PhotoFixColors.onTint) : Color(.secondarySystemFill), in: shape)
+            .background(tinted ? Color.brandFill.opacity(PhotoFixColors.onTint) : Color.lift, in: shape)
             .contentShape(shape)
         }
         .buttonStyle(PressableButtonStyle())

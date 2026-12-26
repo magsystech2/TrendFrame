@@ -85,8 +85,7 @@ struct OnboardingView: View {
     private func pageView(_ page: Page) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(page.title)
-                .font(.system(.largeTitle, weight: .heavy))
-                .fontWidth(.expanded)
+                .font(.display(.largeTitle))
                 .minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
             Text(page.body)
@@ -107,7 +106,7 @@ struct OnboardingView: View {
                 if let template = page.template {
                     MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
                 } else {
-                    LinearGradient(colors: [Color(hex: 0x1B1033), Color(hex: 0xFF3B5C)], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(colors: [Color(hex: 0x1A1A1A), Color(hex: 0x8C7047)], startPoint: .top, endPoint: .bottom)
                 }
                 LinearGradient(
                     stops: [

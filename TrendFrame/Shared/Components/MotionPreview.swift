@@ -155,7 +155,7 @@ extension FrameBlend {
 /// Caches the procedurally drawn sample artwork per template (it's drawn once, on demand).
 @MainActor
 enum ArtworkCache {
-    /// The 432×768 artwork, drawn once per template and shared by `image(for:)` and `cgImage(for:)`.
+    /// The artwork, a photo or (without one) a 432×768 drawing, made once per template and shared by `image(for:)` and `cgImage(for:)`.
     private static var artwork: [String: CGImage] = [:]
     private static var thumbnails: [String: Image] = [:]
     /// Full-size samples are 15 MB each, so only the last few are kept (and the system can
@@ -178,8 +178,9 @@ enum ArtworkCache {
     /// (`FinishedMotionPreview`) and the look chips draw when no photo is chosen yet.
     static func cgImage(for template: MotionTemplate) -> CGImage? {
         if let cached = artwork[template.id] { return cached }
-        let drawn = SampleArtwork.make(palette: template.palette.map(\.rgb), style: template.artwork,
-                                       size: CGSize(width: 432, height: 768))
+        let drawn = SamplePhoto.image(for: template)
+            ?? SampleArtwork.make(palette: template.palette.map(\.rgb), style: template.artwork,
+                                  size: CGSize(width: 432, height: 768))
         if let drawn { artwork[template.id] = drawn }
         return drawn
     }
@@ -193,6 +194,11 @@ enum ArtworkCache {
     /// it happens off the main thread, once.
     static func samplePhoto(for template: MotionTemplate) async -> UIImage? {
         if let cached = cachedSamplePhoto(for: template) { return cached }
+        if let photo = SamplePhoto.image(for: template) {
+            let image = UIImage(cgImage: photo)
+            samples.setObject(image, forKey: template.id as NSString)
+            return image
+        }
         let palette = template.palette.map(\.rgb), style = template.artwork
         let drawn = await Task.detached(priority: .userInitiated) {
             SampleArtwork.make(palette: palette, style: style, size: CGSize(width: 1440, height: 2560))

@@ -15,12 +15,6 @@ extension Color {
 }
 
 extension Color {
-    /// Brand rose for filled surfaces behind white text (buttons, badges): 4.7:1 contrast
-    /// with white in both appearances. The asset-catalog AccentColor uses the same rose in
-    /// light mode and a brighter #FF4D6D in dark mode, where it is used as text on dark.
-    static let brandFill = Color(hex: 0xE11D48)
-    /// Brighter rose for icons, strokes and text on always-dark screens (7.7:1 on black).
-    static let brandOnDark = Color(hex: 0xFF6B85)
     /// Green for a finished save, behind white text (5:1).
     static let savedFill = Color(hex: 0x15803D)
 }
@@ -38,9 +32,11 @@ extension MotionTemplate {
 /// One corner radius per size of surface, so cards look alike across screens.
 enum Radius {
     /// Grid thumbnails and grouped cards.
-    static let card: CGFloat = 20
+    static let card: CGFloat = 16
     /// The large pictures: the featured template and the template preview.
-    static let hero: CGFloat = 28
+    static let hero: CGFloat = 24
+    /// Buttons, chips and choices.
+    static let control: CGFloat = 12
 }
 
 extension View {
@@ -48,14 +44,18 @@ extension View {
     func cardSurface(padding: CGFloat = 16) -> some View {
         self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemBackground),
-                        in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(Color.hairline, lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            }
     }
 }
 
 // MARK: - Buttons
 
-/// Full-width, 56pt capsule call-to-action.
+/// Full-width, 52pt call-to-action in solid brass.
 struct PrimaryButton: View {
     let title: String
     var systemImage: String?
@@ -66,7 +66,7 @@ struct PrimaryButton: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 if isLoading {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(Color.onBrand)
                 } else if let systemImage {
                     Image(systemName: systemImage)
                         .font(.body.weight(.bold))
@@ -74,10 +74,10 @@ struct PrimaryButton: View {
                 Text(title)
                     .font(.headline)
             }
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .foregroundStyle(.white)
-            .background(Color.brandFill, in: Capsule())
-            .contentShape(Capsule())
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .foregroundStyle(Color.onBrand)
+            .background(Color.brandFill, in: .rect(cornerRadius: Radius.control))
+            .contentShape(.rect(cornerRadius: Radius.control))
         }
         .buttonStyle(PressableButtonStyle())
         .disabled(isLoading)
@@ -131,10 +131,10 @@ struct TagBadge: View {
             .labelStyle(.titleAndIcon)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .foregroundStyle(.white)
-            .background(kind == .trending ? Color.brandFill : Color.black.opacity(0.72), in: Capsule())
+            .foregroundStyle(kind == .trending ? Color.onBrand : .white)
+            .background(kind == .trending ? Color.brandFill : Color.black.opacity(0.72), in: .rect(cornerRadius: 7))
             // Badges sit on fixed-width cards; let them grow, but not past the card.
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
@@ -144,6 +144,7 @@ struct ProLockChip: View {
         Image(systemName: "lock.fill")
             .font(.subheadline.weight(.heavy))
             .foregroundStyle(.white)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .frame(width: 36, height: 36)
             .background(Color.black.opacity(0.72), in: Circle())
             // A thin light ring and a soft shadow keep the lock readable on bright artwork too.

@@ -89,10 +89,10 @@ struct ShareRow: View {
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.primary)
                 .frame(width: 56, height: 56)
-                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color.lift, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             Text(name)
                 .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
@@ -123,12 +123,13 @@ struct SaveToPhotosButton: View {
             }
         } label: {
             Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 50)
+                .font(.headline)
+                .foregroundStyle(state == .saved ? Color.white : Color.onBrand)
+                .frame(maxWidth: .infinity, minHeight: 40)
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
+        .buttonBorderShape(.roundedRectangle(radius: Radius.control))
         .tint(state == .saved ? Color.savedFill : Color.brandFill)
         // "Saved" stays enabled so it keeps its green: a disabled filled button turns gray.
         .disabled(state == .saving || state == .restricted)

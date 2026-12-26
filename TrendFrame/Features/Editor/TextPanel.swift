@@ -49,7 +49,7 @@ struct TextPanel: View {
     private func row<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         if isAccessibilitySize {
             VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
                     .accessibilityAddTraits(.isHeader)
                 content()
             }
@@ -57,7 +57,7 @@ struct TextPanel: View {
             HStack(spacing: 8) {
                 Text(title)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
                     .frame(width: 52, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
                 content()
@@ -80,7 +80,7 @@ struct TextPanel: View {
                     removeButton
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.12)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.lift))
             if let message = model.overLimitMessage {
                 Text(message)
                     .font(.footnote.weight(.semibold))
@@ -89,7 +89,7 @@ struct TextPanel: View {
             } else if let hint = model.hint {
                 Text(hint)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
             }
         }
     }
@@ -120,7 +120,7 @@ struct TextPanel: View {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title3)
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -148,8 +148,8 @@ struct TextPanel: View {
                 Text("Done").font(.body.weight(.semibold)).frame(minWidth: 44, minHeight: 30)
             }
             .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .tint(.white)
+            .buttonBorderShape(.roundedRectangle(radius: Radius.control))
+            .tint(Color.brass)
             .accessibilityLabel("Done typing")
         }
     }
@@ -188,7 +188,7 @@ struct TextPanel: View {
                 .frame(width: side, height: side)
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.brandOnDark, lineWidth: isSelected ? 2 : 0)
+                        .strokeBorder(Color.brass, lineWidth: isSelected ? 2 : 0)
                 }
                 .opacity(fits ? 1 : 0.35)
                 if showsName {
@@ -233,7 +233,7 @@ struct TextPanel: View {
                         // Ink and White stay visible on the bar.
                         .overlay(Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 1))
                         .padding(3)
-                        .overlay(Circle().strokeBorder(Color.brandOnDark, lineWidth: isSelected ? 2 : 0))
+                        .overlay(Circle().strokeBorder(Color.brass, lineWidth: isSelected ? 2 : 0))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -255,7 +255,7 @@ struct TextPanel: View {
                 HStack(spacing: 8) {
                     Text(model.hasFreePlacement ? "Placed by hand" : "Drag the text on the video to move it. Pinch to resize.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     if model.hasFreePlacement {
@@ -303,9 +303,9 @@ struct TextPanel: View {
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 16)
                             .frame(minWidth: 44, minHeight: 44)
-                            .foregroundStyle(isSelected ? Color.white : Color.primary)
-                            .background(isSelected ? Color.brandFill : Color.white.opacity(0.12), in: Capsule())
-                            .contentShape(Capsule())
+                            .foregroundStyle(isSelected ? Color.onBrand : Color.primary)
+                            .background(isSelected ? Color.brandFill : Color.lift, in: .rect(cornerRadius: Radius.control))
+                            .contentShape(.rect(cornerRadius: Radius.control))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(id.title) animation")
@@ -319,7 +319,7 @@ struct TextPanel: View {
     private var watermarkNotice: some View {
         Label("Free plan: your video includes the TrendFrame watermark.", systemImage: "info.circle")
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.muted)
             .labelStyle(.titleAndIcon)
     }
 }

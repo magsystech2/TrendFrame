@@ -16,6 +16,7 @@ struct SettingsView: View {
 
         NavigationStack {
             Form {
+                Group {
                 Section {
                     membershipRow
                 }
@@ -26,19 +27,24 @@ struct SettingsView: View {
                             HStack {
                                 Text(quality.label)
                                 if quality.requiresPro && !app.isPro {
-                                    Image(systemName: "lock.fill").foregroundStyle(.secondary)
+                                    Image(systemName: "lock.fill").foregroundStyle(Color.muted)
                                 }
                             }
                             .tag(quality)
                         }
                     }
-                    LabeledContent("Aspect ratio", value: "9:16 vertical")
-                    LabeledContent("Watermark", value: app.isPro ? "Off" : "On (free plan)")
+                    LabeledContent("Aspect ratio") { Text("9:16 vertical").foregroundStyle(Color.muted) }
+                    LabeledContent("Watermark") { Text(app.isPro ? "Off" : "On (free plan)").foregroundStyle(Color.muted) }
                     Toggle("Show safe-zone guides", isOn: $showSafeZones)
                 } header: {
                     Text("Export")
                 } footer: {
-                    Text("Safe-zone guides show where TikTok and Reels buttons and captions cover your video.")
+                    Text("Safe-zone guides show where TikTok and Reels buttons and captions cover your video.").foregroundStyle(Color.muted)
+                }
+
+                Section("Appearance") {
+                    AppearancePicker()
+                        .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
                 }
 
                 Section("Preferences") {
@@ -49,11 +55,11 @@ struct SettingsView: View {
                 Section {
                     Button("Clear History", role: .destructive) { confirmClear = true }
                 } footer: {
-                    Text("Removes clips from TrendFrame. Videos you saved to Photos stay.")
+                    Text("Removes clips from TrendFrame. Videos you saved to Photos stay.").foregroundStyle(Color.muted)
                 }
 
                 Section("About") {
-                    LabeledContent("Version", value: Self.versionString)
+                    LabeledContent("Version") { Text(Self.versionString).foregroundStyle(Color.muted) }
                     Link("Terms of Use", destination: AppLinks.terms)
                     Link("Privacy Policy", destination: AppLinks.privacy)
                     NavigationLink("Acknowledgements") { AcknowledgementsView() }
@@ -66,10 +72,14 @@ struct SettingsView: View {
                 } header: {
                     Text("Developer")
                 } footer: {
-                    Text("Debug builds only. Use these to test both plans in the Simulator.")
+                    Text("Debug builds only. Use these to test both plans in the Simulator.").foregroundStyle(Color.muted)
                 }
                 #endif
+                }
+                .listRowBackground(Color.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.paper)
             .navigationTitle("Settings")
             .sheet(isPresented: $showPaywall) {
                 PaywallView().environment(app)
@@ -87,12 +97,12 @@ struct SettingsView: View {
         if app.isPro {
             HStack(spacing: 14) {
                 Image(systemName: "crown.fill")
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.onBrand)
                     .frame(width: 40, height: 40)
-                    .background(Color.brandFill.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Color.brandFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading) {
                     Text("TrendFrame Pro").font(.headline)
-                    Text("Unlimited · 4K · No watermark").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Unlimited · 4K · No watermark").font(.subheadline).foregroundStyle(Color.muted)
                 }
             }
             .padding(.vertical, 4)
@@ -102,16 +112,16 @@ struct SettingsView: View {
             } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "crown.fill")
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.onBrand)
                         .frame(width: 40, height: 40)
-                        .background(Color.brandFill.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(Color.brandFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     // Concrete colors: inside a Form button, hierarchical styles like
                     // `.secondary` are derived from the tint and turn pale accent.
                     VStack(alignment: .leading) {
                         Text("Upgrade to Pro").font(.headline).foregroundStyle(Color.primary)
                         Text("\(app.remainingFreeGenerations) of \(AppModel.freeDailyLimit) free videos left today")
                             .font(.subheadline)
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(Color.muted)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")

@@ -26,6 +26,8 @@ struct HistoryView: View {
                     grid
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.paper)
             .navigationTitle("History")
             .navigationDestination(for: ClipRoute.self) { route in
                 ClipDetailView(clip: route.clip, startEditing: route.startEditing)
@@ -47,9 +49,10 @@ struct HistoryView: View {
         } description: {
             Text("Videos you generate show up here, ready to share again anytime.")
         } actions: {
-            Button("Create Your First Clip", action: onCreate)
+            Button(action: onCreate) { Text("Create Your First Clip").foregroundStyle(Color.onBrand) }
                 .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+                .tint(Color.brandFill)
+                .buttonBorderShape(.roundedRectangle(radius: Radius.control))
                 .controlSize(.large)
         }
     }
@@ -60,8 +63,8 @@ struct HistoryView: View {
                 ForEach(groupedByDay) { group in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(Self.title(for: group.day))
-                            .font(.headline)
-                            .foregroundStyle(.secondary)
+                            .font(.display(.headline))
+                            .foregroundStyle(Color.muted)
                         LazyVGrid(columns: columns, spacing: 10) {
                             ForEach(group.clips) { clip in
                                 ClipGridItem(

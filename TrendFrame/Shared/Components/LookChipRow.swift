@@ -39,9 +39,7 @@ struct LookChipRow: View {
 
     private func chip(_ look: LookID, fillsWidth: Bool) -> some View {
         let isSelected = selection.resolved == look
-        // A capsule at 44 pt, with the thumbnail concentric in its leading end (22 − 8 = 14 pt);
-        // a rounded rectangle rather than a pill when a wrapped label makes it taller.
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
         return Button {
             selection = look
         } label: {
@@ -56,9 +54,9 @@ struct LookChipRow: View {
             .padding(.vertical, 8)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 44, alignment: .leading)
             .foregroundStyle(Color.primary)
-            .background(Color(.secondarySystemFill), in: shape)
+            .background(isSelected ? Color.brassSoft : Color.lift, in: shape)
             .overlay {
-                if isSelected { shape.strokeBorder(Color.brandFill, lineWidth: 2) }
+                if isSelected { shape.strokeBorder(Color.brass, lineWidth: 1.5) }
             }
             .contentShape(shape)
         }
@@ -69,7 +67,7 @@ struct LookChipRow: View {
 
     private func thumbnail(_ look: LookID) -> some View {
         ZStack {
-            Color(.tertiarySystemFill)
+            Color.lift
             if let image = thumbnails[look] {
                 Image(decorative: image, scale: 1)
                     .resizable()

@@ -75,7 +75,7 @@ struct ClipControls<Upsell: View>: View {
                 Label("Safe-zone guides", systemImage: "rectangle.dashed")
                     .font(.subheadline.weight(.medium))
             }
-            .tint(.accentColor)
+            .tint(Color.brandFill)
 
             if let message = coordinator.failureMessage(for: clip.id) {
                 FinishFailureBanner(
@@ -118,7 +118,7 @@ struct ClipEditRow: View {
             if isDisabled {
                 Text("The original video is missing, so this clip can't be edited.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
@@ -149,7 +149,7 @@ struct ClipEditRow: View {
     }
 }
 
-/// A 52 pt capsule on a tertiary fill. (The system bordered style pads its label by another
+/// A 52 pt button on a quiet fill. (The system bordered style pads its label by another
 /// 6 pt a side, which would make the row 64 pt.)
 private struct EditCapsuleStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -157,8 +157,8 @@ private struct EditCapsuleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(.primary)
-            .background(Color(.tertiarySystemFill), in: Capsule())
-            .contentShape(Capsule())
+            .background(Color.lift, in: .rect(cornerRadius: Radius.control))
+            .contentShape(.rect(cornerRadius: Radius.control))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
@@ -284,7 +284,7 @@ struct FinishFailureBanner: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
@@ -294,7 +294,7 @@ struct FinishFailureBanner: View {
             Button {
                 coordinator.retry(clip, isPro: app.isPro, context: context)
             } label: {
-                Text("Try Again").frame(maxWidth: .infinity, minHeight: 36)
+                Text("Try Again").foregroundStyle(Color.onBrand).frame(maxWidth: .infinity, minHeight: 36)
             }
             .buttonStyle(.borderedProminent)
             .tint(Color.brandFill)
@@ -323,6 +323,6 @@ struct ClipUpsellButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(Color.brass)
     }
 }

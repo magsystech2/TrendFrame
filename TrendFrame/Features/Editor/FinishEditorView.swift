@@ -91,8 +91,7 @@ private struct FinishEditorContent: View {
                 panel(maxHeight: max(160, proxy.size.height - topBarHeight - minPreviewHeight - 8))
             }
         }
-        .background(Color.black.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .background(Color.paper.ignoresSafeArea())
         .interactiveDismissDisabled(model.hasChanges)
         .task { await model.load() }
         .confirmationDialog("Discard changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
@@ -137,10 +136,10 @@ private struct FinishEditorContent: View {
                 }
             } label: {
                 // The 44 pt target is the button's own, not a frame around it.
-                Text("Done").font(.body.weight(.semibold)).frame(minWidth: 44, minHeight: 44 - 14)
+                Text("Done").font(.body.weight(.semibold)).foregroundStyle(model.canCommit ? Color.onBrand : Color.muted).frame(minWidth: 44, minHeight: 44 - 14)
             }
             .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
+            .buttonBorderShape(.roundedRectangle(radius: Radius.control))
             .tint(.brandFill)
             .disabled(!model.canCommit)
             .accessibilityLabel("Done")
@@ -159,7 +158,7 @@ private struct FinishEditorContent: View {
             tabButton("Look", glyph: "circle.lefthalf.filled", for: .look)
         }
         .padding(2)
-        .background(Color.white.opacity(0.12), in: Capsule())
+        .background(Color.lift, in: .rect(cornerRadius: 14))
         .accessibilityElement(children: .contain)
     }
 
@@ -173,9 +172,9 @@ private struct FinishEditorContent: View {
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)
                 .frame(minWidth: 44, minHeight: 44)
-                .foregroundStyle(isSelected ? Color.black : Color.white)
-                .background(isSelected ? Color.white : Color.clear, in: Capsule())
-                .contentShape(Capsule())
+                .foregroundStyle(isSelected ? Color.onBrand : Color.ink)
+                .background(isSelected ? Color.brandFill : Color.clear, in: .rect(cornerRadius: Radius.control))
+                .contentShape(.rect(cornerRadius: Radius.control))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab == .text ? "Text" : "Look")
@@ -300,9 +299,9 @@ private struct FinishEditorContent: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(isOn ? Color.black : Color.white)
+                .foregroundStyle(isOn ? Color.onBrand : Color.ink)
                 .frame(width: 44, height: 44)
-                .background(isOn ? Color.white : Color.white.opacity(0.16), in: Circle())
+                .background(isOn ? Color.brandFill : Color.lift, in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -338,7 +337,7 @@ private struct FinishEditorContent: View {
         .onPreferenceChange(PanelHeightKey.self) { panelContentHeight = $0 }
         .background {
             // Reaches under the home indicator.
-            Rectangle().fill(.bar).ignoresSafeArea(edges: .bottom)
+            Rectangle().fill(Color.surface).ignoresSafeArea(edges: .bottom)
         }
     }
 

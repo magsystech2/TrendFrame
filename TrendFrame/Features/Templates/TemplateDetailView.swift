@@ -112,6 +112,7 @@ struct TemplateDetailView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .background(Color.paper)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if isLocked, !hasSeenLockedHint {
@@ -247,7 +248,7 @@ struct TemplateDetailView: View {
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: session.framing.isIdentity)
         .clipShape(shape)
-        .shadow(color: template.accent.opacity(0.35), radius: 30, y: 16)
+        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
         // The fixed photo crossfades in over 0.35 s; under Reduce Motion it swaps at once.
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: chosenPhoto)
         .accessibilityElement(children: .ignore)
@@ -348,18 +349,17 @@ struct TemplateDetailView: View {
         VStack(spacing: 10) {
             if let badge = template.primaryBadge { TagBadge(kind: badge) }
             Text(template.name)
-                .font(.system(.largeTitle, weight: .heavy))
-                .fontWidth(.expanded)
+                .font(.display(.largeTitle))
                 .multilineTextAlignment(.center)
             Text(template.tagline)
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
             specs
                 .padding(.top, 8)
             Text(footerHint)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
         }
@@ -394,12 +394,12 @@ struct TemplateDetailView: View {
         // Side by side; the value drops under its title when the two no longer fit.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
-                Text(title).foregroundStyle(.secondary)
+                Text(title).foregroundStyle(Color.muted)
                 Spacer(minLength: 0)
                 Text(value).fontWeight(.medium).lineLimit(1)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.secondary)
+                Text(title).foregroundStyle(Color.muted)
                 Text(value).fontWeight(.medium)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -436,20 +436,21 @@ struct TemplateDetailView: View {
 
             Text(footnote)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
                 .contentTransition(.numericText())
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 8)
-        .background(.bar)
+        .background { Color.surface.ignoresSafeArea(edges: .bottom) }
+        .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 0.75) }
     }
 
     /// One-time tip on the first locked template: you can look around, but making a video needs Pro.
     private var lockedHint: some View {
         HStack(spacing: 8) {
-            Image(systemName: "eye.fill").foregroundStyle(Color.brandFill)
+            Image(systemName: "eye.fill").foregroundStyle(Color.brass)
             Text("Preview free · Generate with Pro")
                 .font(.footnote.weight(.semibold))
             Spacer(minLength: 0)
@@ -465,7 +466,7 @@ struct TemplateDetailView: View {
             .accessibilityLabel("Dismiss tip")
         }
         .padding(.leading, 14)
-        .background(Color(.secondarySystemFill), in: Capsule())
+        .background(Color.lift, in: .rect(cornerRadius: Radius.control))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -495,12 +496,12 @@ struct TemplateDetailView: View {
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, minHeight: 58)
-            .foregroundStyle(prominent ? Color.white : Color.primary)
+            .foregroundStyle(prominent ? Color.onBrand : Color.primary)
             .background(
-                prominent ? Color.brandFill : Color(.secondarySystemFill),
-                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                prominent ? Color.brandFill : Color.lift,
+                in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         }
         .buttonStyle(PressableButtonStyle())
         .disabled(!enabled || isLoadingPhoto)
@@ -527,9 +528,9 @@ struct TemplateDetailView: View {
             Image(systemName: "photo.on.rectangle.angled")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Color.primary)
-                .frame(width: 56, height: 56)
-                .background(Color(.secondarySystemFill), in: Circle())
-                .contentShape(Circle())
+                .frame(width: 52, height: 52)
+                .background(Color.lift, in: .rect(cornerRadius: Radius.control))
+                .contentShape(.rect(cornerRadius: Radius.control))
         }
         .disabled(isLoadingPhoto)
         .accessibilityLabel("Photo options")
@@ -545,7 +546,7 @@ struct TemplateDetailView: View {
         let left = app.remainingFreeGenerations
         return left == 0
             ? "You've used today's free videos. Resets at midnight."
-            : "\(left) of \(AppModel.freeDailyLimit) free videos left today · ready in under 30s"
+            : "\(left) of \(AppModel.freeDailyLimit) free videos left today · made on your iPhone"
     }
 
     private func generate() {

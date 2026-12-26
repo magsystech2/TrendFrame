@@ -64,6 +64,7 @@ struct ClipDetailView: View {
             }
             .padding(20)
         }
+        .background(Color.paper)
         .navigationTitle(clip.templateName)
         .navigationBarTitleDisplayMode(.inline)
         // Full height for the video and its actions; iOS's floating tab bar would
@@ -141,7 +142,7 @@ struct ClipDetailView: View {
             row("Watermark", clip.hasWatermark ? "Yes" : "No")
         }
         .padding(.horizontal, 16)
-        .background(Color(.secondarySystemBackground),
+        .background(Color.surface,
                     in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
@@ -149,12 +150,12 @@ struct ClipDetailView: View {
         // A long value (the text on the video) wraps under its title when it doesn't fit.
         ViewThatFits(in: .horizontal) {
             HStack {
-                Text(title).foregroundStyle(.secondary)
+                Text(title).foregroundStyle(Color.muted)
                 Spacer()
                 Text(value).fontWeight(.medium).lineLimit(1)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.secondary)
+                Text(title).foregroundStyle(Color.muted)
                 Text(value).fontWeight(.medium).lineLimit(3)
             }
             .padding(.vertical, 8)

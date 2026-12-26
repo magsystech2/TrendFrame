@@ -84,8 +84,8 @@ struct GenerationFlowView: View {
         }
         .sensoryFeedback(.success, trigger: model.isFinished) { _, finished in finished && app.hapticsEnabled }
         .interactiveDismissDisabled()
-        // The whole flow is dark, like a video studio: progress, result and errors alike.
-        .preferredColorScheme(.dark)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.paper.ignoresSafeArea())
     }
 
     /// The finish the current run uses: the template screen's, until "Export again" carries
@@ -107,9 +107,10 @@ struct GenerationFlowView: View {
         } description: {
             Text(message)
         } actions: {
-            Button("Try Again") { attempt += 1 }
+            Button { attempt += 1 } label: { Text("Try Again").foregroundStyle(Color.onBrand) }
                 .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+                .tint(Color.brandFill)
+                .buttonBorderShape(.roundedRectangle(radius: Radius.control))
             Button("Close") { dismiss() }
         }
     }

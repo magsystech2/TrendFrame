@@ -56,6 +56,7 @@ struct TemplateGalleryView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    topRow
                     weeklyHeader
                     if templates.isEmpty {
                         // Only if the catalog failed to load: say so instead of a blank screen.
@@ -82,17 +83,10 @@ struct TemplateGalleryView: View {
                 // Room under the last row, so it never feels cut off by the tab bar.
                 .padding(.bottom, 56)
             }
+            .background(Color.paper)
+            // The name sits on the page, as in LineCut. The title still names the back button.
             .navigationTitle("TrendFrame")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if !app.isPro {
-                        // Plain text: system toolbars (Liquid Glass) don't draw custom
-                        // shapes inside button labels, so the quota lives in the header.
-                        Button("Go Pro") { showPaywall = true }
-                            .fontWeight(.bold)
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MotionTemplate.self) { template in
                 TemplateDetailView(template: template, session: photoSession, look: $look)
                     .zoomDestination(id: template.id, in: zoom)
@@ -124,6 +118,27 @@ struct TemplateGalleryView: View {
 
     // MARK: Sections
 
+    /// The app's name, and the way to Pro.
+    private var topRow: some View {
+        HStack(spacing: 12) {
+            Wordmark()
+            Spacer(minLength: 0)
+            if !app.isPro {
+                Button { showPaywall = true } label: {
+                    Text("Go Pro")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.onBrand)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .background(Color.brandFill, in: .rect(cornerRadius: Radius.control))
+                        .contentShape(.rect(cornerRadius: Radius.control))
+                }
+                .buttonStyle(PressableButtonStyle())
+            }
+        }
+        .padding(.top, 8)
+    }
+
     /// "Trending this week" + next-drop countdown, with the plan / free-quota pill.
     /// Falls back to a stacked layout when the row is too wide (small phones, large text).
     private var weeklyHeader: some View {
@@ -143,7 +158,7 @@ struct TemplateGalleryView: View {
     private var weeklyLabels: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Trending this week")
-                .font(.title2.weight(.bold))
+                .font(.display(.title2))
                 .accessibilityAddTraits(.isHeader)
             // Quiet text under the heading, not another pill competing with it.
             HStack(spacing: 4) {
@@ -152,7 +167,7 @@ struct TemplateGalleryView: View {
                     .fontWeight(.semibold)
             }
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.muted)
             .accessibilityElement(children: .combine)
         }
     }
@@ -162,13 +177,13 @@ struct TemplateGalleryView: View {
         if app.isPro {
             // Already Pro: a quiet badge, not a second call to action.
             HStack(spacing: 5) {
-                Image(systemName: "crown.fill").foregroundStyle(Color.brandFill)
+                Image(systemName: "crown.fill").foregroundStyle(Color.brass)
                 Text("Pro").foregroundStyle(.primary)
             }
             .font(.footnote.weight(.bold))
             .padding(.horizontal, 12)
             .frame(minHeight: 32)
-            .background(Color(.secondarySystemFill), in: Capsule())
+            .background(Color.lift, in: .rect(cornerRadius: 10))
                 .accessibilityLabel("TrendFrame Pro. Unlimited videos.")
         } else {
             Button {
@@ -178,7 +193,7 @@ struct TemplateGalleryView: View {
                     HStack(spacing: 3) {
                         ForEach(0..<AppModel.freeDailyLimit, id: \.self) { index in
                             Circle()
-                                .fill(index < app.remainingFreeGenerations ? Color.accentColor : Color(.tertiaryLabel))
+                                .fill(index < app.remainingFreeGenerations ? Color.brass : Color(.tertiaryLabel))
                                 .frame(width: 7, height: 7)
                         }
                     }
@@ -190,7 +205,7 @@ struct TemplateGalleryView: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 34)
-                .background(Color(.secondarySystemFill), in: Capsule())
+                .background(Color.lift, in: .rect(cornerRadius: 10))
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -206,8 +221,7 @@ struct TemplateGalleryView: View {
                 // The title and its line sit together, so they read as one caption.
                 VStack(alignment: .leading, spacing: 4) {
                     Text(featured.name)
-                        .font(.system(.largeTitle, weight: .heavy))
-                        .fontWidth(.expanded)
+                        .font(.display(.largeTitle))
                         .minimumScaleFactor(0.8)
                     Text(featured.tagline)
                         .font(.subheadline)
@@ -218,7 +232,8 @@ struct TemplateGalleryView: View {
                 Label("Use this template", systemImage: "play.fill")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Color.brandFill, in: Capsule())
+                    .background(Color.brandFill, in: .rect(cornerRadius: Radius.control))
+                    .foregroundStyle(Color.onBrand)
             }
             .foregroundStyle(.white)
             .padding(20)
@@ -262,18 +277,18 @@ struct TemplateGalleryView: View {
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 16)
                             .frame(minHeight: 44)
-                            .foregroundStyle(filter == item ? Color.white : .primary)
+                            .foregroundStyle(filter == item ? Color.onBrand : .primary)
                             .background {
                                 if filter == item {
-                                    // A brand-filled pill: the chosen filter is obvious at a glance.
-                                    Capsule()
+                                    // A solid brass chip: the chosen filter is obvious at a glance.
+                                    RoundedRectangle(cornerRadius: Radius.control)
                                         .fill(Color.brandFill)
                                         .matchedGeometryEffect(id: "pill", in: filterPill)
                                 } else {
-                                    Capsule().fill(Color(.secondarySystemFill))
+                                    RoundedRectangle(cornerRadius: Radius.control).fill(Color.lift)
                                 }
                             }
-                            .contentShape(Capsule())
+                            .contentShape(.rect(cornerRadius: Radius.control))
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(filter == item ? .isSelected : [])

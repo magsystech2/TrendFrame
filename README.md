@@ -67,7 +67,7 @@ TrendFrame/
 │  ├─ Models/                MotionTemplate, ModelConfig, MotionEngine, TemplateCatalog, Clip (@Model), plans
 │  ├─ Resources/             templates.json: the 21 templates and their model_config
 │  ├─ Components/            MotionPreview, SafeZoneOverlay, LoopingPlayerView, ShareRow, design system
-│  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, SampleArtwork, ImageLoader, ClipStorage
+│  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, SamplePhoto, SampleArtwork, ImageLoader, ClipStorage
 └─ Assets.xcassets           App icon + accent color
 ```
 
@@ -104,7 +104,7 @@ TrendFrame/
   for the finished page to close with nothing else on screen. The counts stay on the device.
 - **Accessibility.** VoiceOver labels on cards, chips and the player; 44 pt touch targets; videos start paused when
   Reduce Motion is on or *Auto-Play Video Previews* is off; the brand red behind white text is #E11D48 (4.7:1 contrast).
-- **Thumbnails** are drawn procedurally, so there are no image assets to manage and the app works with an empty photo library.
+- **Thumbnails** use the small sample photos in `Shared/Resources/Samples` (from unsplash.com, credited in Settings), and are drawn in code if one is missing, so the app works with an empty photo library.
 
 ## Plugging in real services later
 

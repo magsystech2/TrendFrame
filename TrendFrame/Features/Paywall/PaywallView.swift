@@ -49,7 +49,7 @@ struct PaywallView: View {
                         planPicker
                         Text("Free plan: \(AppModel.freeDailyLimit) videos per day with watermark.")
                             .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(Color.muted)
                     }
                     .padding(.horizontal, 22)
                     .padding(.top, compact ? 36 : 52)
@@ -61,7 +61,6 @@ struct PaywallView: View {
                 closeButton
             }
         }
-        .preferredColorScheme(.dark)
         // A purchase in flight can't be abandoned by swiping the sheet away.
         .interactiveDismissDisabled(isPurchasing)
         .sensoryFeedback(.success, trigger: didPurchase) { _, purchased in purchased && app.hapticsEnabled }
@@ -87,14 +86,7 @@ struct PaywallView: View {
 
     // MARK: Sections
 
-    private var background: some View {
-        ZStack {
-            Color.black
-            RadialGradient(colors: [Color.brandFill.opacity(0.55), .clear], center: .top, startRadius: 0, endRadius: 420)
-            RadialGradient(colors: [Color(hex: 0x7B2CBF).opacity(0.35), .clear], center: .bottomLeading, startRadius: 0, endRadius: 500)
-        }
-        .ignoresSafeArea()
-    }
+    private var background: some View { Color.paper.ignoresSafeArea() }
 
     private var closeButton: some View {
         Button {
@@ -102,9 +94,9 @@ struct PaywallView: View {
         } label: {
             Image(systemName: "xmark")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(Color.muted)
                 .frame(width: 32, height: 32)
-                .background(.white.opacity(0.14), in: Circle())
+                .background(Color.lift, in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -119,23 +111,21 @@ struct PaywallView: View {
             if !compact {
                 Image(systemName: "crown.fill")
                     .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.onBrand)
                     .frame(width: 66, height: 66)
-                    .background(Color.brandFill.gradient, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-                    .shadow(color: Color.brandFill.opacity(0.6), radius: 24, y: 10)
+                    .background(Color.brandFill, in: .rect(cornerRadius: 16))
                     .accessibilityHidden(true)
             }
             Text("TrendFrame Pro")
-                .font(.system(compact ? .title : .largeTitle, weight: .heavy))
-                .fontWidth(.expanded)
+                .font(.display(compact ? .title : .largeTitle))
                 .minimumScaleFactor(0.8)
                 .lineLimit(1)
             Text("Post every trend the day it drops.")
                 .font(.headline)
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(Color.muted)
         }
         .multilineTextAlignment(.center)
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.ink)
     }
 
     private var featureGrid: some View {
@@ -149,12 +139,12 @@ struct PaywallView: View {
                 HStack(spacing: 10) {
                     Image(systemName: feature.symbol)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.brandOnDark)
+                        .foregroundStyle(Color.brass)
                         .frame(width: 32, height: 32)
-                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(Color.lift, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     Text(feature.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .ignore)
@@ -185,29 +175,32 @@ struct PaywallView: View {
         return HStack(spacing: 14) {
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                 .font(.title2)
-                .foregroundStyle(isSelected ? Color.brandOnDark : .white.opacity(0.35))
+                .foregroundStyle(isSelected ? Color.brass : Color.muted)
             VStack(alignment: .leading, spacing: 2) {
                 Text(plan.title).font(.headline)
-                Text(store.rowSubtitle(for: plan)).font(.subheadline).foregroundStyle(.white.opacity(0.6))
+                Text(store.rowSubtitle(for: plan)).font(.subheadline).foregroundStyle(Color.muted)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 1) {
-                Text(store.price(for: plan)).font(.title3.weight(.bold))
-                Text("per \(plan.period)").font(.caption).foregroundStyle(.white.opacity(0.6))
+                Text(store.price(for: plan)).font(.display(.title3, .semibold))
+                Text("per \(plan.period)").font(.caption).foregroundStyle(Color.muted)
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.ink)
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
         .frame(minHeight: 66)
         .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.white.opacity(isSelected ? 0.12 : 0.06))
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .fill(isSelected ? Color.brassSoft : Color.surface)
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Color.hairline, lineWidth: 0.75)
+                }
         }
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(Color.brandOnDark, lineWidth: 2)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(Color.brass, lineWidth: 2)
                     .matchedGeometryEffect(id: "selection", in: selection)
             }
         }
@@ -216,10 +209,10 @@ struct PaywallView: View {
                 Text(badge)
                     .font(.caption2.weight(.heavy))
                     .tracking(0.4)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.onBrand)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color.brandFill, in: Capsule())
+                    .background(Color.brandFill, in: .rect(cornerRadius: 7))
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .offset(x: -14, y: -10)
             }
@@ -247,12 +240,12 @@ struct PaywallView: View {
                         .contentShape(Rectangle())
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.brandOnDark)
+                .foregroundStyle(Color.brass)
             }
 
             Text(billingNote)
                 .font(.caption2)
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
 
             HStack(spacing: 4) {
@@ -262,7 +255,7 @@ struct PaywallView: View {
                 footerLink("Privacy", url: AppLinks.privacy.absoluteString)
             }
             .font(.caption.weight(.medium))
-            .foregroundStyle(.white.opacity(0.7))
+            .foregroundStyle(Color.muted)
         }
         .padding(.horizontal, 22)
         .padding(.top, 28)
@@ -270,9 +263,9 @@ struct PaywallView: View {
             // Mostly opaque, so plan rows scrolling underneath never show through the text.
             LinearGradient(
                 stops: [
-                    .init(color: .black.opacity(0), location: 0),
-                    .init(color: .black.opacity(0.92), location: 0.22),
-                    .init(color: .black, location: 1),
+                    .init(color: Color.paper.opacity(0), location: 0),
+                    .init(color: Color.paper.opacity(0.95), location: 0.22),
+                    .init(color: Color.paper, location: 1),
                 ],
                 startPoint: .top,
                 endPoint: .bottom

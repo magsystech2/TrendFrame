@@ -54,13 +54,14 @@ struct AIStudioView: View {
                     .opacity(isLocked ? 0.5 : 1)
                     Text("AI Studio is simulated for now: it picks the closest motion from the library and makes the clip on this device. Kling and Seedance connect later. Credits are what a clip would cost then; Pro is unlimited today.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.muted)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.immediately)
+            .background(Color.paper)
             .navigationTitle("AI Studio")
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -108,19 +109,19 @@ struct AIStudioView: View {
                     .font(.subheadline.weight(.semibold))
                 Text("Look around now. Subscribe to use it.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
         }
         .padding(16)
-        .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color.lift, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
     private var photoSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionTitle("Photo")
-            Color(.secondarySystemFill)
+            Color.lift
                 .frame(height: 220)
                 .overlay {
                     if let photo {
@@ -135,7 +136,7 @@ struct AIStudioView: View {
                             Image(systemName: "photo.badge.plus").font(.largeTitle)
                             Text("Add the photo to animate").font(.subheadline)
                         }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.muted)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -159,10 +160,10 @@ struct AIStudioView: View {
                     .lineLimit(3...6)
                     .focused($promptFocused)
                     .padding(16)
-                    .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(Color.lift, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 Text("\(prompt.count)/\(AIPromptMatcher.maxPromptLength)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
                     .monospacedDigit()
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -173,7 +174,7 @@ struct AIStudioView: View {
                                 .font(.subheadline)
                                 .padding(.horizontal, 14)
                                 .frame(minHeight: 44)
-                                .background(Color(.secondarySystemFill), in: Capsule())
+                                .background(Color.lift, in: Capsule())
                                 .foregroundStyle(.primary)
                         }
                         .buttonStyle(PressableButtonStyle())
@@ -203,17 +204,17 @@ struct AIStudioView: View {
                 HStack {
                     Image(systemName: option.symbol).font(.title3)
                     Spacer(minLength: 0)
-                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.brandFill) }
+                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.brass) }
                 }
                 Text(option.name).font(.headline)
-                Text(option.tagline).font(.footnote).foregroundStyle(.secondary)
+                Text(option.tagline).font(.footnote).foregroundStyle(Color.muted)
                 Text("\(option.credits) credit\(option.credits == 1 ? "" : "s")")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(16)
-            .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Color.lift, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(selected ? Color.brandFill : .clear, lineWidth: 2)
@@ -241,12 +242,12 @@ struct AIStudioView: View {
                              ? "Add motion words, like \"slow zoom\", \"beat drop\" or \"sunset\""
                              : "Matched: " + match.hits.joined(separator: ", "))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.muted)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(14)
-                .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(Color.lift, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
         }
@@ -263,7 +264,7 @@ struct AIStudioView: View {
                 if photo == nil {
                     Text("Add a photo to start")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.muted)
                 }
             }
         }
@@ -283,7 +284,7 @@ struct AIStudioView: View {
         Label(title, systemImage: systemImage)
             .font(.subheadline.weight(.semibold))
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Color(.secondarySystemFill), in: Capsule())
+            .background(Color.lift, in: Capsule())
             .foregroundStyle(.primary)
     }
 

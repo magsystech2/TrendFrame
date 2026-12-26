@@ -38,14 +38,14 @@ struct PhotoFixCard: View {
                     Image(systemName: note.symbol)
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .accessibilityLabel(note.spoken)
                 .accessibilitySortPriority(1)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         // Opacity alone under Reduce Motion; otherwise it also slides down from the Look row.
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
         .accessibilityElement(children: .contain)

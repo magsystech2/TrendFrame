@@ -10,7 +10,10 @@ struct TrendFrameApp: App {
     @State private var finishCoordinator = FinishCoordinator()
     @Environment(\.scenePhase) private var scenePhase
 
+    @AppStorage(Appearance.key) private var look = Appearance.light
+
     init() {
+        BarStyle.apply()
         // Previews are muted; `.ambient` makes sure they never stop the user's music.
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
     }
@@ -20,6 +23,9 @@ struct TrendFrameApp: App {
             RootView()
                 .environment(appModel)
                 .environment(finishCoordinator)
+                .foregroundStyle(Color.ink)
+                .tint(Color.brass)
+                .preferredColorScheme(look.scheme)
                 // Load the plans, read what the App Store says is owned, and listen for changes.
                 .task { PurchaseStore.shared.start(app: appModel) }
                 // Fetch this week's templates (at most once an hour; every failure keeps what we have).
