@@ -106,6 +106,8 @@ struct ShareRow: View {
 /// Saves a video to the photo library (add-only permission).
 struct SaveToPhotosButton: View {
     let url: URL
+    /// The clip the file belongs to, so the review request counts different videos.
+    let clipID: UUID
 
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
@@ -183,8 +185,12 @@ struct SaveToPhotosButton: View {
                 _ = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
             }
             withAnimation(.spring) { state = .saved }
+            ReviewPrompt.shared.savedWell(clipID)
         } catch {
             state = .failed
+            ReviewPrompt.shared.wentWrong()
         }
+        // VoiceOver doesn't read a focused button's new label by itself.
+        AccessibilityNotification.Announcement(title).post()
     }
 }

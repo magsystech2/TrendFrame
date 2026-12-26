@@ -83,7 +83,7 @@ struct AIStudioView: View {
             CameraPicker { image in choosePhoto(image) }
                 .ignoresSafeArea()
         }
-        .fullScreenCover(item: $job) { job in
+        .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, finish: job.finish, photoInfo: job.photoInfo)
                 .environment(app)
                 .environment(finishCoordinator)

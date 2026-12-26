@@ -88,6 +88,7 @@ struct RootView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)
         }
+        .asksForReview(isBusy: { finishCoordinator.isRendering })
     }
 
     /// Once per launch, delete video files that no clip refers to, e.g. from a render

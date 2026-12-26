@@ -140,7 +140,7 @@ struct TemplateDetailView: View {
             CameraPicker { image in chooseOwnPhoto(image) }
                 .ignoresSafeArea()
         }
-        .fullScreenCover(item: $generationJob) { job in
+        .fullScreenCover(item: $generationJob, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, finish: job.finish, photoInfo: job.photoInfo)
                 .environment(app)
                 .environment(finishCoordinator)

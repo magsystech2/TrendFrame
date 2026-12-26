@@ -122,6 +122,9 @@ final class FinishCoordinator {
 
     // MARK: - Reading
 
+    /// True while any edit is waiting or rendering.
+    var isRendering: Bool { !jobs.isEmpty }
+
     func state(for clipID: UUID) -> JobState? {
         states[clipID]
     }
@@ -488,6 +491,7 @@ final class FinishCoordinator {
         if case .masterMissing? = error as? FinishError { unreadableMasters.insert(clipID) }
         let message = Self.message(for: error)
         states[clipID] = .failed(message)
+        ReviewPrompt.shared.wentWrong()
         UIAccessibility.post(notification: .announcement, argument: message)
     }
 

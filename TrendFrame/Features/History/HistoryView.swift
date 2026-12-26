@@ -31,6 +31,10 @@ struct HistoryView: View {
                 ClipDetailView(clip: route.clip, startEditing: route.startEditing)
             }
         }
+        // Back from a clip's page to the grid.
+        .onChange(of: path.isEmpty) { _, isEmpty in
+            if isEmpty { ReviewPrompt.shared.finishedPageClosed() }
+        }
         // History can be cleared from Settings while a clip is open here.
         .onChange(of: clips.isEmpty) { _, isEmpty in
             if isEmpty { path.removeAll() }

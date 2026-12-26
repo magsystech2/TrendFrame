@@ -194,7 +194,7 @@ struct ClipShareControls: View {
                 PreparingButton(progress: progress)
             } else {
                 // A new file is a new save: "Saved to Photos" is about the old one.
-                SaveToPhotosButton(url: clip.videoURL)
+                SaveToPhotosButton(url: clip.videoURL, clipID: clip.id)
                     .id(clip.videoFileName)
             }
         }
