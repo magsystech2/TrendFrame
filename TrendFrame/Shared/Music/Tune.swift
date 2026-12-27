@@ -6,6 +6,12 @@ import Observation
 enum Tune: String, CaseIterable, Identifiable, Sendable {
     case sunnySide = "sunny-side", goldenHour = "golden-hour", bigDay = "big-day", slowMorning = "slow-morning"
     case weekend, littleSteps = "little-steps", nightDrive = "night-drive", farAway = "far-away"
+    case streetBeat = "street-beat", bigEntry = "big-entry", villageFlute = "village-flute", firstRain = "first-rain"
+    case openSky = "open-sky", moonlight
+
+    /// The ones with a South Indian feel have a place of their own.
+    static let southIndian: [Tune] = [.streetBeat, .bigEntry, .villageFlute, .firstRain, .openSky, .moonlight]
+    static let everyday = allCases.filter { !southIndian.contains($0) }
 
     var id: Self { self }
 
@@ -19,6 +25,12 @@ enum Tune: String, CaseIterable, Identifiable, Sendable {
         case .littleSteps: "Little steps"
         case .nightDrive: "Night drive"
         case .farAway: "Far away"
+        case .streetBeat: "Street beat"
+        case .bigEntry: "Big entry"
+        case .villageFlute: "Village flute"
+        case .firstRain: "First rain"
+        case .openSky: "Open sky"
+        case .moonlight: "Moonlight"
         }
     }
 
@@ -33,6 +45,12 @@ enum Tune: String, CaseIterable, Identifiable, Sendable {
         case .littleSteps: "Playful, with kalimba"
         case .nightDrive: "Eighties synths"
         case .farAway: "Slow strings"
+        case .streetBeat: "Street drums and horns"
+        case .bigEntry: "Heavy drums and low horns"
+        case .villageFlute: "Flute, guitar and tabla"
+        case .firstRain: "Violins and flute"
+        case .openSky: "Voices and guitar"
+        case .moonlight: "Harmonium and hand drums"
         }
     }
 
@@ -46,6 +64,12 @@ enum Tune: String, CaseIterable, Identifiable, Sendable {
         case .littleSteps: "pawprint"
         case .nightDrive: "car"
         case .farAway: "mountain.2"
+        case .streetBeat: "hifispeaker.2"
+        case .bigEntry: "bolt"
+        case .villageFlute: "leaf"
+        case .firstRain: "cloud.rain"
+        case .openSky: "bird"
+        case .moonlight: "moon.stars"
         }
     }
 

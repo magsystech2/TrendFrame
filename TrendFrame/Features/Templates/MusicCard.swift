@@ -46,7 +46,9 @@ struct MusicCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Music").font(.display(.title3)).accessibilityAddTraits(.isHeader)
-            tunes
+            row(Tune.everyday)
+            Text("South Indian").font(.subheadline.weight(.semibold)).foregroundStyle(Color.muted).accessibilityAddTraits(.isHeader)
+            row(Tune.southIndian)
             if let song, song.tune == nil {
                 HStack(spacing: 10) {
                     Image(systemName: "music.note").foregroundStyle(Color.brass).accessibilityHidden(true)
@@ -88,12 +90,12 @@ struct MusicCard: View {
     }
 
     /// A row to slide through. With very large text, a list.
-    @ViewBuilder private var tunes: some View {
+    @ViewBuilder private func row(_ tunes: [Tune]) -> some View {
         if typeSize.isAccessibilitySize {
-            VStack(spacing: 10) { ForEach(Tune.allCases) { pill($0, wide: true) } }
+            VStack(spacing: 10) { ForEach(tunes) { pill($0, wide: true) } }
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) { ForEach(Tune.allCases) { pill($0) } }
+                HStack(spacing: 8) { ForEach(tunes) { pill($0) } }
             }
             .contentMargins(.horizontal, 16, for: .scrollContent)
             .padding(.horizontal, -16)
