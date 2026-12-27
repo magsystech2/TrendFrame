@@ -94,11 +94,18 @@ struct MusicCard: View {
         if typeSize.isAccessibilitySize {
             VStack(spacing: 10) { ForEach(tunes) { pill($0, wide: true) } }
         } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) { ForEach(tunes) { pill($0) } }
+            ScrollViewReader { view in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) { ForEach(tunes) { pill($0) } }
+                }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .padding(.horizontal, -16)
+                // The chosen one is never left half behind the edge.
+                .onChange(of: song?.tune, initial: true) { _, now in
+                    guard let now, tunes.contains(now) else { return }
+                    withAnimation(reduceMotion ? nil : .snappy) { view.scrollTo(now, anchor: .center) }
+                }
             }
-            .contentMargins(.horizontal, 16, for: .scrollContent)
-            .padding(.horizontal, -16)
         }
     }
 
