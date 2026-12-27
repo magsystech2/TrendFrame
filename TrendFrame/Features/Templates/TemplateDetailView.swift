@@ -149,7 +149,7 @@ struct TemplateDetailView: View {
         }
         .task(id: framingKey) { await measureFramedPrint() }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { image in chooseOwnPhoto(image) }
+            CameraPage { image in chooseOwnPhoto(image) }
                 .ignoresSafeArea()
         }
         .fullScreenCover(item: $generationJob, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in

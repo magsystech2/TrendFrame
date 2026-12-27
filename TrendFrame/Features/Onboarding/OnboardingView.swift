@@ -22,8 +22,8 @@ struct OnboardingView: View {
              body: "Pick any photo. TrendFrame turns it into a moving, vertical video in seconds."),
         Page(template: TemplateCatalog.template(id: "orbit") ?? TemplateCatalog.all.dropFirst().first
                 ?? TemplateCatalog.all.first,
-             title: "Ride this week's\ntrends.",
-             body: "Fresh motion templates drop every Monday. Post to TikTok, Reels and WhatsApp in one tap."),
+             title: "Pick a style.\nShare it.",
+             body: "Add text, music or an old-photo look. Then save your video, or open it in TikTok, Instagram or WhatsApp to post it."),
     ]
 
     var body: some View {

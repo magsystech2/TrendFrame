@@ -114,6 +114,10 @@ enum VideoRenderer {
                     }
                     guard let buffer = drawn.removeValue(forKey: appended) else { continue }
                     while !input.isReadyForMoreMediaData {
+                        // A writer that failed never becomes ready again.
+                        guard writer.status == .writing else {
+                            throw RenderError.writerFailed(writer.error?.localizedDescription ?? "append")
+                        }
                         try await Task.sleep(nanoseconds: 2_000_000)
                     }
                     let time = CMTime(value: CMTimeValue(appended), timescale: settings.fps)

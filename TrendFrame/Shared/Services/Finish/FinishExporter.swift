@@ -49,7 +49,7 @@ enum FinishError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .masterMissing: "The original video is missing, so this clip can't be edited."
-        case .lowStorage(let megabytes): "Not enough storage to save your edit. Free up about \(megabytes) MB."
+        case .lowStorage(let megabytes): "Not enough storage for this video. Free up about \(megabytes) MB."
         case .readFailed(let reason): "Couldn't read the original video (\(reason))."
         case .writeFailed(let reason): "Couldn't save the video (\(reason))."
         }

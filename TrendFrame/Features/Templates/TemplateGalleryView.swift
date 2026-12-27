@@ -110,7 +110,7 @@ struct TemplateGalleryView: View {
                     if templates.isEmpty {
                         // Only if the catalog failed to load: say so instead of a blank screen.
                         ContentUnavailableView("No templates right now", systemImage: "sparkles.rectangle.stack",
-                                               description: Text("New templates drop every Monday. Check back soon."))
+                                               description: Text("Close TrendFrame and open it again."))
                             .padding(.top, 40)
                     }
                     searchField
@@ -198,6 +198,9 @@ struct TemplateGalleryView: View {
                 Button { showPaywall = true } label: {
                     Text("Go Pro")
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                         .foregroundStyle(Color.onBrand)
                         .padding(.horizontal, 16)
                         .frame(minHeight: 44)
@@ -210,7 +213,7 @@ struct TemplateGalleryView: View {
         .padding(.top, 8)
     }
 
-    /// "Trending this week" + next-drop countdown, with the plan / free-quota pill.
+    /// The heading, and a countdown only when the catalog announces a drop, with the plan / free-quota pill.
     /// Falls back to a stacked layout when the row is too wide (small phones, large text).
     private var weeklyHeader: some View {
         ViewThatFits(in: .horizontal) {
@@ -228,18 +231,20 @@ struct TemplateGalleryView: View {
 
     private var weeklyLabels: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Trending this week")
+            Text("Pick a template")
                 .font(.display(.title2))
                 .accessibilityAddTraits(.isHeader)
             // Quiet text under the heading, not another pill competing with it.
-            HStack(spacing: 4) {
-                Text("New drop in")
-                RefreshCountdown()
-                    .fontWeight(.semibold)
+            if TemplateCatalog.nextRefresh() != nil {
+                HStack(spacing: 4) {
+                    Text("New templates in")
+                    RefreshCountdown()
+                        .fontWeight(.semibold)
+                }
+                .font(.footnote)
+                .foregroundStyle(Color.muted)
+                .accessibilityElement(children: .combine)
             }
-            .font(.footnote)
-            .foregroundStyle(Color.muted)
-            .accessibilityElement(children: .combine)
         }
     }
 

@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -38,5 +39,40 @@ struct CameraPicker: UIViewControllerRepresentable {
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             parent.dismiss()
         }
+    }
+}
+
+/// The camera, or how to turn it on when TrendFrame isn't allowed to use it (the system's picker
+/// would only show black).
+struct CameraPage: View {
+    var onImage: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var allowed: Bool?
+
+    var body: some View {
+        Group {
+            switch allowed {
+            case true?: CameraPicker(onImage: onImage)
+            case false?: blocked
+            case nil: Color.black
+            }
+        }
+        .ignoresSafeArea()
+        .task { allowed = await AVCaptureDevice.requestAccess(for: .video) }
+    }
+
+    private var blocked: some View {
+        ContentUnavailableView {
+            Label("Camera is off", systemImage: "camera")
+        } description: {
+            Text("Allow Camera for TrendFrame in Settings, or choose a photo instead.").foregroundStyle(Color.muted)
+        } actions: {
+            PrimaryButton(title: "Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+            Button("Close") { dismiss() }.frame(minHeight: 44)
+        }
+        .background(Color.paper)
     }
 }

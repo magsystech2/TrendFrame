@@ -8,6 +8,7 @@ import SwiftUI
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Weekly with its free trial starts selected: the plan most people choose in this category.
     /// Yearly keeps the BEST VALUE tag at the top of the list.
@@ -47,6 +48,8 @@ struct PaywallView: View {
                         hero(compact: compact)
                         featureGrid
                         planPicker
+                        // Pinned, the bar would cover the plans at the accessibility text sizes.
+                        if typeSize.isAccessibilitySize { purchaseBar }
                         Text("Free plan: \(AppModel.freeDailyLimit) videos per day with watermark.")
                             .font(.footnote)
                             .foregroundStyle(Color.muted)
@@ -56,7 +59,7 @@ struct PaywallView: View {
                     .padding(.bottom, 16)
                 }
                 .scrollIndicatorsFlash(onAppear: true)
-                .safeAreaInset(edge: .bottom, spacing: 0) { purchaseBar }
+                .safeAreaInset(edge: .bottom, spacing: 0) { if !typeSize.isAccessibilitySize { purchaseBar.padding(.horizontal, 22).background { barBackground } } }
 
                 closeButton
             }
@@ -80,6 +83,10 @@ struct PaywallView: View {
         } message: {
             Text(purchaseMessage ?? "")
         } }
+        // Pro can also arrive from an approval or another device while this is open.
+        .onChange(of: app.isPro) { _, isPro in
+            if isPro && !isPurchasing && !isRestoring { dismiss() }
+        }
         // Reload the plans if the first try failed (no connection at launch, for example).
         .task { if store.loadState != .loaded { await store.loadProducts() } }
     }
@@ -120,7 +127,7 @@ struct PaywallView: View {
                 .font(.display(compact ? .title : .largeTitle))
                 .minimumScaleFactor(0.8)
                 .lineLimit(1)
-            Text("Post every trend the day it drops.")
+            Text("Make as many videos as you like.")
                 .font(.headline)
                 .foregroundStyle(Color.muted)
         }
@@ -130,8 +137,7 @@ struct PaywallView: View {
 
     private var featureGrid: some View {
         LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: 12, alignment: .leading),
-                      GridItem(.flexible(), spacing: 12, alignment: .leading)],
+            columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: typeSize.isAccessibilitySize ? 1 : 2),
             alignment: .leading,
             spacing: 12
         ) {
@@ -140,6 +146,7 @@ struct PaywallView: View {
                     Image(systemName: feature.symbol)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.brass)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                         .frame(width: 32, height: 32)
                         .background(Color.lift, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     Text(feature.title)
@@ -172,19 +179,24 @@ struct PaywallView: View {
 
     private func planRow(_ plan: SubscriptionPlan) -> some View {
         let isSelected = plan == selected
+        let large = typeSize.isAccessibilitySize
+        let line = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 14))
         return HStack(spacing: 14) {
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                 .font(.title2)
                 .foregroundStyle(isSelected ? Color.brass : Color.muted)
+            line {
             VStack(alignment: .leading, spacing: 2) {
                 Text(plan.title).font(.headline)
                 Text(store.rowSubtitle(for: plan)).font(.subheadline).foregroundStyle(Color.muted)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 1) {
+            if !large { Spacer() }
+            VStack(alignment: large ? .leading : .trailing, spacing: 1) {
                 Text(store.price(for: plan)).font(.display(.title3, .semibold))
                 Text("per \(plan.period)").font(.caption).foregroundStyle(Color.muted)
             }
+            }
+            if large { Spacer(minLength: 0) }
         }
         .foregroundStyle(Color.ink)
         .padding(.horizontal, 18)
@@ -230,7 +242,9 @@ struct PaywallView: View {
             }
             .disabled(didPurchase || isRestoring || !store.canPurchase)
 
-            if !store.canPurchase {
+            if store.isLoadingPlans && !store.canPurchase {
+                ProgressView("Loading plans").font(.caption).frame(minHeight: 44)
+            } else if !store.canPurchase {
                 // A release build can only buy what the App Store returned: say so, and offer a retry.
                 Button {
                     Task { await store.loadProducts() }
@@ -248,7 +262,8 @@ struct PaywallView: View {
                 .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
 
-            HStack(spacing: 4) {
+            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+            row {
                 footerButton(isRestoring ? "Restoring…" : "Restore Purchases") { Task { await restore() } }
                     .disabled(isPurchasing || isRestoring || didPurchase)
                 footerLink("Terms", url: AppLinks.terms.absoluteString)
@@ -257,10 +272,11 @@ struct PaywallView: View {
             .font(.caption.weight(.medium))
             .foregroundStyle(Color.muted)
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 28)
-        .background {
-            // Mostly opaque, so plan rows scrolling underneath never show through the text.
+        .padding(.top, typeSize.isAccessibilitySize ? 0 : 28)
+    }
+
+    /// Mostly opaque, so plan rows scrolling underneath never show through the text.
+    private var barBackground: some View {
             LinearGradient(
                 stops: [
                     .init(color: Color.paper.opacity(0), location: 0),
@@ -271,7 +287,6 @@ struct PaywallView: View {
                 endPoint: .bottom
             )
             .ignoresSafeArea()
-        }
     }
 
     private func footerButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -312,8 +327,6 @@ struct PaywallView: View {
         do {
             switch try await store.purchase(selected) {
             case .purchased:
-                // Pro pays for 4K: make it the default export (changeable in Settings).
-                app.exportQuality = .uhd4K
                 didPurchase = true
                 try? await Task.sleep(nanoseconds: 800_000_000)
                 dismiss()
@@ -323,7 +336,7 @@ struct PaywallView: View {
                 break
             }
         } catch {
-            purchaseMessage = error.localizedDescription
+            purchaseMessage = PurchaseStore.message(for: error)
         }
     }
 
@@ -333,13 +346,14 @@ struct PaywallView: View {
         isRestoring = true
         defer { isRestoring = false }
         do {
-            if try await store.restore() {
+            guard let isPro = try await store.restore() else { return }
+            if isPro {
                 dismiss()
             } else {
                 restoreMessage = "No previous TrendFrame Pro purchase was found for this Apple Account."
             }
         } catch {
-            purchaseMessage = error.localizedDescription
+            purchaseMessage = PurchaseStore.message(for: error)
         }
     }
 }

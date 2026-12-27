@@ -1,0 +1,38 @@
+# TrendFrame launch checklist
+
+Last tested December 26, 2026, on the iPhone 18 Pro simulator.
+
+## 1. On a real iPhone, with the newest build
+
+- [ ] Colorize an old black-and-white photo. It should finish without the app closing.
+- [ ] Take a photo with the camera and make a video from it. Then turn Camera off in Settings and try again: TrendFrame should explain how to turn it on.
+- [ ] Make a 4K video and time it. The screen should stay on until it is ready.
+- [ ] Leave the app while a video is being made, then come back. It should start again by itself and finish.
+- [ ] Save to Photos, and share to TikTok, Instagram and WhatsApp.
+- [ ] Use Surprise me and From this week.
+
+## 2. Test purchases (sandbox account, no real money)
+
+- [ ] Buy weekly: 3 days free, then $4.99. Also monthly $9.99 and yearly $49.99.
+- [ ] Cancel at Apple's purchase sheet: nothing changes and no error shows.
+- [ ] Delete the app, install it again, and choose Restore Purchases.
+- [ ] Settings > Manage Subscription opens Apple's page.
+- [ ] Ask to Buy, declined: Pro must stay off. Apple's test store on the Mac couldn't settle this one.
+- [ ] A failed renewal with no grace period: Pro must go off. This passed when the plan ran out by itself, but not when the test forced a renewal.
+
+## 3. Online
+
+- [ ] Publish magsystech.com/trendframe/privacy and magsystech.com/trendframe/support, and open both on a phone.
+- [ ] Send a message to support@magsystech.com and check that it arrives.
+- [ ] Optional: put the `catalog` folder on the `main` branch, so templates can change without an app update. The app works without it.
+
+## 4. App Store Connect
+
+- [ ] Sign the paid apps agreement, and add tax and bank details.
+- [ ] Create the app with the ID com.magsystech2.trendframe.
+- [ ] Create the three plans, with the 3-day free offer on weekly, and attach them to version 1.0:
+      com.magsystech2.trendframe.pro.weekly, .monthly and .yearly
+- [ ] Copy the text from `AppStore/listing.md`, and add the copyright line and age rating.
+- [ ] App Privacy: Data Not Collected.
+- [ ] Make the five screenshots listed in `AppStore/listing.md`.
+- [ ] Run `git lfs pull`, archive in Xcode, upload, and try the build in TestFlight before submitting.

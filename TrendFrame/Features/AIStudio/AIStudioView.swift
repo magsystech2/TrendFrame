@@ -81,7 +81,7 @@ struct AIStudioView: View {
             }
         }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { image in choosePhoto(image) }
+            CameraPage { image in choosePhoto(image) }
                 .ignoresSafeArea()
         }
         .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in

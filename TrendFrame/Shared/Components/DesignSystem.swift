@@ -167,11 +167,11 @@ extension MotionTemplate {
 
 // MARK: - Countdown
 
-/// "Refreshes in 2d 04:12:09" countdown to the next weekly trend drop.
+/// "Refreshes in 2d 04:12:09" countdown to the drop the catalog announces.
 struct RefreshCountdown: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let remaining = max(0, TemplateCatalog.nextRefresh(after: context.date).timeIntervalSince(context.date))
+            let remaining = max(0, TemplateCatalog.nextRefresh(after: context.date)?.timeIntervalSince(context.date) ?? 0)
             Text(Self.format(remaining))
                 .monospacedDigit()
                 .contentTransition(.numericText(countsDown: true))

@@ -254,7 +254,7 @@ struct ProgressRing: View {
 
 // MARK: - Failure banner
 
-/// "Not enough storage to save your edit…" with **Try Again** and **Discard Edit** (§8.4, §9.5),
+/// "Not enough storage for this video…" with **Try Again** and **Discard Edit** (§8.4, §9.5),
 /// above Share. The clip keeps its last good file either way.
 struct FinishFailureBanner: View {
     let clip: Clip

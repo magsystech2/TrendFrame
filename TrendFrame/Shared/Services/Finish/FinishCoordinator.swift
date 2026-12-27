@@ -34,8 +34,8 @@ import UIKit
 /// - `pendingProgress(for:)`: the `pendingProgress` for `ShareRow` and `SaveToPhotosButton`
 ///   (0...1 while pending; nil when nothing is pending or the job failed, since the clip keeps
 ///   its last good file then).
-/// - `failureMessage(for:)`: the banner's text when the job failed: "Not enough storage to save
-///   your edit. Free up about N MB." for a full disk, else the error's description.
+/// - `failureMessage(for:)`: the banner's text when the job failed: "Not enough storage for
+///   this video. Free up about N MB." for a full disk, else the error's description.
 /// - `previewSource(for:)`: what the clip's card plays while its finish is pending:
 ///   `.composed(master:box:info:)`, the master through the pending finish at preview size, built
 ///   from the same finish and watermark flag as the export in flight. nil otherwise (and until
@@ -97,7 +97,9 @@ final class FinishCoordinator {
     @ObservationIgnored private var queue: [UUID] = []
     /// The job rendering now. Cancelling a job forgets it here at once, so its result, if it
     /// still comes, is recognized as stale by its token.
-    @ObservationIgnored private var running: Running?
+    @ObservationIgnored private var running: Running? {
+        didSet { StayAwake.set(running != nil, for: .finish) }
+    }
     /// Between `suspendAll` and `resumePending`: no job may start.
     @ObservationIgnored private var isSuspended = false
     /// The preview build each clip waits for; an older build that finishes late is dropped.

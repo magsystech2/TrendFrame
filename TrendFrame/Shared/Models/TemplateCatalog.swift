@@ -21,15 +21,11 @@ enum TemplateCatalog {
         all.first { $0.id == id } ?? bundled.first { $0.id == id }
     }
 
-    /// When the next weekly drop lands: the date the catalog announces while it is still ahead,
-    /// otherwise every Monday at 00:00 local time.
-    static func nextRefresh(after date: Date = .now, calendar: Calendar = .current) -> Date {
-        if let announced = state.withLock({ $0.nextRefresh }), announced > date { return announced }
-        return calendar.nextDate(
-            after: date,
-            matching: DateComponents(hour: 0, minute: 0, second: 0, weekday: 2),
-            matchingPolicy: .nextTime
-        ) ?? date.addingTimeInterval(7 * 24 * 3600)
+    /// When the next templates land, while the date the catalog announces is still ahead. Without
+    /// one the app promises nothing.
+    static func nextRefresh(after date: Date = .now) -> Date? {
+        guard let announced = state.withLock({ $0.nextRefresh }), announced > date else { return nil }
+        return announced
     }
 
     /// Makes `payload` the live catalog. Returns false, and changes nothing, if it is the same as

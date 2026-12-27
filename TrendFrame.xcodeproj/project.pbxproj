@@ -55,6 +55,7 @@
 				7F1A00000000000000000007 /* Sources */,
 				7F1A00000000000000000003 /* Frameworks */,
 				7F1A00000000000000000008 /* Resources */,
+				7F1A00000000000000000010 /* Check the Colorize model */,
 			);
 			buildRules = (
 			);
@@ -113,6 +114,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		7F1A00000000000000000010 /* Check the Colorize model */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/TrendFrame/Shared/Services/Photo/Colorize/DDColorTiny.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+			);
+			name = "Check the Colorize model";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "size=$(stat -f%z \"$SCRIPT_INPUT_FILE_0\" 2>/dev/null || echo 0)\nif [ \"$size\" -lt 50000000 ]; then\n  echo \"error: The Colorize model is only a Git LFS placeholder, so Colorize would not work. Run: git lfs pull\"\n  exit 1\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		7F1A00000000000000000007 /* Sources */ = {

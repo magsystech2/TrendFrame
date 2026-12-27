@@ -37,7 +37,10 @@ final class AppModel {
 
     /// Called by `PurchaseStore` with what the App Store says the person owns right now.
     func setSubscription(active: Bool) {
-        if hasSubscription != active { hasSubscription = active }
+        guard hasSubscription != active else { return }
+        hasSubscription = active
+        // Pro pays for 4K, however it was bought: make it the default export (changeable in Settings).
+        if active { exportQuality = .uhd4K }
     }
 
     /// Preferred export resolution. 4K only takes effect for Pro (see `effectiveQuality`).

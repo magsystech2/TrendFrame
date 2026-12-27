@@ -80,6 +80,8 @@ struct GenerationFlowView: View {
         .task(id: attempt) {
             await model.run(template: template, photo: photo, finish: runFinish, photoInfo: photoInfo, set: set, music: music, app: app, context: modelContext)
         }
+        .onChange(of: model.isRunning, initial: true) { _, running in StayAwake.set(running, for: .generation) }
+        .onDisappear { StayAwake.set(false, for: .generation) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background, model.isRunning { interruptedInBackground = true }
             if phase == .active { retryIfInterrupted() }

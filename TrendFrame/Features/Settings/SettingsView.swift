@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftData
 import SwiftUI
 
@@ -10,6 +11,9 @@ struct SettingsView: View {
 
     @State private var showPaywall = false
     @State private var confirmClear = false
+    @State private var showManage = false
+    @State private var isRestoring = false
+    @State private var restoreMessage: String?
 
     var body: some View {
         @Bindable var app = app
@@ -19,6 +23,12 @@ struct SettingsView: View {
                 Group {
                 Section {
                     membershipRow
+                    if app.isPro {
+                        Button("Manage Subscription") { showManage = true }
+                    } else {
+                        Button(isRestoring ? "Restoring…" : "Restore Purchases") { Task { await restore() } }
+                            .disabled(isRestoring)
+                    }
                 }
 
                 Section {
@@ -60,6 +70,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     LabeledContent("Version") { Text(Self.versionString).foregroundStyle(Color.muted) }
+                    Link("Help and Contact", destination: AppLinks.support)
                     Link("Terms of Use", destination: AppLinks.terms)
                     Link("Privacy Policy", destination: AppLinks.privacy)
                     NavigationLink("Acknowledgements") { AcknowledgementsView() }
@@ -84,6 +95,15 @@ struct SettingsView: View {
             .sheet(isPresented: $showPaywall) {
                 PaywallView().environment(app)
             }
+            .manageSubscriptionsSheet(isPresented: $showManage)
+            .popup { $0.alert("Restore Purchases", isPresented: Binding(
+                get: { restoreMessage != nil },
+                set: { if !$0 { restoreMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            } message: {
+                Text(restoreMessage ?? "")
+            } }
             .confirmationDialog("Clear all clips?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Clear History", role: .destructive, action: clearHistory)
             } message: {
@@ -143,6 +163,18 @@ struct SettingsView: View {
                 if newValue.requiresPro && !app.isPro { showPaywall = true }
             }
         )
+    }
+
+    private func restore() async {
+        guard !isRestoring else { return }
+        isRestoring = true
+        defer { isRestoring = false }
+        do {
+            guard let isPro = try await PurchaseStore.shared.restore() else { return }
+            restoreMessage = isPro ? "TrendFrame Pro is back on." : "No previous TrendFrame Pro purchase was found for this Apple Account."
+        } catch {
+            restoreMessage = PurchaseStore.message(for: error)
+        }
     }
 
     private func clearHistory() {

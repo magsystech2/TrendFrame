@@ -23,7 +23,7 @@ final class PurchaseStore {
         var errorDescription: String? {
             switch self {
             case .unavailable: "TrendFrame Pro can't be reached right now. Check your connection and try again."
-            case .unverified: "The App Store couldn't verify this purchase. You haven't been charged for anything that didn't go through."
+            case .unverified: "The App Store couldn't verify this purchase. Tap Restore Purchases, or check your subscriptions in Settings."
             }
         }
     }
@@ -70,17 +70,34 @@ final class PurchaseStore {
                     map[plan] = product
                 }
             }
-            var eligible: Set<SubscriptionPlan> = []
-            for (plan, product) in map {
-                let isEligible = await product.subscription?.isEligibleForIntroOffer ?? false
-                if isEligible { eligible.insert(plan) }
-            }
+            let eligible = await Self.trialEligible(in: map)
             products = map
             trialEligible = eligible
             loadState = map.isEmpty ? .failed : .loaded
         } catch {
             loadState = .failed
         }
+    }
+
+    private static func trialEligible(in products: [SubscriptionPlan: Product]) async -> Set<SubscriptionPlan> {
+        var eligible: Set<SubscriptionPlan> = []
+        for (plan, product) in products {
+            if await product.subscription?.isEligibleForIntroOffer ?? false { eligible.insert(plan) }
+        }
+        return eligible
+    }
+
+    /// Still waiting for the App Store's first answer.
+    var isLoadingPlans: Bool { products.isEmpty && (loadState == .idle || loadState == .loading) }
+
+    /// Debug builds show the planned prices when no plans load. A release build shows no price or
+    /// trial that the App Store hasn't confirmed.
+    private static var showsPlannedOffers: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
     }
 
     /// Release builds can only buy what the App Store returned. Debug builds can always try
@@ -96,22 +113,21 @@ final class PurchaseStore {
     // MARK: What the paywall shows
 
     func price(for plan: SubscriptionPlan) -> String {
-        products[plan]?.displayPrice ?? plan.price
+        products[plan]?.displayPrice ?? (Self.showsPlannedOffers ? plan.price : "–")
     }
 
     /// The price per week, so the plans can be compared at a glance.
     func perWeekLabel(for plan: SubscriptionPlan) -> String {
         guard let product = products[plan], let period = product.subscription?.subscriptionPeriod else {
-            return plan.perWeekLabel
+            return Self.showsPlannedOffers ? plan.perWeekLabel : "Billed every \(plan.period)"
         }
         let perWeek = product.price / Self.weeks(in: period)
         return "\(product.priceFormatStyle.format(perWeek)) / week"
     }
 
     /// Free days before the first charge, only while this Apple Account can still use the offer.
-    /// Before the plans load, the planned trial is shown; release builds can't buy until they load.
     func trialDays(for plan: SubscriptionPlan) -> Int? {
-        guard let product = products[plan] else { return plan.trialDays }
+        guard let product = products[plan] else { return Self.showsPlannedOffers ? plan.trialDays : nil }
         guard trialEligible.contains(plan),
               let offer = product.subscription?.introductoryOffer,
               offer.paymentMode == .freeTrial
@@ -144,6 +160,7 @@ final class PurchaseStore {
         case .monthly:
             return nil
         case .yearly:
+            guard products[plan] != nil || Self.showsPlannedOffers else { return "BEST VALUE" }
             return "BEST VALUE · SAVE \(yearlySavingsPercent)%"
         }
     }
@@ -163,6 +180,7 @@ final class PurchaseStore {
     /// What will be charged and when, shown right under the button. App Store review expects the
     /// price after a trial to be as clear as the trial itself.
     func billingLine(for plan: SubscriptionPlan) -> String {
+        guard products[plan] != nil || Self.showsPlannedOffers else { return "Auto-renews until you cancel." }
         let renewal = "\(price(for: plan))/\(plan.period). Auto-renews until you cancel."
         if let days = trialDays(for: plan) {
             return "\(days) \(days == 1 ? "day" : "days") free, then \(renewal)"
@@ -189,6 +207,7 @@ final class PurchaseStore {
             // No StoreKit file or sandbox products here: pretend, so the Simulator flows still work.
             try await Task.sleep(nanoseconds: 1_200_000_000)
             app?.simulatesPro = true
+            app?.exportQuality = .uhd4K
             return .purchased
             #else
             throw PurchaseError.unavailable
@@ -211,11 +230,27 @@ final class PurchaseStore {
     }
 
     /// Asks the App Store to re-send what this Apple Account owns (it may ask to sign in).
-    /// Returns whether Pro is on afterwards.
-    func restore() async throws -> Bool {
-        try await AppStore.sync()
+    /// Returns whether Pro is on afterwards, or nil if the person closed the sign-in.
+    func restore() async throws -> Bool? {
+        do {
+            try await AppStore.sync()
+        } catch StoreKitError.userCancelled {
+            return nil
+        }
         await refreshEntitlements()
         return app?.isPro ?? false
+    }
+
+    /// What to tell the person when buying or restoring fails. StoreKit's own words are used when
+    /// it wrote them for people; anything else is a raw system error.
+    static func message(for error: Error) -> String {
+        switch error {
+        case let error as PurchaseError: return error.localizedDescription
+        case let error as Product.PurchaseError: return error.localizedDescription
+        case StoreKitError.networkError, is URLError:
+            return "The App Store can't be reached right now. Check your connection and try again."
+        default: return "That didn't go through. Please try again in a moment."
+        }
     }
 
     // MARK: Entitlements
@@ -234,5 +269,7 @@ final class PurchaseStore {
             active = true
         }
         app?.setSubscription(active: active)
+        // A trial can be used up while the app stays open, so the offer is checked again too.
+        trialEligible = await Self.trialEligible(in: products)
     }
 }

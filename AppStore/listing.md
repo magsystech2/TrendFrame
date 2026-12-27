@@ -26,10 +26,11 @@ Pick a motion template, choose a photo and make your video. Drag and pinch the p
 
 Free: 4 templates, all 15 photo sets, 3 videos a day, 1080p with a watermark.
 
-TrendFrame Pro (subscription): every template, unlimited videos, 4K and no watermark. It renews until you cancel; you can cancel in your Apple ID settings.
+TrendFrame Pro (subscription): every template, unlimited videos, 4K and no watermark. It renews until you cancel; you can cancel in your Apple Account settings.
 
 Terms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 Privacy Policy: https://magsystech.com/trendframe/privacy (publish the page before submitting)
+Support URL: https://magsystech.com/trendframe/support (publish the page before submitting)
 
 ## Screenshots, in order
 
