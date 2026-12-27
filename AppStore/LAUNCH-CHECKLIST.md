@@ -39,6 +39,7 @@ The TestFlight version (1.0, build 1) was also tried on a real iPhone that day, 
 - [x] Make the five screenshots listed in `AppStore/listing.md`.
 - [x] Upload them from `AppStore/screenshots`: the large set for the largest iPhone size, the medium set for the 1206 x 2622 size.
 - [x] Run `git lfs pull`, archive in Xcode and upload. Build 4 is attached to version 1.0.
+- [ ] Optional: add a header picture for the top of the store page, 3840 x 1646 PNG, shown on iOS 27 and later. The slot is empty. The search results slot can stay empty, because the App Store uses the screenshots there.
 - [ ] Try build 4 in TestFlight before submitting: it changes the app icon, the welcome screens (Settings, Replay Intro) and the Pro page.
 
 ## 5. After launch
