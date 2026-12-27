@@ -5,8 +5,9 @@ Not submitted. Check every line against the build that ships.
 | Field | Text | Limit |
 |---|---|---|
 | Name | Photo to Video: TrendFrame | 30 |
-| Subtitle | Reels & Shorts, Photos & Clips | 30 |
-| Keywords | reel,clip,slideshow,maker,animate,picture,editor,colorize,old,restore,story,effect,template,music | 100 |
+| Subtitle | Motion Templates for Reels | 30 |
+| Keywords | shorts,clip,slideshow,maker,animate,picture,editor,colorize,old,restore,story,effect,music,dump | 100 |
+| Promotional text | Your best photos are stuck in your camera roll. Pick a few, choose a template, and post a video today. Everything is made on your iPhone, with no uploads and no account. | 170 |
 
 ## Description
 
@@ -36,7 +37,7 @@ Support URL: https://magsystech.com/trendframe/support
 
 The finished pictures are in `AppStore/screenshots`, in both iPhone sizes.
 
-1. A finished video on the result screen (the result, not the welcome screens).
+1. Several photos becoming one video: a photo set playing, with the photos it was made from (not the welcome screens).
 2. The template gallery.
 3. A template with the user's photo framed and a look chosen.
 4. The text editor.
