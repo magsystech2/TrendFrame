@@ -3,8 +3,9 @@ import SwiftUI
 /// TrendFrame Pro paywall. Prices, the free trial and purchases come from StoreKit 2 through
 /// `PurchaseStore`. Debug builds without StoreKit products fall back to a demo purchase.
 ///
-/// Layout: hero, a compact two-column benefit grid, then the plans, so every plan
-/// (and the BEST VALUE highlight) is visible without scrolling, even on iPhone SE.
+/// Layout: hero, a compact two-column benefit grid, the plans, then the purchase button. The roomy
+/// version is used when it fits, a tighter one when it doesn't, and a scrolling one for the largest
+/// text. Nothing is pinned over the plans, so the chosen one is never covered.
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
@@ -37,32 +38,17 @@ struct PaywallView: View {
     ]
 
     var body: some View {
-        GeometryReader { proxy in
-            let compact = proxy.size.height < 760
+        ZStack(alignment: .topTrailing) {
+            background
 
-            ZStack(alignment: .topTrailing) {
-                background
-
-                ScrollView {
-                    VStack(spacing: compact ? 20 : 26) {
-                        hero(compact: compact)
-                        featureGrid
-                        planPicker
-                        // Pinned, the bar would cover the plans at the accessibility text sizes.
-                        if typeSize.isAccessibilitySize { purchaseBar }
-                        Text("Free plan: \(AppModel.freeDailyLimit) videos per day with watermark.")
-                            .font(.footnote)
-                            .foregroundStyle(Color.muted)
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.top, compact ? 36 : 52)
-                    .padding(.bottom, 16)
-                }
-                .scrollIndicatorsFlash(onAppear: true)
-                .safeAreaInset(edge: .bottom, spacing: 0) { if !typeSize.isAccessibilitySize { purchaseBar.padding(.horizontal, 22).background { barBackground } } }
-
-                closeButton
+            ViewThatFits(in: .vertical) {
+                page(compact: false)
+                page(compact: true)
+                ScrollView { page(compact: true) }
+                    .scrollIndicatorsFlash(onAppear: true)
             }
+
+            closeButton
         }
         // A purchase in flight can't be abandoned by swiping the sheet away.
         .interactiveDismissDisabled(isPurchasing)
@@ -92,6 +78,22 @@ struct PaywallView: View {
     }
 
     // MARK: Sections
+
+    private func page(compact: Bool) -> some View {
+        VStack(spacing: compact ? 12 : 15) {
+            hero(compact: compact)
+            featureGrid
+            planPicker
+            Text("Free plan: \(AppModel.freeDailyLimit) videos per day with watermark.")
+                .font(.footnote)
+                .foregroundStyle(Color.muted)
+                .multilineTextAlignment(.center)
+            Spacer(minLength: 0)
+            purchaseBar
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, typeSize.isAccessibilitySize ? 52 : compact ? 14 : 28)
+    }
 
     private var background: some View { Color.paper.ignoresSafeArea() }
 
@@ -200,7 +202,9 @@ struct PaywallView: View {
         }
         .foregroundStyle(Color.ink)
         .padding(.horizontal, 18)
-        .padding(.vertical, 10)
+        .padding(.bottom, 10)
+        // Larger text needs more room, or the tag above the row touches the price.
+        .padding(.top, typeSize >= .xxLarge ? 18 : 10)
         .frame(minHeight: 66)
         .background {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
@@ -272,21 +276,6 @@ struct PaywallView: View {
             .font(.caption.weight(.medium))
             .foregroundStyle(Color.muted)
         }
-        .padding(.top, typeSize.isAccessibilitySize ? 0 : 28)
-    }
-
-    /// Mostly opaque, so plan rows scrolling underneath never show through the text.
-    private var barBackground: some View {
-            LinearGradient(
-                stops: [
-                    .init(color: Color.paper.opacity(0), location: 0),
-                    .init(color: Color.paper.opacity(0.95), location: 0.22),
-                    .init(color: Color.paper, location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
     }
 
     private func footerButton(_ title: String, action: @escaping () -> Void) -> some View {

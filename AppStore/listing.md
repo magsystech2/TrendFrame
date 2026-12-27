@@ -10,7 +10,7 @@ Not submitted. Check every line against the build that ships.
 
 ## Description
 
-Turn your photos into a vertical 9:16 video.
+Turn one photo, a whole set, or your own videos into one video that's ready to share.
 
 Pick a motion template, choose a photo and make your video. Drag and pinch the preview to frame it first.
 
@@ -29,8 +29,8 @@ Free: 4 templates, all 15 photo sets, 3 videos a day, 1080p with a watermark.
 TrendFrame Pro (subscription): every template, unlimited videos, 4K and no watermark. It renews until you cancel; you can cancel in your Apple Account settings.
 
 Terms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Privacy Policy: https://magsystech.com/trendframe/privacy (publish the page before submitting)
-Support URL: https://magsystech.com/trendframe/support (publish the page before submitting)
+Privacy Policy: https://magsystech.com/trendframe/privacy
+Support URL: https://magsystech.com/trendframe/support
 
 ## Screenshots, in order
 
