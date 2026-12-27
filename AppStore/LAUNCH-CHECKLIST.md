@@ -42,9 +42,9 @@ The TestFlight version (1.0, build 1) was also tried on a real iPhone that day, 
 - [x] Run `git lfs pull`, archive in Xcode and upload. Build 5 is attached to version 1.0.
 - [x] Decide between build 4 and build 5. Build 5 was chosen on December 27 and uploaded the same day. It has six small fixes: a video from several clips could very rarely get stuck, Photo words opened on a black picture, some icons outgrew their buttons at the largest text size, the script "j" in Story text was cut off, the page counter covered the title of some templates, and the title inside the first card's sample ran into the card's own.
 - [x] Add the header picture for the top of the store page, from `AppStore/header-3840x1646.png`. iOS 27 and later show it. The search results slot can stay empty, because the App Store uses the screenshots there.
-- [ ] Try the newest build in TestFlight before submitting: it changes the app icon, the welcome screens (Settings, Replay Intro) and the Pro page.
-- [ ] Fill in the review contact under App Review Information: first name, last name, phone and email. The phone number has to start with + and the country code. This is the only thing Apple still asks for.
-- [ ] Press Add for Review, choose the draft submission with the three plans, and submit.
+- [ ] Try build 5 from TestFlight while Apple reviews it: it changes the app icon, the welcome screens (Settings, Replay Intro) and the Pro page.
+- [x] Fill in the review contact under App Review Information: first name, last name, phone and email. The phone number has to start with + and the country code.
+- [x] Press Add for Review, choose the draft submission with the three plans, and submit. Submitted on December 27, 2026 with build 5. Apple says it can take up to 48 hours. The app goes on sale by itself once it is approved.
 
 ## 5. After launch
 
