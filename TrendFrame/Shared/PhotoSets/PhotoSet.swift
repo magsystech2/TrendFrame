@@ -251,11 +251,16 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
             let text = NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): SetWords.font(points, line.face)])
             return CTFramesetterSuggestFrameSizeWithConstraints(CTFramesetterCreateWithAttributedString(text), CFRange(), nil, CGSize(width: room, height: 1e5), nil)
         }
+        func reach(_ points: Double, _ room: Double) -> Double {
+            let text = NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): SetWords.font(points, line.face)])
+            return SetWords.reach(CTFramesetterCreateFrame(CTFramesetterCreateWithAttributedString(text), CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: room, height: 1e5), transform: nil), nil))
+        }
         let longest = text.split(whereSeparator: \.isWhitespace).map(String.init).max { measure($0, 100, 1e5).width < measure($1, 100, 1e5).width } ?? text
         var size = line.size
         // The short side is 1000, and the long one 1778.
         let across = wide ? 1600.0 : 900, down = wide ? 1000.0 : 1778
-        while size > 0.03, measure(longest, size * 1000, 1e5).width > across - 40 || measure(text, size * 1000, across).height > line.tall * down { size *= 0.94 }
+        while size > 0.03, measure(longest, size * 1000, 1e5).width > across - 40 || measure(text, size * 1000, across).height > line.tall * down
+                || reach(size * 1000, across) > (wide ? 889 : 500) - 16 { size *= 0.94 } // a script "j" must not swing out of the picture
         return size
     }
 }

@@ -126,7 +126,11 @@ final class SetWords: @unchecked Sendable {
         let setter = CTFramesetterCreateWithAttributedString(text)
         let fit = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil, CGSize(width: widest, height: 10000), nil)
         let pad = points * 0.45
-        let box = CGSize(width: ceil(fit.width) + pad * 2, height: ceil(fit.height) + pad * 2)
+        let area = CGRect(x: pad, y: pad, width: ceil(fit.width), height: ceil(fit.height))
+        let frame = CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: area, transform: nil), nil)
+        // A script "j" swings out past its own room. The picture grows on both sides for it, so the words stay where they were.
+        let spill = max(0, (reach(frame) + points * 0.25 - area.width / 2 - pad).rounded(.up))
+        let box = CGSize(width: area.width + (pad + spill) * 2, height: area.height + pad * 2)
         guard let context = CGContext(data: nil, width: Int(box.width), height: Int(box.height), bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         if back == .dark || back == .light {
@@ -137,8 +141,7 @@ final class SetWords: @unchecked Sendable {
         } else if back == .shadow {
             context.setShadow(offset: CGSize(width: 0, height: -points * 0.03), blur: points * 0.22, color: CGColor(gray: 0, alpha: 0.95))
         }
-        let area = CGRect(x: pad, y: pad, width: ceil(fit.width), height: ceil(fit.height))
-        let frame = CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: area, transform: nil), nil)
+        context.translateBy(x: spill, y: 0)
         if back == .outline {
             // The same letters drawn fat and black, then the real ones on top.
             let edge = NSMutableAttributedString(attributedString: text), all = shown
@@ -153,6 +156,14 @@ final class SetWords: @unchecked Sendable {
         guard let image = context.makeImage() else { return nil }
         return CIImage(cgImage: image).transformed(by: CGAffineTransform(
             translationX: (middle.x - box.width / 2).rounded(), y: (middle.y - box.height / 2).rounded()))
+    }
+
+    /// How far the letters go from the middle of their line, on the side they go furthest.
+    static func reach(_ frame: CTFrame) -> Double {
+        (CTFrameGetLines(frame) as? [CTLine] ?? []).map { line in
+            let half = (CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)) / 2, ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            return ink.isEmpty || ink.isInfinite ? half : max(half - ink.minX, ink.maxX - half)
+        }.max() ?? 0
     }
 
     /// Where a number of words ends, counted the way attributed strings count.
