@@ -70,7 +70,7 @@ TrendFrame/
 │  ├─ Resources/             templates.json: the 21 templates and their model_config; PhotoSets/: a sample of each set
 │  ├─ Components/            MotionPreview, SafeZoneOverlay, LoopingPlayerView, ShareRow, design system
 │  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, SamplePhoto, SampleArtwork, ImageLoader, ClipStorage
-└─ Assets.xcassets           App icon + accent color
+└─ Assets.xcassets           App icon, two more to test in the App Store (AppIconPhotoDrop, AppIconClapperboard) + accent color
 ```
 
 - **Photo sets are code.** `PhotoSet` lists 15 designs from LineCut (Photo dump, Recap, One day, Big words…): which
