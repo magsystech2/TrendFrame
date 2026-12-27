@@ -221,8 +221,9 @@ struct TemplateDetailView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(.ultraThinMaterial, in: Capsule())
-                .environment(\.colorScheme, .dark)
+                // A see-through material was too faint over a bright sky.
+                .foregroundStyle(.white)
+                .background(.black.opacity(0.6), in: Capsule())
                 .padding(12)
         }
         // While a fix runs the preview keeps the last good photo under a light sweep (or a static
@@ -246,9 +247,8 @@ struct TemplateDetailView: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .environment(\.colorScheme, .dark)
                         .foregroundStyle(.white)
+                        .background(.black.opacity(0.6), in: Capsule())
                         .contentShape(Rectangle().inset(by: -8))
                 }
                 .buttonStyle(.plain)
