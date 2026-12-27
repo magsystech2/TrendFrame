@@ -15,7 +15,7 @@ The TestFlight version (1.0, build 1) was also tried on a real iPhone that day, 
 
 ## 2. Test purchases (sandbox account, no real money)
 
-- [ ] Buy weekly: 3 days free, then $4.99. Also monthly $9.99 and yearly $49.99.
+- [ ] Buy weekly: 3 days free, then $2.49. Also monthly $4.99 and yearly $24.99.
 - [ ] Cancel at Apple's purchase sheet: nothing changes and no error shows.
 - [ ] Delete the app, install it again, and choose Restore Purchases.
 - [ ] Settings > Manage Subscription opens Apple's page.
