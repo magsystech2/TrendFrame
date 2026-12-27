@@ -6,7 +6,7 @@ For the App Store page, once 1.0 is out and this version is ready.
 
 > Eight tunes made for TrendFrame. Tap one to hear it and add it to your video. You can still use your own music from Files.
 >
-> Also fixed: a video with several clips could get stuck, and Photo words opened on a black picture.
+> Also fixed: a video with several clips could get stuck, Photo words opened on a black picture, and the tail of the script j in Story text was cut off.
 
 **Description:** change "Add your own music from Files, film grain and a warm light" to "Eight built-in tunes or your own music, film grain and a warm light".
 
