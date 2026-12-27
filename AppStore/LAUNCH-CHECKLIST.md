@@ -30,22 +30,23 @@ The TestFlight version (1.0, build 1) was also tried on a real iPhone that day, 
 
 ## 4. App Store Connect
 
-- [ ] Sign the paid apps agreement, and add tax and bank details.
+- [x] Sign the paid apps agreement, and add tax and bank details. All active.
 - [x] Create the app with the ID com.magsystech2.trendframe.
 - [x] Create the three plans, with the 3-day free offer on weekly. They wait in the draft submission with their group:
       com.magsystech2.trendframe.pro.weekly, .monthly and .yearly
-- [ ] Copy the text from `AppStore/listing.md`, and add the copyright line and age rating.
+- [x] Copy the text from `AppStore/listing.md`, and add the copyright line and age rating.
 - [x] App Privacy: Data Not Collected, published on December 27.
 - [x] Turn off Mac and Apple Vision Pro, which are untested.
 - [x] Make the five screenshots listed in `AppStore/listing.md`.
 - [x] Upload them from `AppStore/screenshots`: the large set for the largest iPhone size, the medium set for the 1206 x 2622 size.
 - [x] Run `git lfs pull`, archive in Xcode and upload. Build 4 is attached to version 1.0.
+- [ ] Decide between build 4 and build 5. Build 5 has four small fixes and is not uploaded: a video from several clips could very rarely get stuck, Photo words opened on a black picture, some icons outgrew their buttons at the largest text size, and the script "j" in Story text was cut off.
 - [x] Add the header picture for the top of the store page, from `AppStore/header-3840x1646.png`. iOS 27 and later show it. The search results slot can stay empty, because the App Store uses the screenshots there.
-- [ ] Try build 4 in TestFlight before submitting: it changes the app icon, the welcome screens (Settings, Replay Intro) and the Pro page.
+- [ ] Try the newest build in TestFlight before submitting: it changes the app icon, the welcome screens (Settings, Replay Intro) and the Pro page.
 - [ ] Fill in the review contact under App Review Information: first name, last name, phone and email. Apple refuses the version without it.
 - [ ] Press Add for Review, choose the draft submission with the three plans, and submit.
 
 ## 5. After launch
 
 - [ ] Test the photo drop and clapperboard icons against the photo stack, with a product page test in App Store Connect. All three are in the app from build 3.
-- [ ] Ready-made music inside TrendFrame, and LineCut too. Each tune's license must let people post videos made with it.
+- [ ] Built-in music, in TrendFrame 1.1 and in LineCut. The tunes were written for the apps and wait on the `built-in-music` branches. The owner should listen to them first.
