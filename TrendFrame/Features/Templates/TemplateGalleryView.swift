@@ -39,6 +39,7 @@ struct TemplateGalleryView: View {
     @State private var opened: Opened?
     @State private var wasSurprise = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
     private let favorites = Favorites()
     /// Search is hidden for now. Set this to true to bring the field back.
     private static let showsSearch = false
@@ -326,11 +327,17 @@ struct TemplateGalleryView: View {
                     Text(pick.line)
                         .font(.subheadline)
                         .opacity(0.9)
-                        .lineLimit(2)
                 }
+                // The card grows with its words; it never cuts them short.
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
                 // The page's one main button, the full width of the card.
                 Label("Use this template", systemImage: "play.fill")
                     .font(.headline)
+                    // Beside a play sign, larger letters than this no longer fit on a line.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(Color.brandFill, in: .rect(cornerRadius: Radius.control))
                     .foregroundStyle(Color.onBrand)
@@ -344,8 +351,9 @@ struct TemplateGalleryView: View {
                 ZStack {
                     heroPicture(pick)
                     LinearGradient(
-                        stops: [.init(color: .clear, location: 0.2),
-                                .init(color: .black.opacity(isSet ? 0.6 : 0.35), location: 0.55),
+                        // Very large words reach higher up the card, so the shade does too.
+                        stops: [.init(color: .clear, location: textSize.isAccessibilitySize ? 0 : 0.2),
+                                .init(color: .black.opacity(isSet || textSize.isAccessibilitySize ? 0.6 : 0.35), location: textSize.isAccessibilitySize ? 0.3 : 0.55),
                                 .init(color: .black.opacity(0.88), location: 1)],
                         startPoint: .top,
                         endPoint: .bottom
@@ -427,17 +435,23 @@ struct TemplateGalleryView: View {
     }
 
     /// The quickest start: this week's photos, already chosen.
+    /// A card's round icon beside its words, or above them when very large text needs the whole width.
+    private func besideOrAbove(@ViewBuilder _ content: () -> some View) -> some View {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
+        return layout { content() }
+    }
+
     private var weekCard: some View {
         Button { tapHaptic(); opened = .week } label: {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
+                besideOrAbove {
                     Image(systemName: "sun.horizon").font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color.brass).frame(width: 48, height: 48)
                         .overlay { Circle().strokeBorder(Color.brass, lineWidth: 1) }.accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("From this week").font(.display(.title3)).foregroundStyle(Color.ink)
                         Text("A video from your latest photos").font(.subheadline).foregroundStyle(Color.muted)
                     }
-                    .padding(.trailing, weekly.hasMore ? 28 : 0) // room for the button in the corner
+                    .padding(.trailing, weekly.hasMore && !textSize.isAccessibilitySize ? 28 : 0) // room for the button in the corner
                 }
                 if !weekly.recent.isEmpty {
                     HStack(spacing: 8) {
@@ -466,16 +480,19 @@ struct TemplateGalleryView: View {
 
     private var surpriseCard: some View {
         Button { tapHaptic(); wasSurprise = true; opened = .surprise } label: {
-            HStack(spacing: 14) {
+            besideOrAbove {
                 Image(systemName: "sparkles").font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color.brass).frame(width: 48, height: 48)
                     .overlay { Circle().strokeBorder(Color.brass, lineWidth: 1) }.accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Surprise me").font(.display(.title3)).foregroundStyle(Color.ink)
                     Text("A video from a day it picks").font(.subheadline).foregroundStyle(Color.muted)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                if !textSize.isAccessibilitySize {
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .multilineTextAlignment(.leading)
             .cardSurface()
         }
