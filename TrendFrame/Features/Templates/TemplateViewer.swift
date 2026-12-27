@@ -164,7 +164,7 @@ struct TemplateViewer: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(now.title).font(.display(.title))
                     // Which one it is stays down here: in the top corner it covered the titles in some pictures.
-                    Text("\(now.count), \(now.seconds) seconds\(all.count > 1 ? " · \(place) of \(all.count)" : "")").font(.subheadline).monospacedDigit().opacity(0.9)
+                    Text("\(now.count), \(now.seconds) seconds\(all.count > 1 ? " · \(place)\u{00A0}of\u{00A0}\(all.count)" : "")").font(.subheadline).monospacedDigit().opacity(0.9)
                 }
                 .foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 4)
                 .accessibilityElement(children: .combine)
