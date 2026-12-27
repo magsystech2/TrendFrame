@@ -1,20 +1,43 @@
 import Foundation
 import Observation
 
-/// App-wide state: entitlements (simulated), daily free quota and export preferences.
+/// App-wide state: the plan (Pro or free), daily free quota and export preferences.
 /// Persisted in UserDefaults. Inject with `.environment(appModel)`.
 ///
-/// To go live, back `isPro` with StoreKit 2 `Transaction.currentEntitlements`
-/// (or your server's receipt validation) instead of a stored Bool.
+/// Pro comes from the App Store: `PurchaseStore` reads StoreKit's entitlements and reports them
+/// through `setSubscription(active:)`.
 @Observable
 final class AppModel {
     static let freeDailyLimit = 3
 
     @ObservationIgnored private let defaults: UserDefaults
 
-    /// Simulated subscription state.
+    /// True while a TrendFrame Pro subscription is active, as the App Store last reported it. It is
+    /// kept between launches so a start without a connection opens in the right plan until StoreKit
+    /// answers (that happens within moments of launch and on every return to the app).
+    private(set) var hasSubscription: Bool {
+        didSet { defaults.set(hasSubscription, forKey: Keys.subscription) }
+    }
+
+    #if DEBUG
+    /// Debug builds only: act as Pro without buying, to try both plans in the Simulator.
+    var simulatesPro: Bool {
+        didSet { defaults.set(simulatesPro, forKey: Keys.simulatesPro) }
+    }
+    #endif
+
+    /// Pro is on: unlimited videos, 4K, no watermark, every template.
     var isPro: Bool {
-        didSet { defaults.set(isPro, forKey: Keys.isPro) }
+        #if DEBUG
+        hasSubscription || simulatesPro
+        #else
+        hasSubscription
+        #endif
+    }
+
+    /// Called by `PurchaseStore` with what the App Store says the person owns right now.
+    func setSubscription(active: Bool) {
+        if hasSubscription != active { hasSubscription = active }
     }
 
     /// Preferred export resolution. 4K only takes effect for Pro (see `effectiveQuality`).
@@ -30,7 +53,10 @@ final class AppModel {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        isPro = defaults.bool(forKey: Keys.isPro)
+        hasSubscription = defaults.bool(forKey: Keys.subscription)
+        #if DEBUG
+        simulatesPro = defaults.bool(forKey: Keys.simulatesPro)
+        #endif
         exportQuality = ExportQuality(rawValue: defaults.string(forKey: Keys.quality) ?? "") ?? .fullHD
         hapticsEnabled = defaults.object(forKey: Keys.haptics) as? Bool ?? true
         generationsToday = defaults.string(forKey: Keys.usageDay) == Self.dayKey(.now)
@@ -81,7 +107,8 @@ final class AppModel {
     }
 
     private enum Keys {
-        static let isPro = "tf.isPro"
+        static let subscription = "tf.hasSubscription"
+        static let simulatesPro = "tf.debugSimulatesPro"
         static let quality = "tf.exportQuality"
         static let haptics = "tf.haptics"
         static let usageDay = "tf.usageDay"

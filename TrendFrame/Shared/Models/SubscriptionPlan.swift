@@ -8,7 +8,8 @@ enum SubscriptionPlan: String, CaseIterable, Identifiable {
     case yearly
 
     var id: String { rawValue }
-    var productID: String { "com.example.trendframe.pro.\(rawValue)" }
+    /// Must match the product ids in App Store Connect (and in `TrendFrame.storekit` for local testing).
+    var productID: String { "com.magsystech2.trendframe.pro.\(rawValue)" }
 
     var title: String {
         switch self {
@@ -20,7 +21,7 @@ enum SubscriptionPlan: String, CaseIterable, Identifiable {
 
     var price: String {
         switch self {
-        case .weekly: "$2.99"
+        case .weekly: "$4.99"
         case .monthly: "$9.99"
         case .yearly: "$49.99"
         }
@@ -37,14 +38,18 @@ enum SubscriptionPlan: String, CaseIterable, Identifiable {
     /// Normalized price for comparison under the main price.
     var perWeekLabel: String {
         switch self {
-        case .weekly: "$2.99 / week"
+        case .weekly: "$4.99 / week"
         case .monthly: "$2.31 / week"
         case .yearly: "$0.96 / week"
         }
     }
 
-    /// Yearly vs paying monthly for 12 months ($119.88).
-    var badge: String? {
-        self == .yearly ? "BEST VALUE · SAVE 58%" : nil
+    /// The planned free trial, in days. Only the weekly plan has one: the plan most people start with,
+    /// and the one a trial helps most. It must match the introductory offer in App Store Connect.
+    /// The paywall shows the App Store product's real offer (`PurchaseStore.trialDays`) and uses
+    /// this only before the products load.
+    var trialDays: Int? {
+        self == .weekly ? 3 : nil
     }
+
 }

@@ -32,6 +32,10 @@ struct TemplateDetailView: View {
     @State private var showLibrary = false
     @State private var showCamera = false
     @State private var showPaywall = false
+    /// The one-time "Preview free · Generate with Pro" tip: shown on the first locked template
+    /// a person opens, then never again.
+    @AppStorage("tf.hint.lockedPreview") private var hasSeenLockedHint = false
+    @State private var showLockedHint = false
     /// The Compare sheet (before and after of the photo fixes).
     @State private var showCompare = false
     @State private var generationJob: GenerationJob?
@@ -109,6 +113,12 @@ struct TemplateDetailView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if isLocked, !hasSeenLockedHint {
+                showLockedHint = true
+                hasSeenLockedHint = true
+            }
+        }
         // The action bar replaces the tab bar here, so the two never stack.
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
@@ -377,12 +387,12 @@ struct TemplateDetailView: View {
     /// a label too long for one line wraps instead of being cut off.
     private var chips: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { motionChip(); durationChip(); intensityChip(); usesChip() }
+            HStack(spacing: 8) { motionChip(); durationChip(); intensityChip() }
             VStack(spacing: 8) {
                 HStack(spacing: 8) { motionChip(); durationChip() }
-                HStack(spacing: 8) { intensityChip(); usesChip() }
+                intensityChip()
             }
-            VStack(spacing: 8) { motionChip(lines: 2); durationChip(lines: 2); intensityChip(lines: 2); usesChip(lines: 2) }
+            VStack(spacing: 8) { motionChip(lines: 2); durationChip(lines: 2); intensityChip(lines: 2) }
         }
     }
 
@@ -430,10 +440,6 @@ struct TemplateDetailView: View {
         }
     }
 
-    private func usesChip(lines: Int = 1) -> some View {
-        infoChip(template.usesLabel, systemImage: "person.2.fill", spoken: "\(template.usesLabel) uses this week", lines: lines)
-    }
-
     private func infoChip(_ title: String, systemImage: String, spoken: String, lines: Int) -> some View {
         Label(title, systemImage: systemImage)
             .font(.caption.weight(.medium))
@@ -453,6 +459,7 @@ struct TemplateDetailView: View {
     private var actionBar: some View {
         VStack(spacing: 8) {
             if isLocked {
+                if showLockedHint { lockedHint }
                 PrimaryButton(title: template.isEarlyAccess ? "Unlock Early Access" : "Unlock with Pro",
                               systemImage: "lock.open.fill") { showPaywall = true }
             } else if chosenPhoto == nil {
@@ -479,6 +486,29 @@ struct TemplateDetailView: View {
         .padding(.top, 12)
         .padding(.bottom, 8)
         .background(.bar)
+    }
+
+    /// One-time tip on the first locked template: you can look around, but making a video needs Pro.
+    private var lockedHint: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "eye.fill").foregroundStyle(Color.brandFill)
+            Text("Preview free · Generate with Pro")
+                .font(.footnote.weight(.semibold))
+            Spacer(minLength: 0)
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { showLockedHint = false }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss tip")
+        }
+        .padding(.leading, 14)
+        .background(Color(.secondarySystemFill), in: Capsule())
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     /// One tap to the library, the camera, or a built-in sample.
@@ -548,7 +578,7 @@ struct TemplateDetailView: View {
     }
 
     private var footnote: String {
-        if app.isPro { return "Pro · unlimited · priority queue · \(app.effectiveQuality.label)" }
+        if app.isPro { return "Pro · unlimited · \(app.effectiveQuality.label)" }
         if isLocked {
             return template.isEarlyAccess
                 ? "Early-access templates are part of TrendFrame Pro"

@@ -8,6 +8,9 @@ struct TemplateCardView: View {
     /// Seen but not usable until the user subscribes.
     private var isLocked: Bool { template.requiresPro && !app.isPro }
 
+    /// Clip length for quick scanning, e.g. "6s".
+    private var seconds: Int { Int(template.modelConfig.durationSeconds.rounded()) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
@@ -25,13 +28,19 @@ struct TemplateCardView: View {
                     // Early access has its own lock in the badge; every other Pro template gets this one.
                     if isLocked, template.primaryBadge != .earlyAccess { ProLockChip().padding(10) }
                 }
-                .overlay(alignment: .bottomLeading) {
-                    Label(template.usesLabel, systemImage: "play.fill")
+                .overlay(alignment: .bottomTrailing) {
+                    Text("\(seconds)s")
                         .font(.caption2.weight(.bold))
+                        .monospacedDigit()
                         .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(.black.opacity(0.55), in: Capsule())
                         .padding(10)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                // A soft lift off the page; after the clip, so the shadow follows the rounded edge.
+                .shadow(color: .black.opacity(0.16), radius: 12, y: 6)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(template.name)
@@ -59,7 +68,7 @@ struct TemplateCardView: View {
         case .pro, nil: nil
         }
         let lock = isLocked && template.primaryBadge != .earlyAccess ? "Locked, Pro only" : nil
-        return [lock, badge, template.name, template.tagline, "\(template.usesLabel) uses this week"]
+        return [lock, badge, template.name, template.tagline, "\(seconds) seconds"]
             .compactMap { $0 }
             .joined(separator: ". ")
     }

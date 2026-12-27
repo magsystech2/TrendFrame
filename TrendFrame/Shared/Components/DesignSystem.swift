@@ -120,10 +120,13 @@ struct TagBadge: View {
 struct ProLockChip: View {
     var body: some View {
         Image(systemName: "lock.fill")
-            .font(.caption.weight(.heavy))
+            .font(.subheadline.weight(.heavy))
             .foregroundStyle(.white)
-            .frame(width: 30, height: 30)
+            .frame(width: 36, height: 36)
             .background(Color.black.opacity(0.72), in: Circle())
+            // A thin light ring and a soft shadow keep the lock readable on bright artwork too.
+            .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
             .accessibilityHidden(true)
     }
 }

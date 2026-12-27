@@ -41,7 +41,6 @@ struct GenerationFlowView: View {
                     photo: photo,
                     stage: model.stage,
                     progress: model.progress,
-                    isPriority: app.isPro,
                     cardNamespace: card,
                     look: runFinish.look,
                     print: photoInfo.print,
