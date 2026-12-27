@@ -4,6 +4,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(FinishCoordinator.self) private var finishCoordinator
     @Environment(\.modelContext) private var modelContext
     @AppStorage("tf.hasCompletedOnboarding") private var hasCompletedOnboarding = true
@@ -112,14 +113,24 @@ struct SettingsView: View {
         }
     }
 
+    /// Left out at the largest text sizes, where the words need the whole row.
+    @ViewBuilder
+    private var crown: some View {
+        if !textSize.isAccessibilitySize {
+            // A list hands its rows a font that has already grown, so the size is set here before it is limited.
+            Image(systemName: "crown.fill").font(.body).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .foregroundStyle(Color.onBrand)
+                .frame(width: 40, height: 40)
+                .background(Color.brandFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
+        }
+    }
+
     @ViewBuilder
     private var membershipRow: some View {
         if app.isPro {
             HStack(spacing: 14) {
-                Image(systemName: "crown.fill").dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    .foregroundStyle(Color.onBrand)
-                    .frame(width: 40, height: 40)
-                    .background(Color.brandFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                crown
                 VStack(alignment: .leading) {
                     Text("TrendFrame Pro").font(.headline)
                     Text("Unlimited · 4K · No watermark").font(.subheadline).foregroundStyle(Color.muted)
@@ -131,10 +142,7 @@ struct SettingsView: View {
                 showPaywall = true
             } label: {
                 HStack(spacing: 14) {
-                    Image(systemName: "crown.fill").dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                        .foregroundStyle(Color.onBrand)
-                        .frame(width: 40, height: 40)
-                        .background(Color.brandFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    crown
                     // Concrete colors: inside a Form button, hierarchical styles like
                     // `.secondary` are derived from the tint and turn pale accent.
                     VStack(alignment: .leading) {

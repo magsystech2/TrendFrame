@@ -132,7 +132,7 @@ struct TemplateViewer: View {
         .overlay(alignment: .top) { LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom).frame(height: 110).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
         .overlay(alignment: .bottom) { controls }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { Text("\(place) of \(all.count)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.5), in: .capsule) } }
+        .toolbar { PlaceItem(place: place, count: all.count) }
         .toolbar(.hidden, for: .tabBar)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -198,5 +198,22 @@ struct TemplateViewer: View {
     private func add(_ title: String) -> some View {
         Label(title, systemImage: "photo.badge.plus").font(.headline).foregroundStyle(Color.onBrand)
             .frame(maxWidth: .infinity, minHeight: 54).background(Color.brandFill, in: .rect(cornerRadius: Radius.control)).contentShape(.rect(cornerRadius: Radius.control))
+    }
+}
+
+/// Which template this is. It sits in the corner, because most pictures have their title in the middle.
+private struct PlaceItem: ToolbarContent {
+    let place: Int
+    let count: Int
+
+    var body: some ToolbarContent {
+        if #available(iOS 26, *) { item.sharedBackgroundVisibility(.hidden) } else { item }
+    }
+
+    private var item: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Text("\(place) of \(count)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
+                .padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.5), in: .capsule)
+        }
     }
 }

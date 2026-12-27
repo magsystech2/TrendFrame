@@ -354,7 +354,8 @@ struct TemplateGalleryView: View {
                         // Very large words reach higher up the card, so the shade does too.
                         stops: [.init(color: .clear, location: textSize.isAccessibilitySize ? 0 : 0.2),
                                 .init(color: .black.opacity(isSet || textSize.isAccessibilitySize ? 0.6 : 0.35), location: textSize.isAccessibilitySize ? 0.3 : 0.55),
-                                .init(color: .black.opacity(0.88), location: 1)],
+                                // Fully black under the button, or a sample's own caption shows there, cut in half.
+                                .init(color: .black.opacity(isSet ? 1 : 0.88), location: isSet ? 0.88 : 1)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -379,10 +380,18 @@ struct TemplateGalleryView: View {
         switch pick {
         case .one(let template): MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
         case .set(let set):
-            Color.black
-                .overlay { if let cover = set.cover { Image(uiImage: cover).resizable().scaledToFill() } }
-                .overlay { if !reduceMotion, UIAccessibility.isVideoAutoplayEnabled, path.isEmpty, opened == nil, let sample = set.sampleURL { LoopingPlayerView(url: sample).allowsHitTesting(false) } }
-                .clipped()
+            // The card's words cover the lower half, so the middle of the sample goes above them. Some samples have a title there.
+            // Samples with several lines of words sit a little lower, to keep the first line.
+            let lift = set == .quote ? 0.6 : set == .storyText ? 0.66 : 0.68
+            GeometryReader { card in
+                let tall = max(card.size.height, card.size.width * 16 / 9)
+                Color.black
+                    .overlay { if let cover = set.cover { Image(uiImage: cover).resizable().scaledToFill() } }
+                    .overlay { if !reduceMotion, UIAccessibility.isVideoAutoplayEnabled, path.isEmpty, opened == nil, let sample = set.sampleURL { LoopingPlayerView(url: sample).allowsHitTesting(false) } }
+                    .frame(width: card.size.width, height: tall)
+                    .offset(y: (card.size.height - tall) * lift)
+            }
+            .clipped()
         }
     }
 
