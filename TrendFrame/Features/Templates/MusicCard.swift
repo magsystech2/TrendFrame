@@ -2,10 +2,12 @@ import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A song someone chose from Files, copied so it stays while it is needed.
+/// A song someone chose, copied so it stays while it is needed.
 struct Song: Equatable, Sendable {
     let file: SetClipFile
     let name: String
+    /// Set for the tunes that come with TrendFrame.
+    var tune: Tune?
 
     static func == (a: Song, b: Song) -> Bool { a.file === b.file }
 
@@ -27,17 +29,25 @@ struct Song: Equatable, Sendable {
     }
 }
 
-/// Adds the user's own music to a video.
+/// Puts music under a video: one of TrendFrame's tunes, or the user's own.
 struct MusicCard: View {
     @Binding var song: Song?
+    /// Whether the preview is heard. A tune plays by itself, so the preview goes quiet for it.
+    var isHeard: Binding<Bool> = .constant(false)
     @State private var isChoosing = false
     /// True while a song is being added, so nobody makes the video without it.
     @Binding var isCopying: Bool
     @State private var failed = false
+    @State private var player = TunePlayer.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let song {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Music").font(.display(.title3)).accessibilityAddTraits(.isHeader)
+            tunes
+            if let song, song.tune == nil {
                 HStack(spacing: 10) {
                     Image(systemName: "music.note").foregroundStyle(Color.brass).accessibilityHidden(true)
                     Text(song.name).font(.subheadline.weight(.semibold)).lineLimit(2).accessibilityLabel("Music: \(song.name)")
@@ -57,12 +67,16 @@ struct MusicCard: View {
                 }
                 .buttonStyle(PressableButtonStyle()).disabled(isCopying)
             }
-            Text("From Files. Use music you have the right to share.").font(.footnote).foregroundStyle(Color.muted)
+            Text("The tunes were made for TrendFrame, so you can share videos with them. From Files, use music you have the right to share.")
+                .font(.footnote).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
         }
         .cardSurface()
+        .onChange(of: scenePhase) { _, now in if now != .active { player.stop() } }
+        .onDisappear { player.stop() }
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.audio]) { result in
             guard case .success(let url) = result else { return }
             isCopying = true
+            player.stop()
             Task {
                 if let made = await Song.copy(url) { song = made } else { failed = true }
                 isCopying = false
@@ -71,5 +85,49 @@ struct MusicCard: View {
         .popup { $0.alert("Couldn't add that song", isPresented: $failed) { Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction) } message: {
             Text("It may be protected or damaged. Try another file.")
         } }
+    }
+
+    /// A row to slide through. With very large text, a list.
+    @ViewBuilder private var tunes: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 10) { ForEach(Tune.allCases) { pill($0, wide: true) } }
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) { ForEach(Tune.allCases) { pill($0) } }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .padding(.horizontal, -16)
+        }
+    }
+
+    private func pill(_ tune: Tune, wide: Bool = false) -> some View {
+        let isOn = song?.tune == tune
+        return Button {
+            if isOn { song = nil; player.stop(); return }
+            guard let made = tune.song() else { failed = true; return }
+            isHeard.wrappedValue = false
+            song = made
+            player.play(tune)
+        } label: {
+            Label {
+                Text(tune.name)
+            } icon: {
+                Image(systemName: isOn ? (player.playing == tune ? "speaker.wave.2.fill" : "checkmark") : tune.symbol)
+                    .symbolEffect(.variableColor.iterative, isActive: player.playing == tune && !reduceMotion)
+                    .frame(minWidth: 20)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(isOn ? Color.onBrand : Color.ink)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: wide ? .infinity : nil, minHeight: 44, alignment: .leading)
+            .background(isOn ? Color.brandFill : Color.lift, in: .rect(cornerRadius: Radius.control))
+            .contentShape(.rect(cornerRadius: Radius.control))
+        }
+        .buttonStyle(PressableButtonStyle())
+        .disabled(isCopying)
+        .accessibilityLabel(tune.name)
+        .accessibilityValue(tune.mood)
+        .accessibilityHint(isOn ? "Takes it off" : "Adds it and plays the start")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

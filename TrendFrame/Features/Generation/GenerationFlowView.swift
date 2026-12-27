@@ -77,6 +77,7 @@ struct GenerationFlowView: View {
                     .transition(.opacity)
             }
         }
+        .onAppear { TunePlayer.shared.stop() }
         .task(id: attempt) {
             await model.run(template: template, photo: photo, finish: runFinish, photoInfo: photoInfo, set: set, music: music, app: app, context: modelContext)
         }

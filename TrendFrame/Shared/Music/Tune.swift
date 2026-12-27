@@ -1,0 +1,95 @@
+import AVFoundation
+import Observation
+
+/// The tunes that come with TrendFrame. They were written for it, so there is no license to keep to.
+/// Each starts at once and ends where it began, so it can go round under a longer video.
+enum Tune: String, CaseIterable, Identifiable, Sendable {
+    case sunnySide = "sunny-side", goldenHour = "golden-hour", bigDay = "big-day", slowMorning = "slow-morning"
+    case weekend, littleSteps = "little-steps", nightDrive = "night-drive", farAway = "far-away"
+
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .sunnySide: "Sunny side"
+        case .goldenHour: "Golden hour"
+        case .bigDay: "Big day"
+        case .slowMorning: "Slow morning"
+        case .weekend: "Weekend"
+        case .littleSteps: "Little steps"
+        case .nightDrive: "Night drive"
+        case .farAway: "Far away"
+        }
+    }
+
+    /// What it sounds like, for people who can't try them all.
+    var mood: String {
+        switch self {
+        case .sunnySide: "Cheerful, with ukulele"
+        case .goldenHour: "Mellow, with electric piano"
+        case .bigDay: "Upbeat, with claps"
+        case .slowMorning: "Calm piano"
+        case .weekend: "A dance beat"
+        case .littleSteps: "Playful, with kalimba"
+        case .nightDrive: "Eighties synths"
+        case .farAway: "Slow strings"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .sunnySide: "sun.max"
+        case .goldenHour: "sun.horizon"
+        case .bigDay: "party.popper"
+        case .slowMorning: "cup.and.saucer"
+        case .weekend: "figure.dance"
+        case .littleSteps: "pawprint"
+        case .nightDrive: "car"
+        case .farAway: "mountain.2"
+        }
+    }
+
+    var url: URL? { Bundle.main.url(forResource: rawValue, withExtension: "m4a") }
+
+    /// A copy, because a video's song goes once nothing needs it any more.
+    func song() -> Song? {
+        guard let url else { return nil }
+        let place = ClipStorage.temporaryURL(for: "tune-\(UUID().uuidString).m4a")
+        guard (try? FileManager.default.copyItem(at: url, to: place)) != nil else { return nil }
+        return Song(file: SetClipFile(place), name: name, tune: self)
+    }
+}
+
+/// Plays the start of a tune while someone chooses one.
+@MainActor @Observable
+final class TunePlayer {
+    static let shared = TunePlayer()
+    private(set) var playing: Tune?
+    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var end: Task<Void, Never>?
+
+    func play(_ tune: Tune) {
+        stop()
+        guard let url = tune.url, let player = try? AVAudioPlayer(contentsOf: url) else { return }
+        SoundButton.listen(true)
+        guard player.play() else { SoundButton.listen(false); return }
+        self.player = player
+        playing = tune
+        end = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(12))
+            guard !Task.isCancelled else { return }
+            player.setVolume(0, fadeDuration: 1.5)
+            try? await Task.sleep(for: .seconds(1.6))
+            if !Task.isCancelled { self?.stop() }
+        }
+    }
+
+    func stop() {
+        guard let player else { return }
+        end?.cancel()
+        player.stop()
+        self.player = nil
+        playing = nil
+        SoundButton.listen(false)
+    }
+}

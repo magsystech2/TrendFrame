@@ -99,7 +99,7 @@ struct PhotoSetView: View {
                     }
                     .cardSurface()
                     if hasClips { soundCard }
-                    MusicCard(song: $song, isCopying: $isCopying)
+                    MusicCard(song: $song, isHeard: $isHeard, isCopying: $isCopying)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
