@@ -4,7 +4,7 @@ Not submitted. Check every line against the build that ships.
 
 | Field | Text | Limit |
 |---|---|---|
-| Name | TrendFrame: Photo to Video | 30 |
+| Name | Photo to Video: TrendFrame | 30 |
 | Subtitle | Reels & Shorts, Photos & Clips | 30 |
 | Keywords | reel,clip,slideshow,maker,animate,picture,editor,colorize,old,restore,story,effect,template,music | 100 |
 
