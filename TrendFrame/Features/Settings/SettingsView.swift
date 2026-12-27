@@ -116,7 +116,7 @@ struct SettingsView: View {
     private var membershipRow: some View {
         if app.isPro {
             HStack(spacing: 14) {
-                Image(systemName: "crown.fill")
+                Image(systemName: "crown.fill").dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .foregroundStyle(Color.onBrand)
                     .frame(width: 40, height: 40)
                     .background(Color.brandFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -131,7 +131,7 @@ struct SettingsView: View {
                 showPaywall = true
             } label: {
                 HStack(spacing: 14) {
-                    Image(systemName: "crown.fill")
+                    Image(systemName: "crown.fill").dynamicTypeSize(...DynamicTypeSize.xxLarge)
                         .foregroundStyle(Color.onBrand)
                         .frame(width: 40, height: 40)
                         .background(Color.brandFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

@@ -75,7 +75,7 @@ struct PhotoCompareView: View {
                     .frame(height: proxy.size.height)
                     .allowsHitTesting(false)
                 Image(systemName: "arrow.left.and.right")
-                    .font(.body.weight(.bold))
+                    .font(.body.weight(.bold)).dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .foregroundStyle(.black)
                     .frame(width: 44, height: 44)
                     .background(.white, in: Circle())

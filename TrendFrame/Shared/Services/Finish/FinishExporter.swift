@@ -164,7 +164,8 @@ enum FinishExporter {
             let total = master.frameCount
             var appended = 0
             var lastReport = -Double.infinity
-            while let sample = frames.copyNextSampleBuffer() {
+            let queue = DispatchQueue(label: "FinishExporter", qos: .userInitiated)
+            while let sample = try frames.nextSample(of: reader, on: queue) {
                 try Task.checkCancellation()
                 while !video.isReadyForMoreMediaData {
                     if writer.status == .failed { throw writeError(writer, master: master, look: job.finish.look) }
@@ -193,7 +194,7 @@ enum FinishExporter {
             progress(1)
         } catch {
             audio?.stop()
-            reader.cancelReading()
+            if !(error is ReadingStalled) { reader.cancelReading() } // it is still busy with the call that never came back
             writer.cancelWriting()
             try? FileManager.default.removeItem(at: url)
             throw error

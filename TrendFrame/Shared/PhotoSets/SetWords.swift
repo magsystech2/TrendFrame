@@ -29,7 +29,8 @@ final class SetWords: @unchecked Sendable {
                 let count = overlay.text.split(whereSeparator: \.isWhitespace).count, each = min(0.35, (layer.end - layer.start) * 0.55 / Double(max(1, count)))
                 let place = (time - layer.start) / max(0.01, each), number = overlay.motion == .words ? min(count, Int(place) + 1) : count
                 guard number > 0, let now = image(overlay, words: number, size: size) else { continue }
-                let fresh = overlay.motion == .words && number == Int(place) + 1 ? min(1, (place - Double(number - 1)) * each / 0.12) : 1
+                // The very first word is there from the first frame, which is also the cover people see.
+                let fresh = overlay.motion == .words && number == Int(place) + 1 && (number > 1 || layer.start > 0) ? min(1, (place - Double(number - 1)) * each / 0.12) : 1
                 let off = min(1, (layer.end - time) / 0.3)
                 var words = Self.clear(now, fresh)
                 if number > 1, fresh < 1, let old = image(overlay, words: number - 1, size: size) { words = words.composited(over: old) }
