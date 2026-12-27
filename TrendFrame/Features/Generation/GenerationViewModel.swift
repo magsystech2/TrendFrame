@@ -82,7 +82,6 @@ final class GenerationViewModel {
             image: cgImage,
             quality: app.effectiveQuality,
             watermark: !app.isPro,
-            priority: app.isPro,
             finish: finish,
             photoInfo: photoInfo
         )

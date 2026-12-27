@@ -8,7 +8,6 @@ struct GenerationProgressView: View {
     let photo: UIImage
     let stage: GenerationStage
     let progress: Double
-    let isPriority: Bool
     let cardNamespace: Namespace.ID
     /// The look being generated. The card plays it, so it morphs into the result without a
     /// color jump.
@@ -32,7 +31,6 @@ struct GenerationProgressView: View {
                         .foregroundStyle(.white.opacity(0.85))
                         .frame(minWidth: 44, minHeight: 44)
                     Spacer()
-                    queueBadge
                 }
                 .padding(.horizontal, 20)
 
@@ -133,15 +131,6 @@ struct GenerationProgressView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var queueBadge: some View {
-        Label(isPriority ? "Priority queue" : "Standard queue", systemImage: isPriority ? "bolt.fill" : "hourglass")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(.white.opacity(0.15), in: Capsule())
     }
 }
 

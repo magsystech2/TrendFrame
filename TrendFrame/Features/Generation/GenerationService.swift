@@ -12,8 +12,6 @@ struct GenerationRequest: @unchecked Sendable {
     /// The plan at generation time (true on the free plan). The finish draws the watermark
     /// over the clean master; it is never baked into the master.
     let watermark: Bool
-    /// Pro users skip the (simulated) queue.
-    let priority: Bool
     /// What the clip is finished with: the look chosen on the template screen, or on
     /// "Export again" the shown clip's finish.
     let finish: ClipFinish
@@ -158,7 +156,7 @@ extension VideoGenerationService {
 
 // MARK: - Mock
 
-/// Simulates a cloud job (4–8 s, faster with priority) while rendering a real MP4 locally:
+/// Simulates a cloud job (4–5 s, the same on every plan) while rendering a real MP4 locally:
 /// a clean master, as a cloud model would deliver it, then the finish over it.
 struct MockGenerationService: VideoGenerationService {
     func generate(_ request: GenerationRequest) -> AsyncThrowingStream<GenerationEvent, Error> {
@@ -185,7 +183,7 @@ struct MockGenerationService: VideoGenerationService {
         _ request: GenerationRequest,
         report: @escaping @Sendable (GenerationStage, Double) -> Void
     ) async throws -> GenerationOutput {
-        let simulatedDuration = request.priority ? Double.random(in: 4...5) : Double.random(in: 5.5...8)
+        let simulatedDuration = Double.random(in: 4...5)
         let config = request.template.modelConfig
         // The finish draws the look, the text and the watermark over the master. With none of
         // them the master is the video, and only the thumbnail is made from it.

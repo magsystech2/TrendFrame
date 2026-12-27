@@ -387,12 +387,12 @@ struct TemplateDetailView: View {
     /// a label too long for one line wraps instead of being cut off.
     private var chips: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { motionChip(); durationChip(); intensityChip(); usesChip() }
+            HStack(spacing: 8) { motionChip(); durationChip(); intensityChip() }
             VStack(spacing: 8) {
                 HStack(spacing: 8) { motionChip(); durationChip() }
-                HStack(spacing: 8) { intensityChip(); usesChip() }
+                intensityChip()
             }
-            VStack(spacing: 8) { motionChip(lines: 2); durationChip(lines: 2); intensityChip(lines: 2); usesChip(lines: 2) }
+            VStack(spacing: 8) { motionChip(lines: 2); durationChip(lines: 2); intensityChip(lines: 2) }
         }
     }
 
@@ -438,10 +438,6 @@ struct TemplateDetailView: View {
                 .font(.subheadline.weight(.medium))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private func usesChip(lines: Int = 1) -> some View {
-        infoChip(template.usesLabel, systemImage: "person.2.fill", spoken: "\(template.usesLabel) uses this week", lines: lines)
     }
 
     private func infoChip(_ title: String, systemImage: String, spoken: String, lines: Int) -> some View {
@@ -582,7 +578,7 @@ struct TemplateDetailView: View {
     }
 
     private var footnote: String {
-        if app.isPro { return "Pro · unlimited · priority queue · \(app.effectiveQuality.label)" }
+        if app.isPro { return "Pro · unlimited · \(app.effectiveQuality.label)" }
         if isLocked {
             return template.isEarlyAccess
                 ? "Early-access templates are part of TrendFrame Pro"

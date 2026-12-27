@@ -16,6 +16,36 @@ CATALOG = ROOT / "catalog" / "templates.json"
 MODEL_CONFIG = ROOT / "TrendFrame" / "Shared" / "Models" / "ModelConfig.swift"
 MAX_BYTES, MIN_TEMPLATES, SCHEMA = 512 * 1024, 6, 1
 ARTWORK = {"landscape", "portrait", "night"}
+# What the app's ISO8601DateFormatter reads: a full date and time with a time zone.
+DATE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)")
+
+
+def is_text(v): return isinstance(v, str)
+def is_flag(v): return isinstance(v, bool)
+def is_number(v): return isinstance(v, (int, float)) and not isinstance(v, bool)
+def is_whole(v): return is_number(v) and v == int(v)
+def is_texts(v): return isinstance(v, list) and all(map(is_text, v))
+
+
+# Optional keys: leaving one out (or null) is fine, but the app skips the row if the type is wrong.
+ROW_TYPES = {
+    "tagline": (is_text, "text"), "best_for": (is_text, "text"), "social_proof": (is_text, "text"),
+    "artwork": (is_text, "text"), "is_trending": (is_flag, "true or false"), "is_new": (is_flag, "true or false"),
+    "is_early_access": (is_flag, "true or false"), "is_free": (is_flag, "true or false"),
+    "provider_hints": (is_texts, "a list of text"), "credit_cost": (is_whole, "a whole number"),
+}
+CONFIG_TYPES = {
+    "camera": (lambda v: isinstance(v, dict), "an object"), "intensity": (is_text, "text"),
+    "effects": (is_texts, "a list of text"), "beat_sync": (is_flag, "true or false"),
+    "bpm": (is_number, "a number"), "priority": (is_flag, "true or false"),
+}
+CAMERA_TYPES = {k: (is_number, "a number") for k in (
+    "zoom_start", "zoom_end", "pan_x", "pan_y", "rotation_start", "rotation_end", "orbit_degrees", "orbit_radius")}
+
+
+def wrong_types(values, types):
+    return [f"{key} must be {want}, not {values[key]!r}" for key, (ok, want) in types.items()
+            if values.get(key) is not None and not ok(values[key])]
 
 errors, warnings = [], []
 raw = CATALOG.read_bytes()
@@ -34,14 +64,20 @@ else:
     if not isinstance(rows, list):
         print("ERROR: expected a list of templates, or an object with a \"templates\" list")
         sys.exit(1)
-    if extras.get("schema_version", SCHEMA) > SCHEMA:
+    version = extras.get("schema_version")
+    if version is not None and not is_whole(version):
+        errors.append(f"schema_version must be a whole number, not {version!r} (the app ignores the whole file)")
+    elif version is not None and version > SCHEMA:
         errors.append(f"schema_version {extras['schema_version']} is newer than the app understands ({SCHEMA})")
     for key in ("updated_at", "next_refresh"):
         if key in extras and extras[key] is not None:
             try:
-                when = datetime.fromisoformat(str(extras[key]).replace("Z", "+00:00"))
+                if not is_text(extras[key]) or not DATE.fullmatch(extras[key]):
+                    raise ValueError
+                # The fraction doesn't matter here, and older Pythons only read some lengths of it.
+                when = datetime.fromisoformat(re.sub(r"\.\d+", "", extras[key]).replace("Z", "+00:00"))
             except ValueError:
-                errors.append(f"{key} isn't an ISO 8601 date: {extras[key]!r}")
+                errors.append(f"{key} must be a full date and time like 2026-12-28T05:00:00Z, not {extras[key]!r}")
                 continue
             if key == "next_refresh" and when < datetime.now(timezone.utc):
                 warnings.append("next_refresh is in the past: the app ignores it and counts down to Monday")
@@ -53,19 +89,25 @@ for i, row in enumerate(rows):
     if not isinstance(row, dict):
         errors.append(f"{label}: not an object"); continue
     rid, mc = row.get("id"), row.get("model_config")
-    if not rid or not row.get("name") or not isinstance(mc, dict):
-        errors.append(f"{label}: needs id, name and model_config (the app skips this row)"); continue
+    if not (is_text(rid) and rid and is_text(row.get("name")) and isinstance(mc, dict) and is_text(mc.get("motion_type"))):
+        errors.append(f"{label}: needs id, name and model_config with a motion_type (the app skips this row)"); continue
     if rid in seen:
         errors.append(f"{label}: duplicate id (the app keeps only the first)"); continue
     seen.add(rid)
     duration = mc.get("duration_seconds")
-    if not isinstance(duration, (int, float)) or not 1 <= duration <= 20:
+    if not is_number(duration) or not 1 <= duration <= 20:
         errors.append(f"{label}: duration_seconds must be 1 to 20 (the app skips this row)"); continue
+    wrong = wrong_types(row, ROW_TYPES) + wrong_types(mc, CONFIG_TYPES)
+    if isinstance(mc.get("camera"), dict):
+        wrong += wrong_types(mc["camera"], CAMERA_TYPES)
+    if wrong:
+        errors.append(f"{label}: {'; '.join(wrong)} (the app skips this row)"); continue
     if known and mc.get("motion_type") not in known:
         warnings.append(f"{label}: motion_type {mc.get('motion_type')!r} is new: older apps play it as a plain eased move")
     if row.get("artwork") not in ARTWORK:
         warnings.append(f"{label}: artwork {row.get('artwork')!r} isn't one of {sorted(ARTWORK)}: apps draw a landscape")
-    for color in row.get("palette", []):
+    palette = row.get("palette") or []
+    for color in palette if isinstance(palette, list) else [palette]:
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(color)):
             warnings.append(f"{label}: palette color {color!r} isn't #RRGGBB: the app uses its default palette"); break
     good += 1

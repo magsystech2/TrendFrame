@@ -28,12 +28,6 @@ struct TemplateCardView: View {
                     // Early access has its own lock in the badge; every other Pro template gets this one.
                     if isLocked, template.primaryBadge != .earlyAccess { ProLockChip().padding(10) }
                 }
-                .overlay(alignment: .bottomLeading) {
-                    Label(template.usesLabel, systemImage: "play.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(10)
-                }
                 .overlay(alignment: .bottomTrailing) {
                     Text("\(seconds)s")
                         .font(.caption2.weight(.bold))
@@ -74,7 +68,7 @@ struct TemplateCardView: View {
         case .pro, nil: nil
         }
         let lock = isLocked && template.primaryBadge != .earlyAccess ? "Locked, Pro only" : nil
-        return [lock, badge, template.name, template.tagline, "\(seconds) seconds", "\(template.usesLabel) uses this week"]
+        return [lock, badge, template.name, template.tagline, "\(seconds) seconds"]
             .compactMap { $0 }
             .joined(separator: ". ")
     }
