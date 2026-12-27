@@ -128,11 +128,10 @@ struct TemplateViewer: View {
         }
         .accessibilityHidden(true)
         .background(Color.black.ignoresSafeArea())
-        // Keeps the counter readable over a bright picture.
+        // Keeps the clock and the Back button readable over a bright picture.
         .overlay(alignment: .top) { LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom).frame(height: 110).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
         .overlay(alignment: .bottom) { controls }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { PlaceItem(place: place, count: all.count) }
         .toolbar(.hidden, for: .tabBar)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -164,7 +163,8 @@ struct TemplateViewer: View {
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(now.title).font(.display(.title))
-                    Text("\(now.count), \(now.seconds) seconds").font(.subheadline).opacity(0.9)
+                    // Which one it is stays down here: in the top corner it covered the titles in some pictures.
+                    Text("\(now.count), \(now.seconds) seconds\(all.count > 1 ? " · \(place) of \(all.count)" : "")").font(.subheadline).monospacedDigit().opacity(0.9)
                 }
                 .foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 4)
                 .accessibilityElement(children: .combine)
@@ -198,22 +198,5 @@ struct TemplateViewer: View {
     private func add(_ title: String) -> some View {
         Label(title, systemImage: "photo.badge.plus").font(.headline).foregroundStyle(Color.onBrand)
             .frame(maxWidth: .infinity, minHeight: 54).background(Color.brandFill, in: .rect(cornerRadius: Radius.control)).contentShape(.rect(cornerRadius: Radius.control))
-    }
-}
-
-/// Which template this is. It sits in the corner, because most pictures have their title in the middle.
-private struct PlaceItem: ToolbarContent {
-    let place: Int
-    let count: Int
-
-    var body: some ToolbarContent {
-        if #available(iOS 26, *) { item.sharedBackgroundVisibility(.hidden) } else { item }
-    }
-
-    private var item: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Text("\(place) of \(count)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
-                .padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.5), in: .capsule)
-        }
     }
 }
