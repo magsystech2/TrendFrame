@@ -31,7 +31,7 @@ struct OnboardingView: View {
         // Heartbeat is free, so nobody meets a locked style here.
         Page(art: .template(id: "heartbeat"),
              title: "Pick a style.\nShare\u{A0}it.",
-             body: "One photo works too. Add text or music, then open it in TikTok, Instagram or\u{A0}WhatsApp."),
+             body: "One photo works too. Add text or your own music, then open it in TikTok, Instagram or\u{A0}WhatsApp."),
     ]
 
     var body: some View {

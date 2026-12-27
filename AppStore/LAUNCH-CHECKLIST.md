@@ -38,5 +38,10 @@ The TestFlight version (1.0, build 1) was also tried on a real iPhone that day, 
 - [ ] App Privacy: Data Not Collected.
 - [x] Make the five screenshots listed in `AppStore/listing.md`.
 - [x] Upload them from `AppStore/screenshots`: the large set for the largest iPhone size, the medium set for the 1206 x 2622 size.
-- [x] Run `git lfs pull`, archive in Xcode and upload. Build 2 is attached to version 1.0.
-- [ ] Try build 2 in TestFlight before submitting: it changes the Pro page.
+- [x] Run `git lfs pull`, archive in Xcode and upload. Build 4 is attached to version 1.0.
+- [ ] Try build 4 in TestFlight before submitting: it changes the app icon, the welcome screens (Settings, Replay Intro) and the Pro page.
+
+## 5. After launch
+
+- [ ] Test the photo drop and clapperboard icons against the photo stack, with a product page test in App Store Connect. All three are in the app from build 3.
+- [ ] Ready-made music inside TrendFrame, and LineCut too. Each tune's license must let people post videos made with it.
