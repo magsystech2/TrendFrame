@@ -82,7 +82,7 @@ TrendFrame/
 - **From LineCut.** *From this week* and *Surprise me* (`Features/Surprise`, `PhotoSets/Surprise.swift`) choose good photos with
   Vision on the phone and make a video of them. They are the only parts that read the photo library, and they ask only when
   opened. Grain and Light (`FilmFinish.swift`), wide 16:9 sets (`PhotoSet.suitsWide`), your own music (`MusicCard.swift`),
-  photo fixes in a set (`PhotoLook.swift`), *Pick for me* (`PhotoSet.arrangement`), search, favorites and the full-screen
+  photo fixes in a set (`PhotoLook.swift`), *Pick for me* (`PhotoSet.arrangement`), favorites and the full-screen
   swipe viewer (`TemplateViewer.swift`) come from there too. Both apps have their own copy.
 - **Templates are data.** `Shared/Resources/templates.json` holds 21 templates. Each has a `model_config` in the
   shape a Supabase JSONB column would store: motion type, duration, camera zoom and pan, intensity, effects and beat
@@ -219,7 +219,7 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
 3. Commit and push to `main`. GitHub serves the file with a short cache, so installed apps pick it up within about an hour of being opened.
 
 Good to know:
-- The first trending row is the featured hero.
+- The template at the top of the home page is drawn at random on each visit, from the ones the user can make.
 - New rows may use a `motion_type` older apps don't know: they play it as a plain eased move. Add an app update first if the look matters.
 - A template removed from the hosted file disappears from the gallery, but clips already made with it keep working if it is still in the bundled `templates.json`.
 - `catalog/templates.json` is a separate file from the bundled `TrendFrame/Shared/Resources/templates.json` (the offline fallback). Copy changes across when you ship an app update.

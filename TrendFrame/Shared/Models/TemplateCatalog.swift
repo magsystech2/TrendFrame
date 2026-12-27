@@ -10,7 +10,7 @@ import os
 ///
 /// Starting point, in order: the last good download saved on the phone, then the bundled copy.
 enum TemplateCatalog {
-    /// Every template, in gallery order. The first trending one is the featured hero.
+    /// Every template, in gallery order.
     static var all: [MotionTemplate] { state.withLock { $0.templates } }
 
     static var trending: [MotionTemplate] { all.filter(\.isTrending) }

@@ -2,13 +2,10 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// Home screen: this week's trends, a featured hero, filters and the template grid.
+/// Home screen: a template to try, new on each visit, then the two quick starts, and every template under LineCut's tabs.
 struct TemplateGalleryView: View {
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All"
-        case trending = "Trending"
-        case new = "New"
-        case earlyAccess = "Early Access"
         /// LineCut's designs for several photos, and the ones built around words.
         case photoSets = "Photo sets"
         case words = "Words"
@@ -16,17 +13,8 @@ struct TemplateGalleryView: View {
         case favorites = "Favorites"
 
         var id: String { rawValue }
-
-        func matches(_ template: MotionTemplate) -> Bool {
-            switch self {
-            case .all: true
-            case .trending: template.isTrending
-            case .new: template.isNew
-            case .earlyAccess: template.isEarlyAccess
-            case .onePhoto: true
-            case .photoSets, .words, .favorites: false
-            }
-        }
+        /// Whether the templates that move a single photo belong here.
+        var holdsSingles: Bool { self == .all || self == .onePhoto }
 
         var sets: [PhotoSet] {
             switch self {
@@ -52,6 +40,14 @@ struct TemplateGalleryView: View {
     @State private var wasSurprise = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let favorites = Favorites()
+    /// Search is hidden for now. Set this to true to bring the field back.
+    private static let showsSearch = false
+
+    /// The template at the top. It changes each time the app is opened, never to the same one twice in a row.
+    @State private var heroID: String?
+    @State private var heroDraw = Double.random(in: 0..<1)
+    @State private var lastHero = UserDefaults.standard.string(forKey: Self.lastHeroKey)
+    private static let lastHeroKey = "tf.lastHero"
 
     private enum Route: Hashable {
         /// A template, full screen, with the ones around it.
@@ -66,12 +62,13 @@ struct TemplateGalleryView: View {
 
     /// What the page lists, in order.
     private var listed: [TemplatePick] {
-        let every = templates.map(TemplatePick.one) + PhotoSet.allCases.map(TemplatePick.set)
-        if !search.trimmingCharacters(in: .whitespaces).isEmpty { return every.filter { $0.matches(search) } }
+        if isSearching { return every.filter { $0.matches(search) } }
         if filter == .favorites { return favorites.ids.reversed().compactMap { id in every.first { $0.id == id } } }
-        return filter.sets.map(TemplatePick.set) + filtered.map(TemplatePick.one)
+        return filter.sets.map(TemplatePick.set) + (filter.holdsSingles ? templates.map(TemplatePick.one) : [])
     }
-    private var isHome: Bool { filter == .all && search.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var every: [TemplatePick] { templates.map(TemplatePick.one) + PhotoSet.allCases.map(TemplatePick.set) }
+    private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var isHome: Bool { filter == .all && !isSearching }
     /// The user's photo and the Restore and Colorize fixes on it. It lives here so it carries over
     /// from one template to the next.
     @State private var photoSession = PhotoSession()
@@ -94,11 +91,31 @@ struct TemplateGalleryView: View {
         return TemplateCatalog.all
     }
 
-    /// The hero: this week's top trend. Nil only if the catalog is empty.
-    private var featured: MotionTemplate? { templates.first(where: \.isTrending) ?? templates.first }
+    /// Once drawn it stays for the visit, even if a new catalog arrives. Only templates the user can make are drawn,
+    /// and none built around huge words, which would run into the card's own title.
+    private var hero: TemplatePick? {
+        let every = self.every
+        if let kept = every.first(where: { $0.id == heroID }) { return kept }
+        let open = every.filter { pick in
+            if case .set(let set) = pick, set.isAboutWords || set == .peopleFirst { return false }
+            return app.isPro || !pick.requiresPro
+        }
+        let fresh = open.filter { $0.id != lastHero }
+        let pool = fresh.isEmpty ? open : fresh
+        return pool.isEmpty ? nil : pool[min(Int(heroDraw * Double(pool.count)), pool.count - 1)]
+    }
 
-    private var filtered: [MotionTemplate] {
-        templates.filter { filter.matches($0) && ($0 != featured || filter != .all) }
+    private func keepHero() {
+        guard heroID == nil, let hero else { return }
+        heroID = hero.id
+        UserDefaults.standard.set(hero.id, forKey: Self.lastHeroKey)
+    }
+
+    private func turnHero() {
+        lastHero = heroID
+        heroDraw = .random(in: 0..<1)
+        heroID = nil
+        keepHero()
     }
 
     var body: some View {
@@ -106,19 +123,22 @@ struct TemplateGalleryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     topRow
-                    weeklyHeader
+                    // These stay put when a tab is chosen, so the tabs don't jump away from the finger.
+                    if !isSearching {
+                        if let hero { heroCard(hero) }
+                        surpriseCard
+                        weekCard
+                    }
+                    weeklyHeader.padding(.top, 8)
                     if templates.isEmpty {
                         // Only if the catalog failed to load: say so instead of a blank screen.
                         ContentUnavailableView("No templates right now", systemImage: "sparkles.rectangle.stack",
                                                description: Text("Close TrendFrame and open it again."))
                             .padding(.top, 40)
                     }
-                    searchField
-                    if isHome { weekCard }
-                    if isHome, let featured { featuredCard(featured) }
-                    if isHome { surpriseCard; newestShelf; wideCard; setsShelf }
-                    // Extra air between the hero and the chips, so the card gets the attention.
-                    filterBar.padding(.top, 8)
+                    if Self.showsSearch { searchField }
+                    tabBar
+                    if isHome { newestShelf; wideCard; setsShelf; singlesHeading }
                     LazyVGrid(columns: columns, spacing: 24) {
                         ForEach(listed) { pick in
                             NavigationLink(value: Route.look(pick, listed)) {
@@ -158,6 +178,7 @@ struct TemplateGalleryView: View {
                 SurpriseView(maker: which == .week ? weekly : surprise).environment(app).environment(finishCoordinator)
             }
             // Other photos of the week on each visit, but not on each change of tab.
+            .onAppear { keepHero() }
             .task { if weekly.recent.isEmpty { await weekly.turnCard(asked: false) } else { await weekly.peek() } }
             .sheet(isPresented: $showPaywall) {
                 PaywallView().environment(app)
@@ -175,6 +196,7 @@ struct TemplateGalleryView: View {
             case .active: photoSession.resume(); weekly.resume(); surprise.resume()
                 let isNewVisit = wasAway && opened == nil
                 wasAway = false
+                if isNewVisit, path.isEmpty { turnHero() }
                 Task { if isNewVisit { await weekly.turnCard(asked: false) } else { await weekly.peek() } }
             default: break
             }
@@ -291,15 +313,17 @@ struct TemplateGalleryView: View {
         }
     }
 
-    private func featuredCard(_ featured: MotionTemplate) -> some View {
-        NavigationLink(value: Route.look(.one(featured), templates.map(TemplatePick.one))) {
+    private func heroCard(_ pick: TemplatePick) -> some View {
+        // The samples of photo sets are brighter, with white prints right behind the title.
+        let isSet = if case .set = pick { true } else { false }
+        return NavigationLink(value: Route.look(pick, every)) {
             VStack(alignment: .leading, spacing: 16) {
                 // The title and its line sit together, so they read as one caption.
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(featured.name)
+                    Text(pick.title)
                         .font(.display(.largeTitle))
                         .minimumScaleFactor(0.8)
-                    Text(featured.tagline)
+                    Text(pick.line)
                         .font(.subheadline)
                         .opacity(0.9)
                         .lineLimit(2)
@@ -318,10 +342,10 @@ struct TemplateGalleryView: View {
             .frame(maxWidth: .infinity, minHeight: 340, alignment: .bottomLeading)
             .background {
                 ZStack {
-                    MotionPreview(image: ArtworkCache.image(for: featured), config: featured.modelConfig)
+                    heroPicture(pick)
                     LinearGradient(
                         stops: [.init(color: .clear, location: 0.2),
-                                .init(color: .black.opacity(0.35), location: 0.55),
+                                .init(color: .black.opacity(isSet ? 0.6 : 0.35), location: 0.55),
                                 .init(color: .black.opacity(0.88), location: 1)],
                         startPoint: .top,
                         endPoint: .bottom
@@ -329,17 +353,38 @@ struct TemplateGalleryView: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if featured.requiresPro, !app.isPro { ProLockChip().padding(16) }
+                if pick.requiresPro, !app.isPro { ProLockChip().padding(16) }
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
-            
         }
         .buttonStyle(PressableButtonStyle(scale: 0.98))
         .simultaneousGesture(TapGesture().onEnded { tapHaptic() })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(featured.requiresPro && !app.isPro ? "Locked, Pro only. " : "")Featured, trending: \(featured.name). \(featured.tagline).")
+        .accessibilityLabel("\(pick.requiresPro && !app.isPro ? "Locked, Pro only. " : "")Template to try: \(pick.title). \(pick.line)")
         .accessibilityAddTraits(.isButton)
+        // A new template is a new card: its motion starts from the beginning.
+        .id(pick.id)
+    }
+
+    @ViewBuilder private func heroPicture(_ pick: TemplatePick) -> some View {
+        switch pick {
+        case .one(let template): MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
+        case .set(let set):
+            Color.black
+                .overlay { if let cover = set.cover { Image(uiImage: cover).resizable().scaledToFill() } }
+                .overlay { if !reduceMotion, UIAccessibility.isVideoAutoplayEnabled, path.isEmpty, opened == nil, let sample = set.sampleURL { LoopingPlayerView(url: sample).allowsHitTesting(false) } }
+                .clipped()
+        }
+    }
+
+    /// Over the templates that move a single photo, so they don't run on from the photo sets.
+    private var singlesHeading: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("One photo").font(.display(.title2)).accessibilityAddTraits(.isHeader)
+            Text("Make a single photo move").font(.footnote).foregroundStyle(Color.muted)
+        }
+        .padding(.top, 8)
     }
 
     /// The designs for several photos, side by side.
@@ -470,7 +515,8 @@ struct TemplateGalleryView: View {
         .accessibilityElement(children: .ignore).accessibilityLabel("Recap, also wide, 16 by 9").accessibilityAddTraits(.isButton)
     }
 
-    private var filterBar: some View {
+    /// LineCut's tabs: what the templates are made from, and the ones kept.
+    private var tabBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 ForEach(Filter.allCases) { item in
@@ -485,15 +531,13 @@ struct TemplateGalleryView: View {
                             .foregroundStyle(filter == item ? Color.onBrand : .primary)
                             .background {
                                 if filter == item {
-                                    // A solid brass chip: the chosen filter is obvious at a glance.
-                                    RoundedRectangle(cornerRadius: Radius.control)
-                                        .fill(Color.brandFill)
-                                        .matchedGeometryEffect(id: "pill", in: filterPill)
+                                    // Solid brass: the chosen tab is obvious at a glance.
+                                    Capsule().fill(Color.brandFill).matchedGeometryEffect(id: "pill", in: filterPill)
                                 } else {
-                                    RoundedRectangle(cornerRadius: Radius.control).fill(Color.lift)
+                                    Capsule().fill(Color.surface).overlay { Capsule().strokeBorder(Color.hairline, lineWidth: 1) }
                                 }
                             }
-                            .contentShape(.rect(cornerRadius: Radius.control))
+                            .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(filter == item ? .isSelected : [])

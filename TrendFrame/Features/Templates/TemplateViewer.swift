@@ -7,6 +7,8 @@ enum TemplatePick: Hashable, Identifiable {
 
     var id: String { switch self { case .one(let template): template.id; case .set(let set): set.templateID } }
     var title: String { switch self { case .one(let template): template.name; case .set(let set): set.title } }
+    /// The line under the name, as a sentence.
+    var line: String { switch self { case .one(let template): template.tagline; case .set(let set): set.detail } }
     var most: Int { switch self { case .one: 1; case .set(let set): set.most } }
     var seconds: Int { switch self { case .one(let template): Int(template.modelConfig.durationSeconds.rounded()); case .set(let set): set.seconds } }
     var count: String { switch self { case .one: "1 photo"; case .set(let set): set.count } }
