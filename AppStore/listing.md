@@ -34,6 +34,8 @@ Support URL: https://magsystech.com/trendframe/support (publish the page before 
 
 ## Screenshots, in order
 
+The finished pictures are in `AppStore/screenshots`, in both iPhone sizes.
+
 1. A finished video on the result screen (the result, not the welcome screens).
 2. The template gallery.
 3. A template with the user's photo framed and a look chosen.

@@ -34,5 +34,6 @@ Last tested December 26, 2026, on the iPhone 18 Pro simulator.
       com.magsystech2.trendframe.pro.weekly, .monthly and .yearly
 - [ ] Copy the text from `AppStore/listing.md`, and add the copyright line and age rating.
 - [ ] App Privacy: Data Not Collected.
-- [ ] Make the five screenshots listed in `AppStore/listing.md`.
+- [x] Make the five screenshots listed in `AppStore/listing.md`.
+- [ ] Upload them from `AppStore/screenshots`: the large set for the largest iPhone size, the medium set for the 1206 x 2622 size.
 - [ ] Run `git lfs pull`, archive in Xcode, upload, and try the build in TestFlight before submitting.
