@@ -13,7 +13,7 @@ SwiftUI · Swift Concurrency · SwiftData · iOS 17+ · no third-party code · o
 4. Press **⌘R**.
 
 Signing: the Simulator needs no team. To run on a real iPhone, pick your team under
-*Target → Signing & Capabilities* and change the bundle id (`com.example.TrendFrame`).
+*Target → Signing & Capabilities* and keep the registered bundle ID (`com.magsystech2.trendframe`).
 
 From the command line (run in this folder; use any simulator name from `xcrun simctl list devices`):
 
@@ -23,7 +23,7 @@ xcodebuild -project TrendFrame.xcodeproj -scheme TrendFrame \
 xcrun simctl boot "iPhone 16 Pro"
 open -a Simulator
 xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/TrendFrame.app
-xcrun simctl launch booted com.example.TrendFrame
+xcrun simctl launch booted com.magsystech2.trendframe
 ```
 
 ### Things to try
