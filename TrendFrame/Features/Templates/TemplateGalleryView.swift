@@ -33,6 +33,7 @@ struct TemplateGalleryView: View {
     @State private var search = ""
     @FocusState private var searching: Bool
     @State private var path: [Route] = []
+    @Environment(\.colorScheme) private var scheme
     @State private var weekly = SurpriseMaker(week: true)
     @State private var wasAway = false
     @State private var surprise = SurpriseMaker()
@@ -57,6 +58,7 @@ struct TemplateGalleryView: View {
         case wideRecap
     }
     private enum Opened: Int, Identifiable { case week, surprise; var id: Int { rawValue } }
+    private var isLooking: Bool { if case .look = path.last { true } else { false } }
 
     /// The newest designs, shown larger.
     private static let newest: [PhotoSet] = [.peopleFirst, .oneDay, .threeWords]
@@ -81,7 +83,9 @@ struct TemplateGalleryView: View {
 
     /// The shelf's cards widen with the text, so their names stay whole.
     @ScaledMetric(relativeTo: .headline) private var shelfWidth = 132.0
-    private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
+    /// Two columns cut the names short at the largest text sizes. There each template has the whole width, with a smaller picture.
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 16), count: textSize.isAccessibilitySize ? 1 : 2) }
+    private var pictureWidth: CGFloat? { textSize.isAccessibilitySize ? 220 : nil }
 
     /// The catalog can be replaced by a newer download while the app is open. Reading its
     /// `revision` here makes the gallery redraw when that happens.
@@ -144,8 +148,8 @@ struct TemplateGalleryView: View {
                         ForEach(listed) { pick in
                             NavigationLink(value: Route.look(pick, listed)) {
                                 switch pick {
-                                case .one(let template): TemplateCardView(template: template)
-                                case .set(let set): PhotoSetCard(set: set)
+                                case .one(let template): TemplateCardView(template: template, pictureWidth: pictureWidth)
+                                case .set(let set): PhotoSetCard(set: set, pictureWidth: pictureWidth)
                                 }
                             }
                             .buttonStyle(PressableButtonStyle())
@@ -176,7 +180,7 @@ struct TemplateGalleryView: View {
                 }
             }
             .fullScreenCover(item: $opened, onDismiss: { weekly.close(); if wasSurprise { wasSurprise = false; surprise.close() }; Task { await weekly.peek() } }) { which in
-                SurpriseView(maker: which == .week ? weekly : surprise).environment(app).environment(finishCoordinator)
+                SurpriseView(maker: which == .week ? weekly : surprise, around: scheme).environment(app).environment(finishCoordinator)
             }
             // Other photos of the week on each visit, but not on each change of tab.
             .onAppear { keepHero() }
@@ -185,6 +189,8 @@ struct TemplateGalleryView: View {
                 PaywallView().environment(app)
             }
         }
+        // Nothing over a template but its own controls. In the light look the clock would be black on black.
+        .statusBarHidden(isLooking)
         // The fixes draw on the GPU, which iOS refuses in the background: they stop quietly there
         // and run again on return. Only `.background` suspends, never `.inactive` (Notification
         // Center and the app switcher cause that, and nothing is lost by carrying on).
@@ -368,10 +374,9 @@ struct TemplateGalleryView: View {
             .contentShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
         }
         .buttonStyle(PressableButtonStyle(scale: 0.98))
-        .simultaneousGesture(TapGesture().onEnded { tapHaptic() })
-        .accessibilityElement(children: .ignore)
+        // Named before the gesture: named after it, VoiceOver finds the card twice, once with every word on it.
         .accessibilityLabel("\(pick.requiresPro && !app.isPro ? "Locked, Pro only. " : "")Template to try: \(pick.title). \(pick.line)")
-        .accessibilityAddTraits(.isButton)
+        .simultaneousGesture(TapGesture().onEnded { tapHaptic() })
         // A new template is a new card: its motion starts from the beginning.
         .id(pick.id)
     }
@@ -475,7 +480,7 @@ struct TemplateGalleryView: View {
             }
             .cardSurface()
         }
-        .buttonStyle(PressableButtonStyle(scale: 0.98)).accessibilityElement(children: .combine)
+        .buttonStyle(PressableButtonStyle(scale: 0.98))
         .overlay(alignment: .topTrailing) {
             if weekly.hasMore {
                 Button { tapHaptic(); Task { await weekly.turnCard(asked: true) } } label: {
@@ -505,7 +510,7 @@ struct TemplateGalleryView: View {
             .multilineTextAlignment(.leading)
             .cardSurface()
         }
-        .buttonStyle(PressableButtonStyle(scale: 0.98)).accessibilityElement(children: .combine)
+        .buttonStyle(PressableButtonStyle(scale: 0.98))
     }
 
     private var newestShelf: some View {
@@ -538,7 +543,7 @@ struct TemplateGalleryView: View {
                 .clipShape(.rect(cornerRadius: Radius.hero)).contentShape(.rect(cornerRadius: Radius.hero))
         }
         .buttonStyle(PressableButtonStyle(scale: 0.98))
-        .accessibilityElement(children: .ignore).accessibilityLabel("Recap, also wide, 16 by 9").accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Recap, also wide, 16 by 9")
     }
 
     /// LineCut's tabs: what the templates are made from, and the ones kept.

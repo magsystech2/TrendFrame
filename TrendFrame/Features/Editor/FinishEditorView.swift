@@ -94,10 +94,10 @@ private struct FinishEditorContent: View {
         .background(Color.paper.ignoresSafeArea())
         .interactiveDismissDisabled(model.hasChanges)
         .task { await model.load() }
-        .confirmationDialog("Discard changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+        .popup { $0.alert("Discard changes?", isPresented: $confirmsDiscard) {
             Button("Discard Changes", role: .destructive) { dismiss() }
             Button("Keep Editing", role: .cancel) {}
-        }
+        } message: { Text("The clip goes back to how it was before you opened the editor.") } }
         .sensoryFeedback(.selection, trigger: model.selectionTick) { _, _ in app.hapticsEnabled }
         .onChange(of: isTyping) { _, typing in typingChanged(typing) }
         .onChange(of: model.restTime) { _, rest in

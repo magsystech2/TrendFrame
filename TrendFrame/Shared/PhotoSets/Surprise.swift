@@ -20,14 +20,14 @@ enum Surprise {
 
     /// The best days first. Lately, this day in another year, and favorites count for more.
     static func moments(_ photos: [Photo], hidden: Set<String> = [], now: Date = .now, calendar: Calendar = .current) -> [Moment] {
-        let shown = photos.filter { !hidden.contains($0.id) && $0.date <= now }.sorted { $0.date < $1.date }
-        let days = Dictionary(grouping: shown) { photo in
+        let taken = photos.filter { $0.date <= now }.sorted { $0.date < $1.date }
+        let days = Dictionary(grouping: taken) { photo in
             let day = calendar.startOfDay(for: photo.date)
             // Sunday joins the Saturday before it.
             return calendar.component(.weekday, from: day) == 1 ? calendar.date(byAdding: .day, value: -1, to: day) ?? day : day
         }
         return days.values.compactMap { all -> (Moment, Double)? in
-            let kept = withoutBursts(all)
+            let kept = withoutBursts(all, hidden: hidden)
             guard kept.count >= fewest, let first = kept.first, let last = kept.last else { return nil }
             let ago = calendar.dateComponents([.day], from: calendar.startOfDay(for: last.date), to: calendar.startOfDay(for: now)).day ?? 0
             var score = Double(min(kept.count, 20) + 4 * min(kept.count(where: \.favorite), 5))
@@ -41,7 +41,7 @@ enum Surprise {
     /// The last seven days together, if there is enough to show.
     static func week(_ photos: [Photo], hidden: Set<String> = [], now: Date = .now, calendar: Calendar = .current) -> Moment? {
         guard let from = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) else { return nil }
-        let kept = withoutBursts(photos.filter { !hidden.contains($0.id) && $0.date >= from && $0.date <= now }.sorted { $0.date < $1.date })
+        let kept = withoutBursts(photos.filter { $0.date >= from && $0.date <= now }.sorted { $0.date < $1.date }, hidden: hidden)
         return kept.count < fewest ? nil : Moment(title: "This week", photos: kept)
     }
 
@@ -56,15 +56,15 @@ enum Surprise {
         return ids.filter(few.contains)
     }
 
-    /// One photo from each burst, a favorite if there is one.
-    static func withoutBursts(_ photos: [Photo]) -> [Photo] {
+    /// One photo from each burst, a favorite if there is one. A burst with a hidden photo is left out whole, or the day would come back with its near copies.
+    static func withoutBursts(_ photos: [Photo], hidden: Set<String> = []) -> [Photo] {
         var kept: [Photo] = []
         for photo in photos {
             if let last = kept.last, photo.date.timeIntervalSince(last.date) < 10 {
-                if photo.favorite && !last.favorite { kept[kept.count - 1] = photo }
+                if !hidden.contains(last.id), hidden.contains(photo.id) || photo.favorite && !last.favorite { kept[kept.count - 1] = photo }
             } else { kept.append(photo) }
         }
-        return kept
+        return kept.filter { !hidden.contains($0.id) }
     }
 
     /// Whole years since, when it is this same day.

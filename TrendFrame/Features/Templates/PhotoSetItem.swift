@@ -130,9 +130,12 @@ struct PhotoSetItem: Identifiable, Sendable {
 /// A design in the gallery: its cover, name, and how many photos it takes.
 struct PhotoSetCard: View {
     let set: PhotoSet
+    /// Set where the words need more room than the picture.
+    var pictureWidth: CGFloat?
     /// The sample plays only while the card is on screen.
     @State private var isShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -145,14 +148,16 @@ struct PhotoSetCard: View {
                         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                .frame(maxWidth: pictureWidth)
             VStack(alignment: .leading, spacing: 2) {
                 Text(set.title).font(.display(.headline)).foregroundStyle(.primary)
                 Text(set.detail).font(.caption).foregroundStyle(Color.muted)
                 Text("\(set.count) · \(set.seconds)s").font(.caption).monospacedDigit().foregroundStyle(Color.muted)
             }
-            .lineLimit(2)
+            .lineLimit(textSize.isAccessibilitySize ? nil : 2)
             .padding(.horizontal, 2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { isShown = true }
         .onDisappear { isShown = false }
         .contentShape(Rectangle())

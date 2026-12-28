@@ -222,7 +222,6 @@ struct AIStudioView: View {
         }
         .buttonStyle(PressableButtonStyle())
         .foregroundStyle(.primary)
-        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 

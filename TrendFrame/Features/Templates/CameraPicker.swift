@@ -71,7 +71,7 @@ struct CameraPage: View {
             PrimaryButton(title: "Open Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }
-            Button("Close") { dismiss() }.frame(minHeight: 44)
+            Button { dismiss() } label: { Text("Close").frame(minWidth: 88, minHeight: 44).contentShape(Rectangle()) }
         }
         .background(Color.paper)
     }

@@ -105,11 +105,12 @@ struct ClipDetailView: View {
             }
             .keyboardShortcut(.defaultAction)
         } }
-        .confirmationDialog("Delete this clip?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .popup { $0.alert("Delete this clip?", isPresented: $confirmDelete) {
             Button("Delete Clip", role: .destructive, action: delete)
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The video is removed from TrendFrame. Copies saved to Photos stay.")
-        }
+        } }
         .clipEditor(for: clip, launch: $editLaunch)
         .task {
             // History's "Edit…": open the editor once the push has settled, not during it.

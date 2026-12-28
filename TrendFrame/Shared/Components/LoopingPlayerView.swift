@@ -368,7 +368,12 @@ final class LoopingPlayback {
     static var loopMode = LoopMode.looper
 
     let url: URL
-    let player = AVQueuePlayer()
+    /// Without the system's own choice of captions, which it can draw over a muted video.
+    let player: AVQueuePlayer = {
+        let player = AVQueuePlayer()
+        player.appliesMediaSelectionCriteriaAutomatically = false
+        return player
+    }()
     let videoComposition: AVVideoComposition?
     private(set) var looper: AVPlayerLooper?
     /// The fallback's one item.

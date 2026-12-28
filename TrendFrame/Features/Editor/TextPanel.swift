@@ -259,13 +259,12 @@ struct TextPanel: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     if model.hasFreePlacement {
-                        Button("Reset") {
+                        Button {
                             withAnimation(animation) { model.resetPlacement() }
                             onPositionPicked()
+                        } label: {
+                            Text("Reset").font(.footnote.weight(.semibold)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                         }
-                        .font(.footnote.weight(.semibold))
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
                         .accessibilityHint("Puts the text back at its position and size")
                     }
                 }

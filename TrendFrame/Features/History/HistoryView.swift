@@ -82,19 +82,19 @@ struct HistoryView: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: clips.count)
         // Deleting erases the only copy unless it was saved to Photos, so always ask first.
-        .confirmationDialog(
+        .popup { $0.alert(
             "Delete this clip?",
             isPresented: Binding(
                 get: { pendingDeletion != nil },
                 set: { if !$0 { pendingDeletion = nil } }
             ),
-            titleVisibility: .visible,
             presenting: pendingDeletion
         ) { clip in
             Button("Delete Clip", role: .destructive) { delete(clip) }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("The video is removed from TrendFrame. Copies saved to Photos stay.")
-        }
+        } }
     }
 
     private struct DayGroup: Identifiable {
@@ -159,6 +159,7 @@ private struct ClipGridItem: View {
             Button(role: .destructive, action: onDelete) {
                 Label("Delete…", systemImage: "trash")
             }
+            .tint(.red) // or the trash can is brass beside red words
         }
     }
 }

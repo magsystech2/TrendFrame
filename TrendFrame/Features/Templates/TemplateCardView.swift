@@ -3,7 +3,10 @@ import SwiftUI
 /// Grid card: animated 9:16 thumbnail with its badge, then the name and length.
 struct TemplateCardView: View {
     let template: MotionTemplate
+    /// Set where the words need more room than the picture.
+    var pictureWidth: CGFloat?
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// Seen but not usable until the user subscribes.
     private var isLocked: Bool { template.requiresPro && !app.isPro }
@@ -25,6 +28,7 @@ struct TemplateCardView: View {
                     if isLocked, template.primaryBadge != .earlyAccess { ProLockChip().padding(10) }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                .frame(maxWidth: pictureWidth)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(template.name)
@@ -33,7 +37,7 @@ struct TemplateCardView: View {
                 Text(template.tagline)
                     .font(.caption)
                     .foregroundStyle(Color.muted)
-                    .lineLimit(1)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 1)
                 Text("\(seconds)s")
                     .font(.caption)
                     .monospacedDigit()
@@ -42,6 +46,7 @@ struct TemplateCardView: View {
             }
             .padding(.horizontal, 2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)

@@ -16,6 +16,8 @@ struct GenerationProgressView: View {
     var light = false
     /// The photo's print context, so the card draws Old photo's marks as the export will.
     var print: PrintContext = .none
+    /// Set for a design with several photos.
+    var set: PhotoSetJob?
     let onCancel: () -> Void
 
     /// `photo` as `FinishedMotionPreview` draws it, when the template screen hasn't made it already.
@@ -48,7 +50,7 @@ struct GenerationProgressView: View {
                         .monospacedDigit()
                         .contentTransition(.numericText(value: progress))
                         .animation(.snappy, value: Int(progress * 100))
-                    Text(stage.title)
+                    Text(stage.title(for: set))
                         .font(.headline)
                         .foregroundStyle(Color.muted)
                         .id(stage)
@@ -64,7 +66,7 @@ struct GenerationProgressView: View {
             .padding(.vertical, 12)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Generating video, \(Int(progress * 100)) percent. \(stage.title)")
+        .accessibilityLabel("Generating video, \(Int(progress * 100)) percent. \(stage.title(for: set))")
     }
 
     /// The card needs the export's own renderer: a look or film is on, or the template is a scene.
@@ -130,7 +132,7 @@ struct GenerationProgressView: View {
                         }
                     }
                     .frame(width: 22)
-                    Text(item.title)
+                    Text(item.title(for: set))
                         .font(.subheadline.weight(current ? .semibold : .regular))
                         .foregroundStyle(done || current ? Color.ink : Color.muted)
                 }
