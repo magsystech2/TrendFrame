@@ -300,7 +300,7 @@ private struct FinishEditorContent: View {
     private func roundButton(_ symbol: String, label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.body.weight(.semibold))
+                .font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .foregroundStyle(isOn ? Color.onBrand : Color.ink)
                 .frame(width: 44, height: 44)
                 .background(isOn ? Color.brandFill : Color.lift, in: Circle())

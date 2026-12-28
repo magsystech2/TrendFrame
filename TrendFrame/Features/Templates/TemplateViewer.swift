@@ -128,11 +128,10 @@ struct TemplateViewer: View {
         }
         .accessibilityHidden(true)
         .background(Color.black.ignoresSafeArea())
-        // Keeps the counter readable over a bright picture.
+        // Keeps the clock and the Back button readable over a bright picture.
         .overlay(alignment: .top) { LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom).frame(height: 110).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
         .overlay(alignment: .bottom) { controls }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { Text("\(place) of \(all.count)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.white) } }
         .toolbar(.hidden, for: .tabBar)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -164,7 +163,8 @@ struct TemplateViewer: View {
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(now.title).font(.display(.title))
-                    Text("\(now.count), \(now.seconds) seconds").font(.subheadline).opacity(0.9)
+                    // Which one it is stays down here: in the top corner it covered the titles in some pictures.
+                    Text("\(now.count), \(now.seconds) seconds\(all.count > 1 ? " · \(place)\u{00A0}of\u{00A0}\(all.count)" : "")").font(.subheadline).monospacedDigit().opacity(0.9)
                 }
                 .foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 4)
                 .accessibilityElement(children: .combine)

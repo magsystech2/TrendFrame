@@ -35,7 +35,7 @@ xcrun simctl launch booted com.magsystech2.trendframe
 | Frame the photo | On the template screen, drag the preview to move your photo and pinch to zoom before you generate. **Reset** (top right of the preview) goes back to the automatic crop. A vertical drag that starts on the preview moves the photo, so scroll the page from anywhere else |
 | Free and Pro templates | 4 templates are free (Instant Print, Orbit, Glow Up, The Reveal). The other 12 show a lock: you can open one and watch its preview, but **Unlock with Pro** replaces the photo buttons until you subscribe. Set `is_free` in `templates.json` to change which are free. Settings → Developer → *Simulate Pro* off shows the free view |
 | AI Studio | Hidden for launch: there is no AI tab. The simulated studio (photo + prompt; `AIPromptMatcher` picks the closest template and the on-device renderer makes the clip) is still in the code: set `AIStudioAvailability.isLive = true` to bring the tab back once it is real AI |
-| Paywall plans | Weekly **$4.99 with a 3-day free trial** (selected first), Monthly $9.99, Yearly $49.99 (BEST VALUE). Real subscriptions through StoreKit 2 (`PurchaseStore`): the paywall shows the App Store's own prices and trial, buys, restores, and keeps Pro in step with renewals and refunds. Product ids are `com.magsystech2.trendframe.pro.{weekly,monthly,yearly}`; create the same three in App Store Connect (one subscription group, a 3-day free introductory offer on weekly). To test in Xcode, run the TrendFrame scheme: it uses `TrendFrame.storekit` (if Xcode doesn't pick it up, set it under Scheme → Run → Options → StoreKit Configuration). Debug builds with no StoreKit products fall back to a demo purchase; release builds never do. |
+| Paywall plans | Weekly **$2.49 with a 3-day free trial** (selected first), Monthly $4.99, Yearly $24.99 (BEST VALUE). Real subscriptions through StoreKit 2 (`PurchaseStore`): the paywall shows the App Store's own prices and trial, buys, restores, and keeps Pro in step with renewals and refunds. Product ids are `com.magsystech2.trendframe.pro.{weekly,monthly,yearly}`; create the same three in App Store Connect (one subscription group, a 3-day free introductory offer on weekly). To test in Xcode, run the TrendFrame scheme: it uses `TrendFrame.storekit` (if Xcode doesn't pick it up, set it under Scheme → Run → Options → StoreKit Configuration). Debug builds with no StoreKit products fall back to a demo purchase; release builds never do. |
 | Remote templates | The gallery can change without an App Store update. On launch (at most once an hour) the app downloads `catalog/v2/templates.json` from this repo's `main` branch (`CatalogStore.remoteURL`), checks it, saves it on the phone and swaps it in. Offline, or if the file is missing or broken, the app keeps the last good download, or the catalog bundled in the app. A downloaded file is ignored unless it has at least 6 usable templates and one free one. The file may announce the next drop with `next_refresh`, and the countdown follows it; otherwise it counts to Monday 00:00. Nothing about the person is sent: it is one plain GET. |
 | Same photo, new template | Go back and open another template. Your photo comes with you; the circle button next to Generate changes it |
 | Template specs | Open any template: its motion, length, intensity, what it's best for and its effects sit under the name |
@@ -69,8 +69,8 @@ TrendFrame/
 │  ├─ PhotoSets/             LineCut's 15 designs for several photos: the designs, their drawing and the video writer
 │  ├─ Resources/             templates.json: the 16 templates and their model_config; retired-templates.json: ones older clips still use; TemplateSamples/ and PhotoSets/: gallery clips
 │  ├─ Components/            MotionPreview, SafeZoneOverlay, LoopingPlayerView, ShareRow, design system
-│  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, SamplePhoto, SampleArtwork, ImageLoader, ClipStorage
-└─ Assets.xcassets           App icon + accent color
+│  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, GPUFrameRenderer, SamplePhoto, SampleArtwork, ImageLoader, ClipStorage
+└─ Assets.xcassets           App icon, two more to test in the App Store (AppIconPhotoDrop, AppIconClapperboard) + accent color
 ```
 
 - **Photo sets are code.** `PhotoSet` lists 15 designs from LineCut (Photo dump, Recap, One day, Big words…): which
@@ -81,7 +81,7 @@ TrendFrame/
   shows its middle, a clip that is too short holds its last picture, and its sound is off unless you keep it.
 - **From LineCut.** *From this week* and *Surprise me* (`Features/Surprise`, `PhotoSets/Surprise.swift`) choose good photos with
   Vision on the phone and make a video of them. They are the only parts that read the photo library, and they ask only when
-  opened. Grain and Light (`FilmFinish.swift`), wide 16:9 sets (`PhotoSet.suitsWide`), your own music (`MusicCard.swift`),
+  opened. Grain and Light (`FilmFinish.swift`), wide 16:9 sets (`PhotoSet.suitsWide`), fourteen built-in tunes (`Tune.swift`) or your own music (`MusicCard.swift`),
   photo fixes in a set (`PhotoLook.swift`), *Pick for me* (`PhotoSet.arrangement`), favorites and the full-screen
   swipe viewer (`TemplateViewer.swift`) come from there too. Both apps have their own copy.
 - **Templates are data.** `Shared/Resources/templates.json` holds 16 templates. Each has a `model_config` in the
@@ -97,14 +97,15 @@ TrendFrame/
   use the spec's plain `zoom 1.0`. Beat templates run a whole number of beats exactly on their `bpm`.
 - **Layered scenes.** 11 templates have a `scene` in their `model_config`. `SubjectLayers` cuts the subject out on the
   phone with Vision and paints in the background behind it; `SceneComposer` then moves the two apart, puts a word
-  between them, or lays the photo out as a print, a photo strip or a contact sheet. Only `CGFrameRenderer` draws them, so
-  use `TemplateSample` (gallery) or `FinishedMotionPreview` (the user's photo), never `MotionPreview`. A photo with no
+  between them, or lays the photo out as a print, a photo strip or a contact sheet. `CGFrameRenderer` and `GPUFrameRenderer`
+  draw them, the live `MotionPreview` doesn't: use `TemplateSample` (gallery) or `FinishedMotionPreview` (the user's photo). A photo with no
   clear subject gets a plain camera move. Vision can't cut subjects out in the Simulator: check those on an iPhone. The
   gallery plays `tpl-<id>.mp4` with its still `tpl-<id>.jpg`; render both again when a scene changes.
 - **Fast exports.** Fixed color looks, the clarity version of the photo and the focus-pull blur are made once per
-  clip, wide-color camera photos are converted to 8-bit sRGB once instead of on every frame, and frames are drawn on
-  several cores at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–2.0 s at 1080p, and about
-  11 s at 4K for the heaviest templates.
+  clip, wide-color camera photos are converted to 8-bit sRGB once instead of on every frame, and the GPU draws the
+  frames (`GPUFrameRenderer`). When it can't, as in the background or the Simulator, `CGFrameRenderer` draws the same
+  picture on several cores at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–0.8 s at 1080p
+  and 1.6–2.4 s at 4K, where the heaviest templates took about 11 s on the processor. The encoder sets the pace now.
 - **The mock pipeline makes real videos.** `MockGenerationService` runs on the phone, with no upload, queue or
   added wait: `VideoRenderer` encodes an actual H.264 MP4: aspect-fill crop to 9:16, the template's
   motion and effects, and a watermark on the free plan, placed inside the safe zone so TikTok's buttons don't cover it.
@@ -199,7 +200,8 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
   byte-identical to the converted one), and a Mac test program runs it end to end.
 
 **Not tested:**
-- A real iPhone: Colorize speed and memory, the GPU-to-CPU fallback, background behavior and export speed.
+- A real iPhone: Colorize speed and memory, the GPU-to-CPU fallback, background behavior and export speed. Drawing a 4K
+  frame on the processor took an iPhone 15 Pro Max about 0.4 s, from a screen recording. On its GPU it isn't timed yet.
 - iOS 17 and iOS 18 at runtime (only the iOS 27.3 Simulator was installed; older versions were checked at compile
   time only).
 - Taking a photo with the camera.

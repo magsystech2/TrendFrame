@@ -74,8 +74,8 @@ enum DrawOp {
     /// Film grain: `GrainTile` repeated over the frame at `tileSize` points, shifted by `offset`.
     case grain(offset: CGPoint, tileSize: Double, alpha: Double, blend: FrameBlend)
 
-    // The steps below are only in the layered scenes (`SceneComposer`). `CGFrameRenderer` alone
-    // draws them: the live preview of a scene shows its frames (see `MotionPreview`).
+    // The steps below are only in the layered scenes (`SceneComposer`). The export's
+    // renderers draw them: the live preview of a scene shows its frames (see `MotionPreview`).
 
     /// One layer of the photo, aspect-filled like `photo`.
     case layer(PhotoLayer, transform: CGAffineTransform, alpha: Double, blend: FrameBlend)

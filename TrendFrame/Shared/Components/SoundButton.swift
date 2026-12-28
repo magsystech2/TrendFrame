@@ -18,12 +18,16 @@ struct SoundButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Sound")
         .accessibilityValue(isOn ? "On" : "Off")
-        .onChange(of: isOn, initial: false) { _, on in Self.listen(on) }
+        .onChange(of: isOn, initial: false) { _, on in
+            // Never two tunes at once.
+            if on { TunePlayer.shared.stop() }
+            Self.listen(on)
+        }
         .onDisappear { if isOn { isOn = false; Self.listen(false) } }
     }
 
     /// Asked for, it is heard even with the silent switch on. Otherwise the user's music plays on.
-    private static func listen(_ on: Bool) {
+    static func listen(_ on: Bool) {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(on ? .playback : .ambient)
         if !on { try? session.setActive(false, options: .notifyOthersOnDeactivation) }

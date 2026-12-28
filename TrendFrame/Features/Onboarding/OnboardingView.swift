@@ -9,39 +9,46 @@ struct OnboardingView: View {
     /// at every text size.
     @State private var controlsHeight: CGFloat = 170
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// What plays above a page's words: one of the app's own samples, so it shows what people get.
+    private enum Art {
+        case set(PhotoSet)
+        case template(id: String)
+    }
+
     private struct Page {
-        /// The template playing behind the page; nil only if the catalog is empty.
-        let template: MotionTemplate?
+        let art: Art
         let title: String
         let body: String
     }
 
     private let pages: [Page] = [
-        Page(template: TemplateCatalog.template(id: "depth") ?? TemplateCatalog.all.first,
-             title: "One photo.\nZero editing.",
-             body: "Pick any photo. TrendFrame turns it into a moving, vertical video in seconds."),
-        Page(template: TemplateCatalog.template(id: "photobooth") ?? TemplateCatalog.all.dropFirst().first
-                ?? TemplateCatalog.all.first,
-             title: "Pick a style.\nShare it.",
-             body: "Add text, music or an old-photo look. Then save your video, or open it in TikTok, Instagram or WhatsApp to post it."),
+        Page(art: .set(.photoDump),
+             title: "Your camera roll,\nnow a reel.",
+             body: "Pick a few photos or clips. TrendFrame makes one video from them, right on your\u{A0}iPhone."),
+        // Instant Print is free, so nobody meets a locked style here.
+        Page(art: .template(id: "instant-print"),
+             title: "Pick a style.\nShare\u{A0}it.",
+             body: "One photo works too. Add text and a tune, then open it in TikTok, Instagram or\u{A0}WhatsApp."),
     ]
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.black.ignoresSafeArea()
+            backdrop.ignoresSafeArea()
 
             TabView(selection: $page) {
                 ForEach(pages.indices, id: \.self) { index in
-                    pageView(pages[index]).tag(index)
+                    pageView(pages[index], isShown: index == page).tag(index)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .ignoresSafeArea()
 
             controls
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
         }
-        // Dark only here, and no status bar over the full-bleed art. Forcing the window's
+        // Dark only here, like the app icon, and no status bar over it. Forcing the window's
         // color scheme instead would flip the tab bar's look mid-fade when onboarding ends.
         .environment(\.colorScheme, .dark)
         .statusBarHidden()
@@ -82,43 +89,86 @@ struct OnboardingView: View {
         .padding(.bottom, 8)
     }
 
-    private func pageView(_ page: Page) -> some View {
+    private func pageView(_ page: Page, isShown: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(page.title)
-                .font(.display(.largeTitle))
-                .minimumScaleFactor(0.7)
-                .accessibilityAddTraits(.isHeader)
-            Text(page.body)
-                .font(.title3)
-                .foregroundStyle(.white.opacity(0.78))
+            card(page.art, isShown: isShown)
+            Group {
+                // With very large words a set line break would leave one of them alone.
+                Text(typeSize.isAccessibilitySize ? page.title.replacingOccurrences(of: "\n", with: " ") : page.title)
+                    .font(.display(.largeTitle))
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                Text(page.body)
+                    .font(.title3)
+                    .foregroundStyle(.white.opacity(0.78))
+            }
+            // The words come first; the card gets the height they leave.
+            .layoutPriority(1)
         }
         .foregroundStyle(.white)
-        // Full-bleed marketing copy over art: grows with text size, but stops
-        // before it would push the headline off screen on small phones.
+        // Grows with text size, but stops before the words would push the headline off
+        // screen on small phones.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 24)
         .padding(.bottom, controlsHeight + 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        // The text respects the safe area; the art runs edge to edge, under the
-        // Dynamic Island and the home indicator.
-        .background {
-            ZStack {
-                if let template = page.template {
-                    TemplateSample(template: template)
-                } else {
-                    LinearGradient(colors: [Color(hex: 0x1A1A1A), Color(hex: 0x8C7047)], startPoint: .top, endPoint: .bottom)
-                }
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.25),
-                        .init(color: .black.opacity(0.7), location: 0.55),
-                        .init(color: .black, location: 1),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+    }
+
+    /// The sample on a card, like the front photo of the app icon's stack. A set of photos has
+    /// the icon's two glass prints behind it; a one-photo style stands alone.
+    private func card(_ art: Art, isShown: Bool) -> some View {
+        GeometryReader { space in
+            // Very large words on a small phone leave no room for a picture worth showing.
+            if space.size.height >= 160 {
+                Color.black
+                    .aspectRatio(9 / 16, contentMode: .fit)
+                    .overlay { film(art, isShown: isShown) }
+                    .clipShape(.rect(cornerRadius: 22, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.22)) }
+                    .background {
+                        if case .set = art {
+                            glassPrint(rim: Color(hex: 0xFFA45C), degrees: -11)
+                            glassPrint(rim: Color(hex: 0x9B5CFF), degrees: 11)
+                        }
+                    }
+                    .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+                    .padding(.vertical, 22)
+                    .frame(width: space.size.width, height: space.size.height)
             }
-            .ignoresSafeArea()
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func film(_ art: Art, isShown: Bool) -> some View {
+        switch art {
+        case .set(let set):
+            // The cover is how the sample opens, so nothing jumps when it starts to play.
+            if let cover = set.cover { Image(uiImage: cover).resizable().scaledToFill() }
+            if !reduceMotion, UIAccessibility.isVideoAutoplayEnabled, let sample = set.sampleURL {
+                LoopingPlayerView(url: sample, isPlaying: isShown)
+            }
+        case .template(let id):
+            if let template = TemplateCatalog.template(id: id) ?? TemplateCatalog.all.first {
+                TemplateSample(template: template, isPlaying: isShown)
+            }
+        }
+    }
+
+    private func glassPrint(rim: Color, degrees: Double) -> some View {
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .fill(LinearGradient(colors: [Color(hex: 0x3A2348), Color(hex: 0x1C1026)], startPoint: .top, endPoint: .bottom))
+            .strokeBorder(LinearGradient(colors: [rim, rim.opacity(0.25)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
+            // A little smaller than the card, so only the sides show.
+            .scaleEffect(0.92)
+            .rotationEffect(.degrees(degrees), anchor: .bottom)
+    }
+
+    /// The app icon's background: near-black aubergine with a warm glow behind the card.
+    private var backdrop: some View {
+        ZStack {
+            LinearGradient(colors: [Color(hex: 0x190B2D), Color(hex: 0x0B0A10)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            EllipticalGradient(colors: [Color(hex: 0x5A1A3A), Color(hex: 0x5A1A3A).opacity(0)],
+                               center: UnitPoint(x: 0.5, y: 0.34), startRadiusFraction: 0, endRadiusFraction: 0.55)
         }
     }
 }

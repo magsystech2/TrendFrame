@@ -9,9 +9,9 @@ import UniformTypeIdentifiers
 ///
 /// This is what makes the mock pipeline feel real: the user gets an actual vertical video
 /// they can post. Every frame is drawn from the same `FrameComposer` steps as the live
-/// preview, so the export matches what the user previewed. When a cloud model is wired in,
-/// the mock service stops calling this and downloads the model's output instead; the
-/// thumbnail helper can stay.
+/// preview, so the export matches what the user previewed. `GPUFrameRenderer` draws them, and
+/// `CGFrameRenderer` when it can't. When a cloud model is wired in, the mock service stops
+/// calling this and downloads the model's output instead; the thumbnail helper can stay.
 enum VideoRenderer {
     struct Settings: Sendable {
         var size: CGSize
@@ -66,6 +66,8 @@ enum VideoRenderer {
                 kCVPixelBufferWidthKey as String: width,
                 kCVPixelBufferHeightKey as String: height,
                 kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+                kCVPixelBufferMetalCompatibilityKey as String: true,
+                kCVPixelBufferIOSurfacePropertiesKey as String: [String: String](),
             ]
         )
         writer.add(input)
@@ -80,27 +82,39 @@ enum VideoRenderer {
         // The template's color grade (and any focus-pull blur) is the same on every frame:
         // apply it to the photo once.
         let photo = CGFrameRenderer.prepare(image, config: config, frameSize: settings.size)
-        // Frames are drawn on several cores at once and handed to the encoder in order. A 4K
-        // frame is 33 MB, so fewer of those are in flight at a time.
+        // The GPU draws the frames. The few it can't, or refuses because the app is in the
+        // background, are drawn on the processor: the same picture, only slower.
+        let gpu = watermark == nil ? GPUFrameRenderer(photo, size: settings.size) : nil
+        // Several frames are drawn at once and handed to the encoder in order. A 4K frame is
+        // 33 MB, so fewer of those are in flight at a time.
         let inFlight = max(1, min(ProcessInfo.processInfo.activeProcessorCount, width * height > 4_000_000 ? 3 : 6))
 
         do {
             try await withThrowingTaskGroup(of: DrawnFrame.self) { group in
                 var started = 0, appended = 0
+                // The GPU draws faster than the encoder works, and every frame waiting there takes
+                // memory, so only this many exist at a time.
+                var mostFrames = inFlight + 1
                 var drawn: [Int: CVPixelBuffer] = [:]
                 while appended < frameCount {
                     try Task.checkCancellation()
                     while started < frameCount, started - appended < inFlight {
                         guard let pool = adaptor.pixelBufferPool else { throw RenderError.noPixelBuffer }
-                        var buffer: CVPixelBuffer?
-                        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-                        guard let buffer else { throw RenderError.noPixelBuffer }
+                        // While frames are under way, the encoder gets those first.
+                        let isWaiting = started == appended
+                        guard let buffer = try await emptyFrame(from: pool, most: &mostFrames, waits: isWaiting) else {
+                            guard isWaiting else { break }
+                            throw RenderError.noPixelBuffer
+                        }
                         let frame = DrawnFrame(index: started, buffer: buffer)
                         // Frame times run over 0..<1, like the preview's loop, so templates that
                         // loop (orbit, pulse, breathe) repeat without a doubled frame.
                         let t = Double(started) / Double(frameCount)
                         group.addTask {
                             try Task.checkCancellation()
+                            if let gpu, await gpu.draw(FrameComposer.ops(for: config, at: t, size: settings.size, info: photo.info), into: frame.buffer) {
+                                return frame
+                            }
                             drawPixelBuffer(frame.buffer, photo: photo, config: config, at: t,
                                             size: settings.size, watermark: watermark)
                             return frame
@@ -139,6 +153,23 @@ enum VideoRenderer {
         guard writer.status == .completed else {
             throw RenderError.writerFailed(writer.error?.localizedDescription ?? "finish")
         }
+    }
+
+    /// An empty frame for the encoder. Nil when there are `most` already, or with `waits`, only
+    /// when there's no memory left: then it waits for the encoder to give one back.
+    private static func emptyFrame(from pool: CVPixelBufferPool, most: inout Int, waits: Bool) async throws -> CVPixelBuffer? {
+        var frame: CVPixelBuffer?
+        for _ in 0..<100 {
+            let limit = [kCVPixelBufferPoolAllocationThresholdKey: most] as CFDictionary
+            let result = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil, pool, limit, &frame)
+            guard result == kCVReturnWouldExceedAllocationThreshold else { return frame }
+            guard waits else { return nil }
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        // None came back for a fifth of a second: this encoder needs more of them to go on.
+        most += 1
+        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &frame)
+        return frame
     }
 
     /// Draws one frame straight into an encoder buffer.

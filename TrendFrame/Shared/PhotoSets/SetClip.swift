@@ -45,18 +45,25 @@ struct SetClip: Sendable {
 /// Hands out a clip's pictures in order, upright, in standard color, and no larger than needed.
 /// A clip that ends too soon holds its last picture.
 final class SetClipFrames {
-    private let reader: AVAssetReader
-    private let output: AVAssetReaderVideoCompositionOutput
+    private let asset: AVURLAsset
+    private let track: AVAssetTrack
+    private let composition: AVMutableVideoComposition
     private let start: Double
+    private let end: Double
+    /// Where reading starts: at first, or again after it stopped.
+    private var from: Double
+    private var source: (reader: AVAssetReader, output: AVAssetReaderVideoCompositionOutput, queue: DispatchQueue)?
     private var shown: CIImage?
     private var next: (time: Double, image: CIImage)?
     private var ended = false
+    private var stalls = 0
 
     /// `start` can be past the end; the last picture is shown then.
     init(_ clip: SetClip, from start: Double, length: Double, filling size: CGSize) async throws {
         self.start = start
-        let asset = AVURLAsset(url: clip.file.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        asset = AVURLAsset(url: clip.file.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw PhotoSetError.photos }
+        self.track = track
         let whole = try await asset.load(.duration)
 
         // A little over what fills the frame, for the slow drift.
@@ -68,7 +75,7 @@ final class SetClipFrames {
         let step = AVMutableVideoCompositionInstruction()
         step.timeRange = CMTimeRange(start: .zero, duration: whole)
         step.layerInstructions = [layer]
-        let composition = AVMutableVideoComposition()
+        composition = AVMutableVideoComposition()
         composition.instructions = [step]
         composition.renderSize = fit
         composition.frameDuration = CMTime(value: 1, timescale: 30)
@@ -77,18 +84,37 @@ final class SetClipFrames {
         composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
         composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
 
-        reader = try AVAssetReader(asset: asset)
-        let from = max(0, min(start, whole.seconds - 0.4)), to = min(whole.seconds, max(start + length, from + 0.4))
-        reader.timeRange = CMTimeRange(start: CMTime(seconds: from, preferredTimescale: 600), end: CMTime(seconds: to, preferredTimescale: 600))
-        output = AVAssetReaderVideoCompositionOutput(videoTracks: [track], videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        from = max(0, min(start, whole.seconds - 0.4))
+        end = min(whole.seconds, max(start + length, from + 0.4))
+        try open()
+    }
+
+    private func open() throws {
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = CMTimeRange(start: CMTime(seconds: from, preferredTimescale: 600), end: CMTime(seconds: end, preferredTimescale: 600))
+        let output = AVAssetReaderVideoCompositionOutput(videoTracks: [track], videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
         output.videoComposition = composition
         output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else { throw PhotoSetError.photos }
         reader.add(output)
         guard reader.startReading() else { throw reader.error ?? PhotoSetError.photos }
+        source = (reader, output, DispatchQueue(label: "SetClipFrames", qos: .userInitiated))
     }
 
-    deinit { reader.cancelReading() }
+    deinit { source?.reader.cancelReading() }
+
+    /// The next picture. If reading stops for good, starts again from the last one, twice at most.
+    private func read() throws -> CMSampleBuffer? {
+        while let source {
+            do { return try source.output.nextSample(of: source.reader, on: source.queue) } catch {
+                self.source = nil // still waiting for its picture, so it is left alone
+                stalls += 1
+                guard stalls < 3 else { throw error }
+                try open()
+            }
+        }
+        return nil
+    }
 
     /// The picture `seconds` after the start. Ask in order.
     func picture(at seconds: Double) throws -> CIImage {
@@ -96,14 +122,15 @@ final class SetClipFrames {
         while !ended, next.map({ $0.time <= now }) ?? true {
             if let next { shown = next.image }
             next = nil
-            guard let sample = output.copyNextSampleBuffer() else {
+            guard let sample = try read() else {
                 ended = true
-                if reader.status == .failed { throw reader.error ?? PhotoSetError.photos }
+                if let reader = source?.reader, reader.status == .failed { throw reader.error ?? PhotoSetError.photos }
                 break
             }
             guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+            from = CMSampleBufferGetPresentationTimeStamp(sample).seconds
             // Kept as the numbers they are, like the values in the app's masters.
-            next = (CMSampleBufferGetPresentationTimeStamp(sample).seconds,
+            next = (from,
                     CIImage(cvPixelBuffer: buffer, options: [.colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!]))
         }
         guard let image = shown ?? next?.image else { throw PhotoSetError.photos }
