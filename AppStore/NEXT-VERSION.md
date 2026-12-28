@@ -23,4 +23,4 @@ Before sending it:
 - [ ] Time a 6-second 4K video from one photo on an iPhone. In 1.0 it took over a minute on an iPhone 15 Pro Max
 - [ ] Make one video with a tune and one with your own song, and hear both in TikTok or Instagram
 - [x] Take a new picture of the video settings, with the tunes showing, and check that no store picture shows a template that is gone. The new one is number 6, "Set it to a tune". The other five still fit
-- [ ] Open a clip made in 1.0 with a template that is gone, such as Pulse or Ripple, and save it again
+- [x] Open a clip made in 1.0 with a template that is gone, and save it again. Tried with Heartbeat in the simulator, updating from build 5: the clip kept its name and movement, and a new look saved fine
