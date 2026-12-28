@@ -64,13 +64,13 @@ enum GenerationStage: Int, CaseIterable, Sendable {
         }
     }
 
-    /// Overall progress at which each stage starts: the master is the first 80% of the render
+    /// Overall progress at which each stage starts: the master is the first 60% of the render
     /// when a finish follows it.
     var threshold: Double {
         switch self {
         case .preparing: 0
         case .animating: 0.02
-        case .finishing: 0.8
+        case .finishing: 0.6
         }
     }
 
@@ -231,8 +231,8 @@ struct MockGenerationService: VideoGenerationService {
         let renderProgress = ProgressBox()
         let render = Task.detached(priority: .userInitiated) {
             do {
-                // The master is 80% of the render when a finish follows, and all of it otherwise.
-                let report: @Sendable (Double) -> Void = { renderProgress.value = needsFinish ? 0.8 * $0 : 0.99 * $0 }
+                // The master is 60% of the render when a finish follows, and all of it otherwise.
+                let report: @Sendable (Double) -> Void = { renderProgress.value = needsFinish ? 0.6 * $0 : 0.99 * $0 }
                 if let set = request.set {
                     try await Self.renderSet(set, size: settings.size, to: masterPartialURL, progress: report)
                 } else {
@@ -253,7 +253,7 @@ struct MockGenerationService: VideoGenerationService {
                     job,
                     videoFileName: needsFinish ? videoName : nil,
                     thumbnailFileName: thumbName,
-                    progress: { renderProgress.value = 0.8 + 0.2 * $0 }
+                    progress: { renderProgress.value = 0.6 + 0.4 * $0 }
                 )
                 renderProgress.value = 1
             } catch {

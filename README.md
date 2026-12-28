@@ -69,7 +69,7 @@ TrendFrame/
 │  ├─ PhotoSets/             LineCut's 15 designs for several photos: the designs, their drawing and the video writer
 │  ├─ Resources/             templates.json: the 21 templates and their model_config; PhotoSets/: a sample of each set
 │  ├─ Components/            MotionPreview, SafeZoneOverlay, LoopingPlayerView, ShareRow, design system
-│  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, SamplePhoto, SampleArtwork, ImageLoader, ClipStorage
+│  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, GPUFrameRenderer, SamplePhoto, SampleArtwork, ImageLoader, ClipStorage
 └─ Assets.xcassets           App icon, two more to test in the App Store (AppIconPhotoDrop, AppIconClapperboard) + accent color
 ```
 
@@ -96,9 +96,10 @@ TrendFrame/
   zoom below 1 gets just enough extra zoom, the same on every frame, to keep the photo's edge out of view, so a row can
   use the spec's plain `zoom 1.0`. Beat templates run a whole number of beats exactly on their `bpm`.
 - **Fast exports.** Fixed color looks, the clarity version of the photo and the focus-pull blur are made once per
-  clip, wide-color camera photos are converted to 8-bit sRGB once instead of on every frame, and frames are drawn on
-  several cores at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–2.0 s at 1080p, and about
-  11 s at 4K for the heaviest templates.
+  clip, wide-color camera photos are converted to 8-bit sRGB once instead of on every frame, and the GPU draws the
+  frames (`GPUFrameRenderer`). When it can't, as in the background or the Simulator, `CGFrameRenderer` draws the same
+  picture on several cores at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–0.8 s at 1080p
+  and 1.6–2.4 s at 4K, where the heaviest templates took about 11 s on the processor. The encoder sets the pace now.
 - **The mock pipeline makes real videos.** `MockGenerationService` runs on the phone, with no upload, queue or
   added wait: `VideoRenderer` encodes an actual H.264 MP4: aspect-fill crop to 9:16, the template's
   motion and effects, and a watermark on the free plan, placed inside the safe zone so TikTok's buttons don't cover it.
@@ -193,7 +194,8 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
   byte-identical to the converted one), and a Mac test program runs it end to end.
 
 **Not tested:**
-- A real iPhone: Colorize speed and memory, the GPU-to-CPU fallback, background behavior and export speed.
+- A real iPhone: Colorize speed and memory, the GPU-to-CPU fallback, background behavior and export speed. Drawing a 4K
+  frame on the processor took an iPhone 15 Pro Max about 0.4 s, from a screen recording. On its GPU it isn't timed yet.
 - iOS 17 and iOS 18 at runtime (only the iOS 27.3 Simulator was installed; older versions were checked at compile
   time only).
 - Taking a photo with the camera.
