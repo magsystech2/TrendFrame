@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 
 /// TrendFrame Pro paywall. Prices, the free trial and purchases come from StoreKit 2 through
@@ -341,6 +342,8 @@ struct PaywallView: View {
             } else {
                 restoreMessage = "No previous TrendFrame Pro purchase was found for this Apple Account."
             }
+        } catch StoreKitError.userCancelled {
+            // They closed Apple's sign-in: nothing went wrong, so say nothing.
         } catch {
             purchaseMessage = PurchaseStore.message(for: error)
         }

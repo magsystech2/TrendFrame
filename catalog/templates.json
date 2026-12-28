@@ -7,6 +7,7 @@
       "name": "The Reveal",
       "tagline": "Uncover the whole moment",
       "best_for": "Any photo",
+      "social_proof": "Everyone's posting this",
       "palette": [
         "#0B1D3A",
         "#3A7BD5",
@@ -44,6 +45,7 @@
       "name": "Beat Drop",
       "tagline": "Builds up, hits the drop",
       "best_for": "Faces & groups",
+      "social_proof": "Most shared with music this week",
       "palette": [
         "#14002B",
         "#D6246E",
