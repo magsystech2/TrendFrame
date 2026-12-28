@@ -17,10 +17,10 @@ struct OnboardingView: View {
     }
 
     private let pages: [Page] = [
-        Page(template: TemplateCatalog.template(id: "memory-glow") ?? TemplateCatalog.all.first,
+        Page(template: TemplateCatalog.template(id: "depth") ?? TemplateCatalog.all.first,
              title: "One photo.\nZero editing.",
              body: "Pick any photo. TrendFrame turns it into a moving, vertical video in seconds."),
-        Page(template: TemplateCatalog.template(id: "orbit") ?? TemplateCatalog.all.dropFirst().first
+        Page(template: TemplateCatalog.template(id: "photobooth") ?? TemplateCatalog.all.dropFirst().first
                 ?? TemplateCatalog.all.first,
              title: "Pick a style.\nShare it.",
              body: "Add text, music or an old-photo look. Then save your video, or open it in TikTok, Instagram or WhatsApp to post it."),
@@ -104,7 +104,7 @@ struct OnboardingView: View {
         .background {
             ZStack {
                 if let template = page.template {
-                    MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
+                    TemplateSample(template: template)
                 } else {
                     LinearGradient(colors: [Color(hex: 0x1A1A1A), Color(hex: 0x8C7047)], startPoint: .top, endPoint: .bottom)
                 }

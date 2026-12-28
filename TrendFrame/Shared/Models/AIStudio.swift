@@ -75,30 +75,25 @@ enum AIPromptMatcher {
     /// Words that point to each template, by template id. A phrase counts double a single word.
     private static let keywords: [String: [String]] = [
         "the-reveal": ["reveal", "uncover", "zoom out", "pull back", "wider", "show"],
-        "beat-drop": ["beat", "drop", "music", "energy", "hype", "bass", "dance", "party"],
+        "beat-drop-3d": ["beat", "drop", "music", "energy", "hype", "bass", "dance", "party"],
         "glow-up": ["glow", "glowing", "brighter", "transform", "makeover", "shine", "upgrade"],
         "memory-glow": ["memory", "memories", "nostalgic", "old", "family", "warm", "remember", "vintage", "childhood"],
-        "heartbeat": ["heartbeat", "pulse", "alive", "pet", "dog", "cat", "love", "romantic"],
         "spotlight": ["spotlight", "focus", "highlight", "stage", "dramatic light"],
-        "orbit": ["orbit", "circle", "around", "rotate", "360", "circling"],
-        "drift": ["drift", "pan", "sideways", "landscape", "scenic", "left to right", "travel"],
-        "slow-burn": ["cinematic", "slow", "push in", "movie", "film", "epic", "zoom in"],
-        "golden-hour": ["golden hour", "sunset", "sunrise", "warm light", "flare", "sun"],
-        "moonrise": ["moon", "night", "skyline", "city lights", "rise", "upward"],
-        "pulse": ["rhythm", "club", "group", "friends", "pulse"],
-        "breathe": ["breathe", "breathing", "calm", "peaceful", "quiet", "gentle", "relax", "soft"],
-        "ripple": ["ripple", "water", "wave", "product", "expand"],
-        "starfall": ["star", "stars", "falling", "sky", "dreamy", "galaxy", "sparkle"],
-        "flashback": ["flashback", "throwback", "retro", "strobe", "90s", "2000s"],
-        "beat-cut": ["outfit", "fit", "cut", "steps", "fashion", "ootd"],
-        "handheld-35": ["handheld", "street", "candid", "35mm", "documentary", "shaky"],
-        "dream-float": ["dream", "float", "floating", "ethereal", "cloud"],
-        "spin-drop": ["spin", "twirl", "spinning"],
-        "vertigo": ["vertigo", "dolly", "dramatic", "building", "architecture"],
+        "golden-hour": ["golden hour", "sunset", "sunrise", "warm light", "sun"],
+        "orbit-3d": ["orbit", "circle", "around", "rotate", "360", "circling"],
+        "depth": ["depth", "3d", "cinematic", "slow", "push in", "movie", "epic", "zoom in", "parallax"],
+        "photobooth": ["photobooth", "photo booth", "booth", "strip", "selfie", "friends", "group"],
+        "instant-print": ["instant", "print", "develop", "scrapbook", "trip"],
+        "cover-story": ["cover", "magazine", "headline", "fashion", "outfit", "ootd", "model"],
+        "flash-on": ["flash", "night", "night out", "club", "paparazzi"],
+        "color-pop": ["color", "color pop", "black and white", "stand out"],
+        "super-8": ["film", "super 8", "retro", "throwback", "90s", "home movie", "light leak"],
+        "contact-sheet": ["contact sheet", "street", "photographer", "35mm", "candid"],
+        "vertigo-3d": ["vertigo", "dolly", "dramatic", "building", "architecture"],
     ]
 
     /// Used when the prompt has no motion words yet: a safe, good-looking choice for each model.
-    private static let defaultIDs: [AIVideoModel: String] = [.kling: "slow-burn", .seedance: "beat-drop"]
+    private static let defaultIDs: [AIVideoModel: String] = [.kling: "depth", .seedance: "beat-drop-3d"]
 
     /// The closest template for `prompt` with `model`, or nil when the catalog is empty.
     static func match(prompt: String, model: AIVideoModel, catalog: [MotionTemplate] = TemplateCatalog.all) -> Result? {

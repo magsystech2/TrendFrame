@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreImage
+import CoreText
 import Foundation
 
 // MARK: - Drawing steps
@@ -73,6 +74,23 @@ enum DrawOp {
     /// Film grain: `GrainTile` repeated over the frame at `tileSize` points, shifted by `offset`.
     case grain(offset: CGPoint, tileSize: Double, alpha: Double, blend: FrameBlend)
 
+    // The steps below are only in the layered scenes (`SceneComposer`). `CGFrameRenderer` alone
+    // draws them: the live preview of a scene shows its frames (see `MotionPreview`).
+
+    /// One layer of the photo, aspect-filled like `photo`.
+    case layer(PhotoLayer, transform: CGAffineTransform, alpha: Double, blend: FrameBlend)
+    /// A crop of a layer set into `rect`. `source` is in frame points, over the photo's own
+    /// 9:16 framing.
+    case panel(PhotoLayer, source: CGRect, rect: CGRect, corner: Double, transform: CGAffineTransform, alpha: Double)
+    /// Rounded rects in one color, over a soft shadow of `shadow` points.
+    case shape([CGRect], corner: Double, color: RGBA, shadow: Double, transform: CGAffineTransform)
+    /// One line of type, centered on the origin of `transform`.
+    case text(String, font: SceneFont, size: Double, color: RGBA, transform: CGAffineTransform, alpha: Double)
+    /// A hand-drawn line through `points`.
+    case stroke([CGPoint], width: Double, color: RGBA, transform: CGAffineTransform)
+    /// Black everywhere outside a rounded rect, with a slightly soft edge: a film camera's gate.
+    case gate(CGRect, corner: Double)
+
     /// Steps that would draw nothing are dropped before rendering.
     var isVisible: Bool {
         switch self {
@@ -84,6 +102,14 @@ enum DrawOp {
             color.a > 0.002
         case .radial(_, _, let stops, _), .linear(_, _, let stops, _), .streak(_, _, _, let stops, _):
             stops.contains { $0.color.a > 0.002 }
+        case .layer(_, _, let alpha, _), .panel(_, _, _, _, _, let alpha), .text(_, _, _, _, _, let alpha):
+            alpha > 0.002
+        case .shape(let rects, _, let color, _, _):
+            color.a > 0.002 && !rects.isEmpty
+        case .stroke(let points, _, let color, _):
+            color.a > 0.002 && points.count > 1
+        case .gate:
+            true
         }
     }
 }
@@ -105,10 +131,14 @@ enum GradeStep: Equatable {
 /// Pure and deterministic: the same config, time and size always give the same steps, which
 /// is what keeps the preview and the exported video identical.
 enum FrameComposer {
-    /// The steps for normalized time `t` (0...1) in a frame of `size` points.
-    static func ops(for config: ModelConfig, at t: Double, size: CGSize) -> [DrawOp] {
+    /// The steps for normalized time `t` (0...1) in a frame of `size` points. `info` says where
+    /// the subject is, for the layered scenes (`PreparedPhoto.info`).
+    static func ops(for config: ModelConfig, at t: Double, size: CGSize, info: SceneInfo = .empty) -> [DrawOp] {
         guard size.width > 0, size.height > 0 else { return [] }
         let t = min(max(t, 0), 1)
+        if let scene = config.knownScene {
+            return SceneComposer.ops(for: scene, config: config, at: t, size: size, info: info)
+        }
         let aspect = Double(size.width / size.height)
         let overscan = MotionEngine.overscan(for: config, aspect: aspect)
         let frame = MotionEngine.frame(for: config, at: t, aspect: aspect, overscan: overscan)
@@ -660,11 +690,23 @@ enum GrainTile {
 /// (`CGImage` is immutable, so frames on several threads can share it.)
 struct PreparedPhoto: @unchecked Sendable {
     /// With the template's grade, in 8-bit sRGB.
-    let image: CGImage
+    var image: CGImage
     /// Out of focus, for `focus_pull`; nil when the template doesn't pull focus.
     var soft: CGImage?
     /// With clarity, for `clarity`; nil when the template has none.
     var clear: CGImage?
+    /// The subject, its background and the other layers, for a scene; nil for other templates.
+    var layers: SceneLayers?
+
+    var info: SceneInfo { layers?.info ?? .empty }
+
+    /// The picture for `layer`. A photo with no clear subject has no cut-out layers: its
+    /// background is then the photo itself.
+    func image(_ layer: PhotoLayer) -> CGImage? {
+        if layer == .photo { return image }
+        if let made = layers?.images[layer] { return made }
+        return layer == .plate ? image : nil
+    }
 }
 
 /// Draws composer steps with CoreGraphics: the video export and the history thumbnails.
@@ -674,6 +716,12 @@ enum CGFrameRenderer {
     static func prepare(_ photo: CGImage, config: ModelConfig, frameSize: CGSize) -> PreparedPhoto {
         let graded = gradedPhoto(photo, steps: FrameComposer.photoGrade(for: config))
         var prepared = PreparedPhoto(image: graded)
+        if let scene = config.knownScene {
+            let layers = SubjectLayers.make(SceneComposer.layers(for: scene), from: graded, key: photo, frameSize: frameSize)
+            prepared.image = layers.images[.photo] ?? graded
+            prepared.layers = layers
+            return prepared
+        }
         if config.effects.contains(.focusPull), graded.width > 0 {
             // The blur is set in frame points, and each photo pixel covers `fill` of them.
             let rect = FrameComposer.photoRect(photoSize: CGSize(width: graded.width, height: graded.height), in: frameSize)
@@ -810,6 +858,60 @@ enum CGFrameRenderer {
                 ctx.clip(to: frameRect)
                 let side = CGFloat(tileSize)
                 ctx.draw(tile, in: CGRect(x: -offset.x, y: -offset.y, width: side, height: side), byTiling: true)
+
+            case let .layer(layer, transform, alpha, blend):
+                guard let picture = photo.image(layer) else { break }
+                drawPhoto(picture, rect: photoRect, transform: transform, alpha: alpha, blend: blend, in: ctx)
+
+            case let .panel(layer, source, rect, corner, transform, alpha):
+                guard let picture = photo.image(layer), source.width > 0 else { break }
+                ctx.concatenate(transform)
+                ctx.addPath(rounded([rect], corner))
+                ctx.clip()
+                let k = rect.width / source.width
+                let whole = CGRect(x: rect.minX + (photoRect.minX - source.minX) * k, y: rect.minY + (photoRect.minY - source.minY) * k,
+                                   width: photoRect.width * k, height: photoRect.height * k)
+                drawPhoto(picture, rect: whole, transform: .identity, alpha: alpha, blend: .normal, in: ctx)
+
+            case let .shape(rects, corner, color, shadow, transform):
+                if shadow > 0 {
+                    // Shadows ignore the transform: the offset is in the bitmap's own y-up space.
+                    ctx.setShadow(offset: CGSize(width: 0, height: -shadow * 0.45), blur: CGFloat(shadow),
+                                  color: CGColor(srgbRed: 0.08, green: 0.05, blue: 0.04, alpha: 0.5))
+                }
+                ctx.concatenate(transform)
+                ctx.addPath(rounded(rects, corner))
+                ctx.setFillColor(color.cgColor)
+                ctx.fillPath()
+
+            case let .text(string, font, points, color, transform, alpha):
+                ctx.setAlpha(CGFloat(alpha))
+                ctx.concatenate(transform)
+                ctx.scaleBy(x: 1, y: -1)
+                let line = font.line(string, size: points, color: color.cgColor)
+                let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+                ctx.textMatrix = .identity
+                ctx.textPosition = CGPoint(x: -width / 2, y: -font.capHeight * points / 2)
+                CTLineDraw(line, ctx)
+
+            case let .stroke(points, width, color, transform):
+                ctx.concatenate(transform)
+                ctx.addLines(between: points)
+                ctx.setLineWidth(CGFloat(width))
+                ctx.setLineCap(.round)
+                ctx.setLineJoin(.round)
+                ctx.setStrokeColor(color.cgColor)
+                ctx.strokePath()
+
+            case let .gate(rect, corner):
+                // Three edges a little apart read as one soft one.
+                for (grow, alpha) in [(0.0, 0.45), (0.35, 0.6), (0.7, 1.0)] {
+                    let by = CGFloat(grow * 0.012) * size.width
+                    ctx.addRect(frameRect)
+                    ctx.addPath(rounded([rect.insetBy(dx: -by, dy: -by)], corner + Double(by)))
+                    ctx.setFillColor(CGColor(gray: 0.02, alpha: CGFloat(alpha)))
+                    ctx.fillPath(using: .evenOdd)
+                }
             }
             ctx.restoreGState()
         }
@@ -835,6 +937,15 @@ enum CGFrameRenderer {
         path.addEllipse(in: CGRect(x: center.x - outer, y: center.y - outer, width: outer * 2, height: outer * 2))
         if inner > 0 {
             path.addEllipse(in: CGRect(x: center.x - inner, y: center.y - inner, width: inner * 2, height: inner * 2))
+        }
+        return path
+    }
+
+    private static func rounded(_ rects: [CGRect], _ corner: Double) -> CGPath {
+        let path = CGMutablePath()
+        for rect in rects {
+            let r = max(0, min(CGFloat(corner), min(rect.width, rect.height) / 2))
+            path.addRoundedRect(in: rect, cornerWidth: r, cornerHeight: r)
         }
         return path
     }

@@ -161,7 +161,7 @@ enum VideoRenderer {
     /// `photo` already has the template's grade (see `CGFrameRenderer.prepare`), and
     /// `watermark` is `watermarkBadge(for: size)`.
     static func drawFrame(in ctx: CGContext, photo: PreparedPhoto, config: ModelConfig, at t: Double, size: CGSize, watermark: CGImage?) {
-        CGFrameRenderer.draw(FrameComposer.ops(for: config, at: t, size: size), photo: photo, in: ctx, size: size)
+        CGFrameRenderer.draw(FrameComposer.ops(for: config, at: t, size: size, info: photo.info), photo: photo, in: ctx, size: size)
 
         if let watermark {
             // Where the finish puts it (`WatermarkBadge`): right edge at 0.80 W, bottom at

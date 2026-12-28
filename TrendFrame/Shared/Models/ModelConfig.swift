@@ -34,13 +34,18 @@ struct ModelConfig: Codable, Hashable, Sendable {
     var bpm: Double?
     /// Queue hint for the backend. The mock pipeline doesn't use it.
     var priority: Bool
+    /// The layered scene that draws this template (`SceneComposer`), instead of the camera move
+    /// and effects. A name this build doesn't know plays the plain move, as older builds do.
+    var scene: SceneType?
+    /// The user's words, for the scenes that set type: the cover's word, the print's caption.
+    var headline: String?
 
     enum CodingKeys: String, CodingKey {
         case motionType = "motion_type"
         case durationSeconds = "duration_seconds"
         case camera, intensity, effects
         case beatSync = "beat_sync"
-        case bpm, priority
+        case bpm, priority, scene, headline
     }
 
     /// How long the clip really runs. Beat-based motion with a `bpm` plays a whole number of
@@ -110,7 +115,12 @@ extension ModelConfig {
         beatSync = try c.decodeIfPresent(Bool.self, forKey: .beatSync) ?? false
         bpm = try c.decodeIfPresent(Double.self, forKey: .bpm).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         priority = try c.decodeIfPresent(Bool.self, forKey: .priority) ?? false
+        scene = try c.decodeIfPresent(SceneType.self, forKey: .scene)
+        headline = try c.decodeIfPresent(String.self, forKey: .headline)
     }
+
+    /// The scene, when this build can draw it.
+    var knownScene: SceneType? { scene.flatMap { SceneType.known.contains($0) ? $0 : nil } }
 }
 
 extension ModelConfig.Camera {
@@ -215,6 +225,76 @@ struct MotionType: Hashable, Sendable, Codable, ExpressibleByStringLiteral {
         case .spinIn: "Spin in"
         case .dollyZoom: "Dolly zoom"
         default: rawValue.readableLabel
+        }
+    }
+}
+
+/// A layered scene: what `SceneComposer` draws.
+struct SceneType: Hashable, Sendable, Codable, ExpressibleByStringLiteral {
+    let rawValue: String
+
+    init(_ rawValue: String) { self.rawValue = rawValue }
+    init(stringLiteral value: String) { rawValue = value }
+    init(from decoder: Decoder) throws { rawValue = try decoder.singleValueContainer().decode(String.self) }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    static let depth: SceneType = "depth"
+    static let orbit: SceneType = "orbit"
+    static let dollyZoom: SceneType = "dolly_zoom"
+    static let drop: SceneType = "drop"
+    static let colorPop: SceneType = "color_pop"
+    static let cover: SceneType = "cover"
+    static let photobooth: SceneType = "photobooth"
+    static let instantPrint: SceneType = "instant_print"
+    static let superEight: SceneType = "super_eight"
+    static let contactSheet: SceneType = "contact_sheet"
+    static let flash: SceneType = "flash"
+
+    static let known: Set<SceneType> = [
+        .depth, .orbit, .dollyZoom, .drop, .colorPop, .cover, .photobooth, .instantPrint, .superEight, .contactSheet, .flash,
+    ]
+
+    /// Short name for the detail screen's motion chip.
+    var label: String {
+        switch self {
+        case .depth: "3D depth"
+        case .orbit: "3D orbit"
+        case .dollyZoom: "Dolly zoom"
+        case .drop: "Build and drop"
+        case .colorPop: "Color pop"
+        case .cover: "Word behind you"
+        case .photobooth: "Photo strip"
+        case .instantPrint: "Developing print"
+        case .superEight: "Home movie film"
+        case .contactSheet: "Contact sheet"
+        case .flash: "Camera flash"
+        default: rawValue.readableLabel
+        }
+    }
+
+    /// The longest headline that still reads: a cover's word is as wide as the frame.
+    var headlineLimit: Int { self == .cover ? 12 : 24 }
+
+    /// The moment that shows the scene best, as a fraction of the clip: its thumbnail, and the
+    /// still under Reduce Motion.
+    var thumbnailTime: Double {
+        switch self {
+        case .photobooth, .contactSheet, .instantPrint: 0.86
+        case .drop: 0.8
+        default: 0.6
+        }
+    }
+
+    /// What the user's words are for, or nil when the scene sets no type.
+    var headlinePrompt: String? {
+        switch self {
+        case .cover: "Your word"
+        case .instantPrint: "Caption (optional)"
+        default: nil
         }
     }
 }

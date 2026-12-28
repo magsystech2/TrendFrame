@@ -6,7 +6,8 @@ import UIKit
 #endif
 
 /// Live, looping preview of a template in a look other than Original: the template screen's
-/// preview and the generation progress card. (Original keeps the cheaper `MotionPreview`.)
+/// preview and the generation progress card. (Original keeps the cheaper `MotionPreview`,
+/// except for the layered scenes, which only this renderer draws.)
 ///
 /// Every frame is the export's own frame at a smaller size: the export's motion renderer
 /// (`CGFrameRenderer`, drawing the same `FrameComposer` steps at the same time) at 432×768 px,
@@ -29,6 +30,8 @@ struct FinishedMotionPreview: View {
     var grain = false
     var light = false
     var isPlaying = true
+    /// The user pressed play, so it moves under Reduce Motion too.
+    var isChosen = false
     /// The photo's faces and print seed (`PhotoSession.printContext`; `.none` for the Sample photo
     /// and the template's artwork). A new context gets a new pump.
     var print: PrintContext = .none
@@ -39,7 +42,7 @@ struct FinishedMotionPreview: View {
     @State private var buffer = LookPreviewBuffer()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isPlaying || reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isPlaying || isStill)) { timeline in
             let k = frameIndex(at: timeline.date)
             LookPreviewFrame(buffer: buffer, index: k)
                 .onChange(of: k, initial: true) { _, k in buffer.show(k) }
@@ -55,11 +58,13 @@ struct FinishedMotionPreview: View {
         }
     }
 
+    private var isStill: Bool { reduceMotion && !isChosen }
+
     /// The frame to show at `date`: i = floor(t·N) for the loop time t, which is the frame
     /// index the look is seeded with (`LookRenderer`), as in the export.
     private func frameIndex(at date: Date) -> Int {
         let n = LookPreviewPump.frameCount(for: config)
-        if reduceMotion {
+        if isStill {
             return min(n - 1, Int(MotionEngine.thumbnailTime(for: config) * Double(n)))
         }
         // Paused: hold the frame on screen. (Frames arriving still update the view.)
@@ -259,7 +264,7 @@ actor LookPreviewPump {
         guard let prepared = prepared, let context = context else { return nil }
 
         // Every frame starts with an opaque black fill, so the bitmap needs no clearing.
-        CGFrameRenderer.draw(FrameComposer.ops(for: config, at: Double(i) / Double(n), size: size),
+        CGFrameRenderer.draw(FrameComposer.ops(for: config, at: Double(i) / Double(n), size: size, info: prepared.info),
                              photo: prepared, in: context, size: size)
         guard let drawn = context.makeImage() else { return nil }
         guard !finish.isIdentity else { return drawn }

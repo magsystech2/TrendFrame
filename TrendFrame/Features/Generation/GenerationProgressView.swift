@@ -67,7 +67,8 @@ struct GenerationProgressView: View {
         .accessibilityLabel("Generating video, \(Int(progress * 100)) percent. \(stage.title)")
     }
 
-    private var isFinished: Bool { look.resolved != .original || grain || light }
+    /// The card needs the export's own renderer: a look or film is on, or the template is a scene.
+    private var isFinished: Bool { look.resolved != .original || grain || light || template.modelConfig.knownScene != nil }
 
     private var card: some View {
         // Up to 300pt tall, and the first thing to shrink on short screens (iPhone SE,

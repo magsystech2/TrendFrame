@@ -276,7 +276,7 @@ private struct StylePicker: View {
                             tile(.quote)
                             ForEach(TemplateCatalog.all) { template in
                                 button(template.name, isNow: false) { one(template) } picture: {
-                                    ArtworkCache.image(for: template).resizable().scaledToFill()
+                                    ArtworkCache.poster(for: template).resizable().scaledToFill()
                                         .overlay(alignment: .topTrailing) { if template.requiresPro, !app.isPro { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.white).padding(6).background(.black.opacity(0.55), in: .circle).padding(6) } }
                                 }
                                 .accessibilityHint(template.requiresPro && !app.isPro ? "Pro only" : "")

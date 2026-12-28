@@ -28,7 +28,7 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
     /// Credits one generation costs. Stored for the backend; the free tier still counts videos.
     let creditCost: Int
     /// How to animate it: the `model_config` JSONB column.
-    let modelConfig: ModelConfig
+    var modelConfig: ModelConfig
 
     enum CodingKeys: String, CodingKey {
         case id, name, tagline, palette, artwork

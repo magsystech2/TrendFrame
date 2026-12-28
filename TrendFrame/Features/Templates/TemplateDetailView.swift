@@ -42,6 +42,11 @@ struct TemplateDetailView: View {
     /// The Compare sheet (before and after of the photo fixes).
     @State private var showCompare = false
     @State private var generationJob: GenerationJob?
+    /// The words on the cover or the print, for the scenes that set type; nil until the user
+    /// types.
+    @State private var headline: String?
+    /// `headline` as the preview draws it: it follows once typing pauses.
+    @State private var previewHeadline: String?
     @State private var grain = false
     @State private var light = false
     @State private var song: Song?
@@ -55,6 +60,20 @@ struct TemplateDetailView: View {
     @State private var framedCache = FramedPhotoCache()
     /// The faces of the framed photo, measured off the main thread after each framing.
     @State private var framedPrint: FramedPrint?
+
+    /// The template with the user's own words in it.
+    private func worded(_ words: String?) -> MotionTemplate {
+        guard let words else { return template }
+        var template = template
+        template.modelConfig.headline = words
+        return template
+    }
+
+    private var headlineText: Binding<String> {
+        Binding { headline ?? template.modelConfig.headline ?? "" } set: { headline = $0 }
+    }
+
+    private var isScene: Bool { template.modelConfig.knownScene != nil }
 
     /// The user can see this template and its preview, but can't use it until they subscribe.
     private var isLocked: Bool { template.requiresPro && !app.isPro }
@@ -105,6 +124,10 @@ struct TemplateDetailView: View {
                     VStack(spacing: 12) {
                         preview(height: Self.previewHeight(visibleHeight: proxy.size.height))
                         lookRow
+                        if let prompt = template.modelConfig.knownScene?.headlinePrompt {
+                            HeadlineField(prompt: prompt, limit: template.modelConfig.knownScene?.headlineLimit ?? 24,
+                                          headline: headlineText)
+                        }
                         FilmPills(grain: $grain, light: $light)
                         // The Photo card sits under the Look row; it never moves the preview.
                         if hasFixUI, session.showsCard {
@@ -148,6 +171,10 @@ struct TemplateDetailView: View {
             framingSettled += 1
         }
         .task(id: framingKey) { await measureFramedPrint() }
+        .task(id: headline) {
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled { previewHeadline = headline }
+        }
         .fullScreenCover(isPresented: $showCamera) {
             CameraPage { image in chooseOwnPhoto(image) }
                 .ignoresSafeArea()
@@ -182,7 +209,11 @@ struct TemplateDetailView: View {
         let shape = RoundedRectangle(cornerRadius: Radius.hero, style: .continuous)
 
         return ZStack {
-            if look.resolved == .original, !grain, !light {
+            if isScene, chosenPhoto == nil, worded(previewHeadline) == template, look.resolved == .original, !grain, !light {
+                // Nothing of the user's yet: the clip the gallery shows.
+                TemplateSample(template: template, isPlaying: !isFramingLive)
+                    .transition(.opacity)
+            } else if look.resolved == .original, !grain, !light, !isScene {
                 // No look: today's Canvas preview, at no extra cost.
                 MotionPreview(image: chosenPhoto.map { Image(uiImage: $0) } ?? ArtworkCache.image(for: template),
                               config: template.modelConfig, isPlaying: !isFramingLive)
@@ -190,7 +221,7 @@ struct TemplateDetailView: View {
             } else if let lookPhoto {
                 // The export's own renderer plus the look: exactly what gets generated. It pauses
                 // while the generation flow covers this screen, which needs the cores.
-                FinishedMotionPreview(photo: lookPhoto, config: template.modelConfig, look: look, grain: grain, light: light,
+                FinishedMotionPreview(photo: lookPhoto, config: worded(previewHeadline).modelConfig, look: look, grain: grain, light: light,
                                       isPlaying: generationJob == nil && !isFramingLive, print: printContext)
                     .transition(.opacity)
             } else {
@@ -385,7 +416,7 @@ struct TemplateDetailView: View {
 
     /// How the template moves, what it is for and what it adds, from its `model_config`.
     private var specs: some View {
-        let motion = template.modelConfig.motionType.label
+        let motion = template.modelConfig.knownScene?.label ?? template.modelConfig.motionType.label
         let seconds = template.duration.formatted(.number.precision(.fractionLength(0...1)))
         let intensity = template.modelConfig.intensity.label
         let effects = template.modelConfig.effects.map(\.label)
@@ -574,7 +605,7 @@ struct TemplateDetailView: View {
         // The photo carries what was done to it and its print context to the clip, so every later
         // re-finish draws the same marks (amendment P.5). The Sample photo has neither.
         let info = hasFixUI ? ClipPhotoInfo(fixes: session.appliedFixes, print: printContext) : .unknown
-        generationJob = GenerationJob(template: template, photo: photo, finish: ClipFinish(look: look, grain: grain, light: light), photoInfo: info, music: song?.file)
+        generationJob = GenerationJob(template: worded(headline), photo: photo, finish: ClipFinish(look: look, grain: grain, light: light), photoInfo: info, music: song?.file)
     }
 
     // MARK: Photo loading

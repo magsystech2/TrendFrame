@@ -377,7 +377,7 @@ struct TemplateGalleryView: View {
 
     @ViewBuilder private func heroPicture(_ pick: TemplatePick) -> some View {
         switch pick {
-        case .one(let template): MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
+        case .one(let template): TemplateSample(template: template)
         case .set(let set):
             Color.black
                 .overlay { if let cover = set.cover { Image(uiImage: cover).resizable().scaledToFill() } }

@@ -33,10 +33,10 @@ xcrun simctl launch booted com.magsystech2.trendframe
 |---|---|
 | Full flow | Create → pick a template → **Library** (the Simulator ships with sample photos) or **Sample** → **Generate Video** |
 | Frame the photo | On the template screen, drag the preview to move your photo and pinch to zoom before you generate. **Reset** (top right of the preview) goes back to the automatic crop. A vertical drag that starts on the preview moves the photo, so scroll the page from anywhere else |
-| Free and Pro templates | 4 templates are free (The Reveal, Glow Up, Heartbeat, Orbit). The other 17 show a lock: you can open one and watch its preview, but **Unlock with Pro** replaces the photo buttons until you subscribe. Set `is_free` in `templates.json` to change which are free. Settings → Developer → *Simulate Pro* off shows the free view |
+| Free and Pro templates | 4 templates are free (Instant Print, Orbit, Glow Up, The Reveal). The other 12 show a lock: you can open one and watch its preview, but **Unlock with Pro** replaces the photo buttons until you subscribe. Set `is_free` in `templates.json` to change which are free. Settings → Developer → *Simulate Pro* off shows the free view |
 | AI Studio | Hidden for launch: there is no AI tab. The simulated studio (photo + prompt; `AIPromptMatcher` picks the closest template and the on-device renderer makes the clip) is still in the code: set `AIStudioAvailability.isLive = true` to bring the tab back once it is real AI |
 | Paywall plans | Weekly **$4.99 with a 3-day free trial** (selected first), Monthly $9.99, Yearly $49.99 (BEST VALUE). Real subscriptions through StoreKit 2 (`PurchaseStore`): the paywall shows the App Store's own prices and trial, buys, restores, and keeps Pro in step with renewals and refunds. Product ids are `com.magsystech2.trendframe.pro.{weekly,monthly,yearly}`; create the same three in App Store Connect (one subscription group, a 3-day free introductory offer on weekly). To test in Xcode, run the TrendFrame scheme: it uses `TrendFrame.storekit` (if Xcode doesn't pick it up, set it under Scheme → Run → Options → StoreKit Configuration). Debug builds with no StoreKit products fall back to a demo purchase; release builds never do. |
-| Remote templates | The gallery can change without an App Store update. On launch (at most once an hour) the app downloads `catalog/templates.json` from this repo's `main` branch (`CatalogStore.remoteURL`), checks it, saves it on the phone and swaps it in. Offline, or if the file is missing or broken, the app keeps the last good download, or the catalog bundled in the app. A downloaded file is ignored unless it has at least 6 usable templates and one free one. The file may announce the next drop with `next_refresh`, and the countdown follows it; otherwise it counts to Monday 00:00. Nothing about the person is sent: it is one plain GET. |
+| Remote templates | The gallery can change without an App Store update. On launch (at most once an hour) the app downloads `catalog/v2/templates.json` from this repo's `main` branch (`CatalogStore.remoteURL`), checks it, saves it on the phone and swaps it in. Offline, or if the file is missing or broken, the app keeps the last good download, or the catalog bundled in the app. A downloaded file is ignored unless it has at least 6 usable templates and one free one. The file may announce the next drop with `next_refresh`, and the countdown follows it; otherwise it counts to Monday 00:00. Nothing about the person is sent: it is one plain GET. |
 | Same photo, new template | Go back and open another template. Your photo comes with you; the circle button next to Generate changes it |
 | Template specs | Open any template: its motion, length, intensity, what it's best for and its effects sit under the name |
 | Pause the video | Tap the video on the result screen |
@@ -67,7 +67,7 @@ TrendFrame/
 ├─ Shared/
 │  ├─ Models/                MotionTemplate, ModelConfig, MotionEngine, TemplateCatalog, Clip (@Model), plans
 │  ├─ PhotoSets/             LineCut's 15 designs for several photos: the designs, their drawing and the video writer
-│  ├─ Resources/             templates.json: the 21 templates and their model_config; PhotoSets/: a sample of each set
+│  ├─ Resources/             templates.json: the 16 templates and their model_config; retired-templates.json: ones older clips still use; TemplateSamples/ and PhotoSets/: gallery clips
 │  ├─ Components/            MotionPreview, SafeZoneOverlay, LoopingPlayerView, ShareRow, design system
 │  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, SamplePhoto, SampleArtwork, ImageLoader, ClipStorage
 └─ Assets.xcassets           App icon + accent color
@@ -84,7 +84,7 @@ TrendFrame/
   opened. Grain and Light (`FilmFinish.swift`), wide 16:9 sets (`PhotoSet.suitsWide`), your own music (`MusicCard.swift`),
   photo fixes in a set (`PhotoLook.swift`), *Pick for me* (`PhotoSet.arrangement`), favorites and the full-screen
   swipe viewer (`TemplateViewer.swift`) come from there too. Both apps have their own copy.
-- **Templates are data.** `Shared/Resources/templates.json` holds 21 templates. Each has a `model_config` in the
+- **Templates are data.** `Shared/Resources/templates.json` holds 16 templates. Each has a `model_config` in the
   shape a Supabase JSONB column would store: motion type, duration, camera zoom and pan, intensity, effects and beat
   sync. Only `id`, `name`, `motion_type` and a positive `duration_seconds` are required: a row that leaves out
   another key (or sends null) loads with a plain default. Unknown motion types, effects, intensities or artwork still
@@ -95,6 +95,12 @@ TrendFrame/
   draw the same list, so the preview matches the export. Looping templates end exactly where they start. A pan or a
   zoom below 1 gets just enough extra zoom, the same on every frame, to keep the photo's edge out of view, so a row can
   use the spec's plain `zoom 1.0`. Beat templates run a whole number of beats exactly on their `bpm`.
+- **Layered scenes.** 11 templates have a `scene` in their `model_config`. `SubjectLayers` cuts the subject out on the
+  phone with Vision and paints in the background behind it; `SceneComposer` then moves the two apart, puts a word
+  between them, or lays the photo out as a print, a photo strip or a contact sheet. Only `CGFrameRenderer` draws them, so
+  use `TemplateSample` (gallery) or `FinishedMotionPreview` (the user's photo), never `MotionPreview`. A photo with no
+  clear subject gets a plain camera move. Vision can't cut subjects out in the Simulator: check those on an iPhone. The
+  gallery plays `tpl-<id>.mp4` with its still `tpl-<id>.jpg`; render both again when a scene changes.
 - **Fast exports.** Fixed color looks, the clarity version of the photo and the focus-pull blur are made once per
   clip, wide-color camera photos are converted to 8-bit sRGB once instead of on every frame, and frames are drawn on
   several cores at once. On the Mac used for testing, drawing and encoding a clip takes 0.5–2.0 s at 1080p, and about
@@ -110,7 +116,7 @@ TrendFrame/
 - **History** is a SwiftData `Clip` model that stores file *names*, not paths, so the files survive the app's
   container path changing between launches.
 - **Quota.** `AppModel` counts successful generations per calendar day in UserDefaults (3/day free). It also
-  refreshes at midnight and when the clock or time zone changes. Templates carry a `credit_cost` (Orbit and Ripple
+  refreshes at midnight and when the clock or time zone changes. Templates carry a `credit_cost` (Orbit and Ripple in the 1.0 catalog
   cost 2), but V1 doesn't use it yet: every generation counts as one.
 - **Review request.** `ReviewAsk` asks for Apple's own prompt only after 3 different clips were saved to Photos,
   never within a day of a failed render or save, then at least 120 days and 3 new saves apart. `ReviewPrompt` waits
@@ -177,7 +183,7 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
   LineCut's sample: same length, same moves. It also draws each with one photo and no words, and with very wide and very
   tall photos and long lines. In the Simulator: real videos of Photo dump and One day, the photo picker, and light, dark
   and the largest text size.
-- **The 21 templates.** A test program built from the app's own sources decodes the catalog and checks that unknown
+- **The 21 templates of 1.0.** A test program built from the app's own sources decodes the catalog and checks that unknown
   values decode and a broken row is skipped. It checks that no frame of any template leaves an edge of the video
   uncovered and that looping templates line up where they loop, and it exports every template at 1080p and the three
   heaviest at 4K. Fifteen more checks cover the code review's fixes, among them rows with missing keys, pans in spec
@@ -214,14 +220,15 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
 
 ## Changing this week's trends
 
-1. Edit `catalog/templates.json` (flip `is_trending` / `is_new`, reorder rows, add or retire templates, set `next_refresh`, bump `updated_at`).
+1. Edit `catalog/v2/templates.json` (flip `is_trending` / `is_new`, reorder rows, add or retire templates, set `next_refresh`, bump `updated_at`).
 2. Run `python3 catalog/validate.py`. The app ignores a bad file rather than breaking, so a mistake would otherwise just look like "my change didn't show up".
 3. Commit and push to `main`. GitHub serves the file with a short cache, so installed apps pick it up within about an hour of being opened.
 
 Good to know:
+- `catalog/templates.json` is what version 1.0 reads. It can't draw layered scenes, so leave that file as it is.
 - The template at the top of the home page is drawn at random on each visit, from the ones the user can make.
 - New rows may use a `motion_type` older apps don't know: they play it as a plain eased move. Add an app update first if the look matters.
-- A template removed from the hosted file disappears from the gallery, but clips already made with it keep working if it is still in the bundled `templates.json`.
-- `catalog/templates.json` is a separate file from the bundled `TrendFrame/Shared/Resources/templates.json` (the offline fallback). Copy changes across when you ship an app update.
+- A template removed from the hosted file disappears from the gallery, but clips already made with it keep working if it is in the bundled `templates.json` or `retired-templates.json`. Move a row there when you retire it.
+- `catalog/v2/templates.json` is a separate file from the bundled `TrendFrame/Shared/Resources/templates.json` (the offline fallback). Copy changes across when you ship an app update.
 - Testing without GitHub: run a debug build with `TF_CATALOG_URL=http://127.0.0.1:8765/templates.json` set, with a local `python3 -m http.server 8765` serving a catalog file.
 

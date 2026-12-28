@@ -102,6 +102,10 @@ enum CanvasFrameRenderer {
                 ctx.fill(frame, with: .tiledImage(Image(decorative: tile, scale: 1),
                                                   origin: CGPoint(x: -offset.x, y: -offset.y),
                                                   scale: tileSize / Double(GrainTile.pixelSize)))
+
+            case .layer, .panel, .shape, .text, .stroke, .gate:
+                // Only in layered scenes, whose previews show `CGFrameRenderer`'s own frames.
+                assertionFailure("A layered scene needs TemplateSample or FinishedMotionPreview")
             }
         }
     }
@@ -185,6 +189,11 @@ enum ArtworkCache {
         return drawn
     }
 
+    /// A still that shows what the template does, for lists.
+    static func poster(for template: MotionTemplate) -> Image {
+        TemplateSample.poster(for: template).map { Image(uiImage: $0) } ?? image(for: template)
+    }
+
     /// Full-resolution sample photo for "Try a sample", if it's already been drawn.
     static func cachedSamplePhoto(for template: MotionTemplate) -> UIImage? {
         samples.object(forKey: template.id as NSString)
@@ -210,7 +219,7 @@ enum ArtworkCache {
 }
 
 #Preview {
-    let template = TemplateCatalog.template(id: "beat-drop") ?? TemplateCatalog.all[0]
+    let template = TemplateCatalog.template(id: "glow-up") ?? TemplateCatalog.all[0]
     return MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
         .aspectRatio(9 / 16, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))

@@ -13,7 +13,7 @@ struct TemplateCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
+            TemplateSample(template: template)
                 .aspectRatio(9 / 16, contentMode: .fit)
                 .overlay(alignment: .topLeading) {
                     if let badge = template.primaryBadge {

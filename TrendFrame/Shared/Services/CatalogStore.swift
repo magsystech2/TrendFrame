@@ -13,9 +13,10 @@ import OSLog
 final class CatalogStore {
     static let shared = CatalogStore()
 
-    /// The hosted catalog: `catalog/templates.json` on the repo's main branch. Edit that file and
-    /// push to change what every installed app shows, within about an hour.
-    static let remoteURL = URL(string: "https://raw.githubusercontent.com/magsystech2/TrendFrame/main/catalog/templates.json")!
+    /// The hosted catalog: `catalog/v2/templates.json` on the repo's main branch. Edit that file and
+    /// push to change what every installed app shows, within about an hour. Version 1.0 reads
+    /// `catalog/templates.json` and can't draw layered scenes, so that file stays as it is.
+    static let remoteURL = URL(string: "https://raw.githubusercontent.com/magsystech2/TrendFrame/main/catalog/v2/templates.json")!
 
     /// Checks at most this often, so opening the app a few times doesn't repeat the request.
     private static let minimumInterval: TimeInterval = 60 * 60
@@ -98,7 +99,7 @@ final class CatalogStore {
     }
 
     private enum Keys {
-        static let lastCheck = "tf.catalog.lastCheck"
-        static let etag = "tf.catalog.etag"
+        static let lastCheck = "tf.catalog.v2.lastCheck"
+        static let etag = "tf.catalog.v2.etag"
     }
 }

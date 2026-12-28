@@ -3,7 +3,7 @@ import OSLog
 import os
 
 /// The template catalog. The app ships with `templates.json` bundled inside it. When the phone is
-/// online, `CatalogStore` downloads the hosted `catalog/templates.json` (same rows, the shape of a
+/// online, `CatalogStore` downloads the hosted `catalog/v2/templates.json` (same rows, the shape of a
 /// Supabase `templates` table with `model_config` as JSONB) and `install(_:)` swaps it in, so
 /// "trending this week" can change without an App Store update. The rest of the app only depends on
 /// `[MotionTemplate]`.
@@ -16,9 +16,9 @@ enum TemplateCatalog {
     static var trending: [MotionTemplate] { all.filter(\.isTrending) }
 
     /// Looks a template up by id. One that has since left the live catalog is still found in the
-    /// bundled copy, so clips made with it keep their motion.
+    /// bundled copy or among the retired ones, so clips made with it keep their motion.
     static func template(id: String) -> MotionTemplate? {
-        all.first { $0.id == id } ?? bundled.first { $0.id == id }
+        all.first { $0.id == id } ?? bundled.first { $0.id == id } ?? retired.first { $0.id == id }
     }
 
     /// When the next templates land, while the date the catalog announces is still ahead. Without
@@ -43,6 +43,9 @@ enum TemplateCatalog {
     /// The catalog shipped inside the app: the fallback when nothing has been downloaded, and the
     /// archive older clips look their template up in.
     static let bundled: [MotionTemplate] = loadBundled()
+
+    /// Templates that left the gallery. Never offered: clips made with them still need their motion.
+    static let retired: [MotionTemplate] = loadBundled(from: Bundle.main.url(forResource: "retired-templates", withExtension: "json"))
 
     private struct State: Equatable, Sendable {
         var templates: [MotionTemplate]

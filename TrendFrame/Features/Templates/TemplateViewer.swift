@@ -150,7 +150,7 @@ struct TemplateViewer: View {
     @ViewBuilder private func picture(_ pick: TemplatePick) -> some View {
         let isOn = pick == now && isShown
         switch pick {
-        case .one(let template): MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig, isPlaying: isOn && plays)
+        case .one(let template): TemplateSample(template: template, isPlaying: isOn && plays, isChosen: tapped != nil)
         case .set(let set):
             ZStack {
                 if let cover = set.cover { Image(uiImage: cover).resizable().scaledToFill() }

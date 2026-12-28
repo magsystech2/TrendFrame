@@ -14,7 +14,7 @@ enum CatalogCache {
             ?? (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? FileManager.default.temporaryDirectory)
                 .appendingPathComponent("TrendFrame", isDirectory: true)
-        return base.appendingPathComponent("catalog-cache.json")
+        return base.appendingPathComponent("catalog-v2-cache.json")
     }
 
     static var exists: Bool { FileManager.default.fileExists(atPath: fileURL.path) }

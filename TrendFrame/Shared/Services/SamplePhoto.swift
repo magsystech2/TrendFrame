@@ -9,15 +9,14 @@ enum SamplePhoto: String {
 
     init(for template: MotionTemplate) {
         self = switch template.id {
-        case "the-reveal", "drift", "starfall": .lake
-        case "beat-drop", "pulse", "beat-cut": .crowd
-        case "slow-burn", "golden-hour", "flashback": .skyline
-        case "memory-glow", "dream-float": .friends
-        case "heartbeat": .dog
-        case "spotlight": .snow
-        case "glow-up", "ripple", "spin-drop": .coffee
-        case "orbit", "breathe": .meadow
-        case "moonrise", "handheld-35", "vertigo": .city
+        case "the-reveal", "cover-story", "color-pop": .lake
+        case "golden-hour", "super-8": .skyline
+        case "memory-glow", "depth": .friends
+        case "photobooth", "orbit-3d": .dog
+        case "spotlight", "beat-drop-3d": .snow
+        case "glow-up", "flash-on": .coffee
+        case "instant-print", "vertigo-3d": .meadow
+        case "contact-sheet": .city
         // A template added to the hosted catalog later.
         default:
             switch template.artwork {
