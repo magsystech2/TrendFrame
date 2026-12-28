@@ -42,6 +42,7 @@ The finished pictures are in `AppStore/screenshots`, in both iPhone sizes.
 3. A template with the user's photo framed and a look chosen.
 4. The text editor.
 5. Restore or Colorize, before and after, using a picture you have the rights to.
+6. The tunes, with one chosen. For 1.1 only: 1.0 has no built-in music.
 
 ## Photos access
 

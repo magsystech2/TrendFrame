@@ -143,16 +143,24 @@ struct SurpriseView: View {
         .disabled(busy).accessibilityLabel("More")
     }
 
-    private var video: some View {
+    /// While the video is being made there is nothing to play, so it is only a note then.
+    @ViewBuilder private var video: some View {
+        let one = picture.accessibilityElement(children: .ignore)
+        if maker.step == .working { one.accessibilityLabel(maker.note).accessibilityAddTraits(.updatesFrequently) }
+        else {
+            one.accessibilityLabel("Your video, \(maker.title)").accessibilityValue(paused ? "Paused" : "Playing")
+                .accessibilityAddTraits(.isButton).accessibilityAction { paused.toggle() }
+        }
+    }
+
+    private var picture: some View {
         Color.black.aspectRatio(maker.wide ? 16 / 9 : 9 / 16, contentMode: .fit)
             .overlay { if let first = maker.items.first { Image(uiImage: first.picture).resizable().scaledToFill().blur(radius: 18).opacity(0.7) } }
             .overlay { if maker.step == .ready, let movie = maker.movie { LoopingPlayerView(url: movie, isPlaying: !paused && path.isEmpty && job == nil) } }
             .overlay { if maker.step == .working { VStack(spacing: 14) { ProgressView().controlSize(.large); Text(maker.note).font(.subheadline.weight(.medium)) }.tint(.white).foregroundStyle(.white).padding(20).background(.black.opacity(0.55), in: .rect(cornerRadius: 16)) } }
+            .overlay { if maker.step == .ready, paused { Image(systemName: "play.fill").font(.title2).dynamicTypeSize(...DynamicTypeSize.xLarge).foregroundStyle(.white).padding(18).background(.black.opacity(0.55), in: .circle) } }
             .clipped().contentShape(.rect)
-            .onTapGesture { paused.toggle() }
-            .accessibilityElement(children: .ignore).accessibilityLabel(busy ? maker.note : "Your video, \(maker.title)")
-            .accessibilityValue(paused ? "Paused" : "Playing").accessibilityAddTraits(.isButton)
-            .accessibilityAction { paused.toggle() }
+            .onTapGesture { if maker.step == .ready { paused.toggle() } }
     }
 
     private var controls: some View {
