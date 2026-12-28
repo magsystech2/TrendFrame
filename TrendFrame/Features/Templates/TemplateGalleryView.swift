@@ -386,8 +386,8 @@ struct TemplateGalleryView: View {
         case .one(let template): TemplateSample(template: template)
         case .set(let set):
             // The card's words cover the lower half, so the middle of the sample goes above them. Some samples have a title there.
-            // Samples with several lines of words sit a little lower, to keep the first line.
-            let lift = set == .quote ? 0.6 : set == .storyText ? 0.66 : 0.68
+            // Samples with several lines of words sit a little lower, to keep the first line. "Before" and "After" stand near the top.
+            let lift = set == .beforeAfter ? 0.22 : set == .quote ? 0.6 : set == .storyText ? 0.66 : 0.68
             GeometryReader { card in
                 let tall = max(card.size.height, card.size.width * 16 / 9)
                 Color.black
