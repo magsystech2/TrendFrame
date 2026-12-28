@@ -95,7 +95,7 @@ final class GenerationViewModel {
                 case .progress(let stage, let value):
                     if stage != self.stage {
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { self.stage = stage }
-                        announce(stage.title)
+                        announce(stage.title(for: set))
                     }
                     progress = value
 

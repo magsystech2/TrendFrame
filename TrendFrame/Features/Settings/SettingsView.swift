@@ -105,11 +105,12 @@ struct SettingsView: View {
             } message: {
                 Text(restoreMessage ?? "")
             } }
-            .confirmationDialog("Clear all clips?", isPresented: $confirmClear, titleVisibility: .visible) {
+            .popup { $0.alert("Clear all clips?", isPresented: $confirmClear) {
                 Button("Clear History", role: .destructive, action: clearHistory)
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This can't be undone.")
-            }
+            } }
         }
     }
 

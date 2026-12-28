@@ -18,6 +18,9 @@ struct SurpriseView: View {
     @State private var picks: [PhotosPickerItem] = []
     @State private var styling = false
     @State private var hiding = false
+    @AppStorage(Appearance.key) private var appearance = Appearance.light
+    /// How the page under this one looks, for "Match iPhone".
+    let around: ColorScheme
     @State private var paused = false
     @State private var showPaywall = false
     @State private var isStarting = false
@@ -44,6 +47,8 @@ struct SurpriseView: View {
         }
         // The clock would be dark on black.
         .statusBarHidden(showsVideo && path.isEmpty)
+        // Menus and questions over the black page are dark too, or their red words would be hard to read.
+        .preferredColorScheme(showsVideo && path.isEmpty ? .dark : appearance.scheme ?? around)
         .onAppear { maker.open() }
         .photosPicker(isPresented: $choosing, selection: $picks, maxSelectionCount: 10, selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current)
         .onChange(of: picks) { _, now in if !now.isEmpty { maker.use(now); picks = [] } }
@@ -63,9 +68,10 @@ struct SurpriseView: View {
         .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, set: job.set).environment(app).environment(finishCoordinator)
         }
-        .confirmationDialog("Don't show these photos again?", isPresented: $hiding, titleVisibility: .visible) {
+        .popup { $0.alert("Don't show these photos again?", isPresented: $hiding) {
             Button("Don't show again", role: .destructive) { maker.hide() }
-        } message: { Text("Surprise me skips every photo from that day. They stay in Photos.") }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Surprise me skips every photo from that day. They stay in Photos.") } }
     }
 
     private func make() {
@@ -308,6 +314,6 @@ private struct StylePicker: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityAddTraits(isNow ? [.isButton, .isSelected] : .isButton)
+        .buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(isNow ? .isSelected : [])
     }
 }

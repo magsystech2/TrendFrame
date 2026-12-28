@@ -74,7 +74,6 @@ private struct PhotoFixToggleButton<Label: View>: View {
         }
         .buttonStyle(PressableButtonStyle())
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: tinted)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(fix == .restore ? "Restore photo" : "Colorize photo")
         .accessibilityValue(working?.spokenValue ?? (isOn ? "On" : "Off"))
         .accessibilityHint(fix == .restore ? "Removes dust and scratches and fixes fading."

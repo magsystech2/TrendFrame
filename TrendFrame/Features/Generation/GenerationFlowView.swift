@@ -52,6 +52,7 @@ struct GenerationFlowView: View {
                     grain: runFinish.grain,
                     light: runFinish.light,
                     print: photoInfo.print,
+                    set: set,
                     onCancel: {
                         model.cancel()
                         dismiss()

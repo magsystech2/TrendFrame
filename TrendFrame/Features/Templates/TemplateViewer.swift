@@ -128,7 +128,7 @@ struct TemplateViewer: View {
         }
         .accessibilityHidden(true)
         .background(Color.black.ignoresSafeArea())
-        // Keeps the clock and the Back button readable over a bright picture.
+        // Keeps the Back button readable over a bright picture.
         .overlay(alignment: .top) { LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom).frame(height: 110).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
         .overlay(alignment: .bottom) { controls }
         .navigationBarTitleDisplayMode(.inline)
@@ -191,7 +191,14 @@ struct TemplateViewer: View {
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 20).padding(.bottom, 4)
-        .background { LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .init(x: 0.5, y: 0.6)).padding(.top, -50).ignoresSafeArea().allowsHitTesting(false) }
+        // Dark enough behind the name too, whatever the picture is.
+        .background {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom).frame(height: 50)
+                LinearGradient(colors: [.black.opacity(0.45), .black.opacity(0.8)], startPoint: .top, endPoint: .init(x: 0.5, y: 0.4))
+            }
+            .padding(.top, -50).ignoresSafeArea().allowsHitTesting(false)
+        }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 

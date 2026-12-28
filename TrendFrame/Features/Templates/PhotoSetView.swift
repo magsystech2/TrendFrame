@@ -249,7 +249,7 @@ struct PhotoSetView: View {
                                     }
                                 }
                             }
-                            Button("Remove", systemImage: "trash", role: .destructive) { withAnimation { items.removeAll { $0.id == item.id } } }
+                            Button("Remove", systemImage: "trash", role: .destructive) { withAnimation { items.removeAll { $0.id == item.id } } }.tint(.red)
                         } label: {
                             Image(uiImage: item.picture).resizable().scaledToFill().frame(width: 66, height: 88)
                                 .clipShape(.rect(cornerRadius: 10)).opacity(index < spots ? 1 : 0.35)

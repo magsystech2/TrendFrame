@@ -48,11 +48,12 @@ struct GenerationOutput: Sendable {
 enum GenerationStage: Int, CaseIterable, Sendable {
     case preparing, animating, finishing
 
-    var title: String {
+    /// `set` is the design with several photos, if it is one. A wide video isn't for Reels and TikTok.
+    func title(for set: PhotoSetJob?) -> String {
         switch self {
-        case .preparing: "Preparing your photo"
+        case .preparing: set == nil ? "Preparing your photo" : "Preparing your photos"
         case .animating: "Animating motion"
-        case .finishing: "Encoding for Reels & TikTok"
+        case .finishing: set?.plan.wide == true ? "Encoding your video" : "Encoding for Reels & TikTok"
         }
     }
 

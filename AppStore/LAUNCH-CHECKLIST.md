@@ -26,7 +26,7 @@ The TestFlight version (1.0, build 1) was also tried on a real iPhone that day, 
 
 - [x] Publish magsystech.com/trendframe/privacy and magsystech.com/trendframe/support, and open both on a phone.
 - [ ] Send a message to support@magsystech.com and check that it arrives.
-- [ ] Optional: put the `catalog` folder on the `main` branch, so templates can change without an app update. The app works without it.
+- [x] The `catalog` folder is on the `main` branch, so templates can change without an app update. Version 1.0 reads `catalog/templates.json`, version 1.1 reads `catalog/v2/templates.json`, which has to be on `main` before 1.1 goes on sale.
 
 ## 4. App Store Connect
 
@@ -49,4 +49,4 @@ The TestFlight version (1.0, build 1) was also tried on a real iPhone that day, 
 ## 5. After launch
 
 - [ ] Test the photo drop and clapperboard icons against the photo stack, with a product page test in App Store Connect. All three are in the app from build 3.
-- [ ] Music inside TrendFrame: fourteen tunes written for it, six of them with a South Indian feel, on the `built-in-music` branch as version 1.1. See `NEXT-VERSION.md`.
+- [ ] Music inside TrendFrame: fourteen tunes written for it, six of them with a South Indian feel, with eight new templates, as version 1.1. See `NEXT-VERSION.md`.

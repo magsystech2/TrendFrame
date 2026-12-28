@@ -211,7 +211,7 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
 ## Before App Store submission
 
 - [ ] Run `git lfs pull` before archiving. The build stops if the Colorize model is only a placeholder.
-- [ ] Put `catalog/` on `main` if templates should change without an app update. Until then the download gets a 404 and the app uses its built-in templates. Set `next_refresh` only when a drop is really coming: that is what shows the countdown.
+- [ ] Merge to `main` before a version goes on sale, so its catalog is there: 1.0 reads `catalog/templates.json`, 1.1 reads `catalog/v2/templates.json`. Until then the download gets a 404 and the app uses its built-in templates. Set `next_refresh` only when a drop is really coming: that is what shows the countdown.
 - [ ] Create the 3 subscriptions in App Store Connect (ids above), with the 3-day free offer on weekly, and attach them to the app version.
 - [ ] Publish the privacy and support pages at `magsystech.com/trendframe/privacy` and `/support` (`AppLinks`) and check that both links open; `AppLinks.terms` uses Apple's standard license agreement.
 - [ ] Pick your team in Xcode (Signing & Capabilities). The bundle id is `com.magsystech2.trendframe`. The privacy manifest (`PrivacyInfo.xcprivacy`) declares no tracking and no data collection, plus the required-reason APIs the code uses.
