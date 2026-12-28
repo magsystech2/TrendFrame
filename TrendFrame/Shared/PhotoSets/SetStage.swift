@@ -65,20 +65,22 @@ struct SetStage: @unchecked Sendable {
             return (back, put(print(shot.placed.upright(frame)), at: CGPoint(x: size.width / 2, y: size.height / 2), turn: 0, scale: (roomy ? 0.86 : 0.72) + 0.08 * share))
         case .full, .develop, .card, .stack: break
         }
+        let low = shot.dressing.wordsOnTop
         guard shot.dressing.layout == .card || shot.dressing.layout == .stack else {
             // Every picture drifts a little, in and out by turns, so photos don't look frozen.
             var placed = shot.placed
             placed.zoom *= shot.index % 2 == 0 ? 1 + 0.09 * share : 1.09 - 0.09 * share
             // Black and white first, then the color comes.
             let color = shot.dressing.layout == .develop ? (share - 0.35) / 0.3 : 1
-            return (dark(gray(placed.place(frame).cropped(to: whole), color), shot.dressing.dim), nil)
+            let picture = dark(gray(placed.place(frame).cropped(to: whole), color), shot.dressing.dim)
+            return (low ? shaded(picture) : picture, nil)
         }
-        let print = print(shot.placed.upright(frame)), tilt = shot.dressing.tilt + (shot.index % 2 == 0 ? 1.5 : -1.5) * share
+        let print = print(shot.placed.upright(frame), low: low), tilt = shot.dressing.tilt + (shot.index % 2 == 0 ? 1.5 : -1.5) * share
         let stacked = shot.dressing.layout == .stack
-        let middle = CGPoint(x: size.width / 2, y: size.height * (roomy ? (stacked ? 0.43 : 0.5) : 0.485)), grow = 1 + 0.04 * share
+        let middle = CGPoint(x: size.width / 2, y: size.height * (roomy ? (stacked ? 0.43 : 0.5) : low ? 0.447 : 0.485)), grow = 1 + 0.04 * share
         var front = put(print, at: middle, turn: tilt, scale: grow)
         if stacked {
-            let left = put(print, at: CGPoint(x: middle.x - size.width * 0.15, y: middle.y + size.height * (roomy ? 0.05 : 0.1)), turn: tilt + 13 - 3 * share, scale: 0.8)
+            let left = put(print, at: CGPoint(x: middle.x - size.width * 0.15, y: middle.y + size.height * (roomy || low ? 0.05 : 0.1)), turn: tilt + 13 - 3 * share, scale: 0.8)
             let right = put(print, at: CGPoint(x: middle.x + size.width * 0.16, y: middle.y - size.height * (roomy ? 0.04 : 0.09)), turn: tilt - 11 + 3 * share, scale: 0.8)
             front = put(print, at: middle, turn: tilt, scale: grow * 0.86).composited(over: right).composited(over: left)
         }
@@ -91,8 +93,8 @@ struct SetStage: @unchecked Sendable {
     private var roomy: Bool { size.width > size.height && paper == nil }
 
     /// The picture with a white edge and a soft shadow, around its own middle.
-    private func print(_ picture: CIImage) -> CIImage {
-        let scale = min(size.width * 0.76 / picture.extent.width, size.height * (roomy ? 0.76 : 0.54) / picture.extent.height), edge = roomy ? size.height * 0.02 : size.width * 0.024
+    private func print(_ picture: CIImage, low: Bool = false) -> CIImage {
+        let scale = min(size.width * 0.76 / picture.extent.width, size.height * (roomy ? 0.76 : low ? 0.47 : 0.54) / picture.extent.height), edge = roomy ? size.height * 0.02 : size.width * 0.024
         let small = picture.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         let centered = small.transformed(by: CGAffineTransform(translationX: -small.extent.midX, y: -small.extent.midY))
         let sheet = centered.extent.insetBy(dx: -edge, dy: -edge)
@@ -144,6 +146,12 @@ struct SetStage: @unchecked Sendable {
     }
     private func dark(_ image: CIImage, _ dim: Double) -> CIImage {
         dim <= 0 ? image : CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: dim)).cropped(to: whole).composited(over: image)
+    }
+    /// White words at the top would be lost on a bright sky.
+    private func shaded(_ image: CIImage) -> CIImage {
+        let shade = CIFilter(name: "CISmoothLinearGradient", parameters: ["inputPoint0": CIVector(x: 0, y: size.height), "inputPoint1": CIVector(x: 0, y: size.height * 0.58),
+                                                                          "inputColor0": CIColor(red: 0, green: 0, blue: 0, alpha: 0.62), "inputColor1": CIColor(red: 0, green: 0, blue: 0, alpha: 0)])?.outputImage
+        return shade?.cropped(to: whole).composited(over: image) ?? image
     }
     /// Made small first: a blur hides that, and it is many times quicker.
     private func blurred(_ image: CIImage) -> CIImage {

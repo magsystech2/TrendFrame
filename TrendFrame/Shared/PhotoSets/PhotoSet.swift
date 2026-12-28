@@ -17,6 +17,8 @@ struct Dressing: Equatable, Sendable {
     var tilt = 0.0
     /// How much darker, so words stand out.
     var dim = 0.0
+    /// Words stand above the print, which sits lower and a little smaller, or at the top of a photo that fills the screen, which gets some shade there.
+    var wordsOnTop = false
     init(_ layout: Layout, _ entrance: Entrance, tilt: Double = 0, dim: Double = 0) { (self.layout, self.entrance, self.tilt, self.dim) = (layout, entrance, tilt, dim) }
 }
 
@@ -114,19 +116,23 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
         switch self { case .birthday: .confetti; case .holiday: .snow; case .recap: .glow; default: .none }
     }
 
+    /// TikTok, Reels and Shorts draw over the top 11% of a tall video, its bottom 22% and most of its right side,
+    /// and the badge sits just above that (see `SafeZone`). So the words stand together near the top: a first line, and a smaller second one.
+    private static let first = 0.175, second = 0.243
+
     var lines: [Line] {
         let year = Calendar.current.component(.year, from: .now)
         return switch self {
-        case .photoDump: [Line(prompt: "Title", text: "photo dump", from: 0, places: 1, y: 0.15, size: 0.15, face: .rounded, color: .white, back: .shadow, motion: .pop)]
+        case .photoDump: [Line(prompt: "Title", text: "photo dump", from: 0, places: 1, y: 0.155, size: 0.15, face: .rounded, color: .white, back: .shadow, motion: .pop, tall: 0.1)]
         case .recap: [
             Line(prompt: "Title", text: "My \(year)", from: 0, places: 1, y: 0.48, size: 0.2, face: .serif, color: .white, back: .shadow, motion: .fade),
             Line(prompt: "Ending", text: "See you in \(year + 1)", from: -1, places: 1, y: 0.48, size: 0.13, face: .serif, color: .white, back: .shadow, motion: .fade)]
         case .birthday: [
-            Line(prompt: "Title", text: "Happy birthday", from: 0, places: 99, y: 0.115, size: 0.125, face: .rounded, color: .white, back: .shadow, motion: .pop, tall: 0.17),
-            Line(prompt: "Name or message", text: "to my favorite person", from: 0, places: 99, y: 0.87, size: 0.075, face: .rounded, color: .white, back: .shadow, motion: .rise, tall: 0.12)]
+            Line(prompt: "Title", text: "Happy birthday", from: 0, places: 99, y: Self.first, size: 0.125, face: .rounded, color: .white, back: .shadow, motion: .pop, tall: 0.1),
+            Line(prompt: "Name or message", text: "to my favorite person", from: 0, places: 99, y: Self.second, size: 0.075, face: .rounded, color: .white, back: .shadow, motion: .rise, tall: 0.07)]
         case .holiday: [
-            Line(prompt: "Title", text: "Happy holidays", from: 0, places: 99, y: 0.115, size: 0.125, face: .serif, color: .yellow, back: .shadow, motion: .fade, tall: 0.17),
-            Line(prompt: "Message", text: "from our home to yours", from: 0, places: 99, y: 0.87, size: 0.07, face: .serif, color: .white, back: .shadow, motion: .fade, tall: 0.12)]
+            Line(prompt: "Title", text: "Happy holidays", from: 0, places: 99, y: Self.first, size: 0.125, face: .serif, color: .yellow, back: .shadow, motion: .fade, tall: 0.1),
+            Line(prompt: "Message", text: "from our home to yours", from: 0, places: 99, y: Self.second, size: 0.07, face: .serif, color: .white, back: .shadow, motion: .fade, tall: 0.07)]
         case .bigWords: [Line(prompt: "Your sentence, up to 10 words", text: "Keep going you are so close", from: 0, places: 1, y: 0.5, size: 0.42, face: .poster, color: .white, back: .plain, motion: .pop, tall: 0.34)]
         case .photoWords: [
             Line(prompt: "First words", text: "You make every day", from: 0, places: 1, y: 0.5, size: 0.46, face: .poster, color: .white, back: .photo, motion: .words),
@@ -138,10 +144,10 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
             Line(prompt: "Big ending", text: "THEN THIS", from: 0, places: 1, y: 0.62, size: 0.26, face: .poster, color: .yellow, back: .shadow, motion: .pop, tall: 0.2, delay: 2.2)]
         case .quote: [
             Line(prompt: "Quote", text: "Go slowly, look around, and take the long way home.", from: 0, places: 1, y: 0.45, size: 0.115, face: .serif, color: .white, back: .shadow, motion: .words, tall: 0.45),
-            Line(prompt: "Name, if you want one", text: "", from: 0, places: 1, y: 0.76, size: 0.055, face: .clean, color: .white, back: .shadow, motion: .fade, tall: 0.08, delay: 3)]
-        case .oneDay: [Line(prompt: "Title", text: "One day", from: 0, places: 99, y: 0.115, size: 0.13, face: .serif, color: .black, back: .plain, motion: .fade, tall: 0.15)]
+            Line(prompt: "Name, if you want one", text: "", from: 0, places: 1, y: 0.67, size: 0.055, face: .clean, color: .white, back: .shadow, motion: .fade, tall: 0.05, delay: 3)]
+        case .oneDay: [Line(prompt: "Title", text: "One day", from: 0, places: 99, y: Self.first, size: 0.13, face: .serif, color: .black, back: .plain, motion: .fade, tall: 0.1)]
             + zip(["First", "Second", "Third", "Fourth", "Fifth"], ["Morning", "Late morning", "Afternoon", "Evening", "Night"]).enumerated().map { at, words in
-                Line(prompt: "\(words.0) photo", text: words.1, from: at, places: 1, y: 0.85, size: 0.075, face: .serif, color: .black, back: .plain, motion: .fade, tall: 0.1)
+                Line(prompt: "\(words.0) photo", text: words.1, from: at, places: 1, y: Self.second, size: 0.075, face: .serif, color: .black, back: .plain, motion: .fade, tall: 0.07)
             }
         case .peopleFirst: [
             Line(prompt: "Title", text: "my people", from: 0, places: 1, y: 0.5, size: 0.24, face: .script, color: .white, back: .shadow, motion: .fade),
@@ -150,20 +156,20 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
             Line(prompt: "\(words.0) word", text: words.1, from: at, places: 1, y: 0.5, size: 0.24, face: .serif, color: .white, back: .shadow, motion: .fade)
         }
         case .beforeAfter: [
-            Line(prompt: "First label", text: "Before", from: 0, places: 1, y: 0.23, size: 0.17, face: .serif, color: .white, back: .shadow, motion: .fade, tall: 0.14),
-            Line(prompt: "Second label", text: "After", from: 1, places: 1, y: 0.23, size: 0.17, face: .serif, color: .white, back: .shadow, motion: .rise, tall: 0.14, delay: 0.4),
-            Line(prompt: "What changed, if you want", text: "", from: 1, places: 1, y: 0.85, size: 0.085, face: .clean, color: .white, back: .shadow, motion: .rise, tall: 0.14, delay: 1)]
+            Line(prompt: "First label", text: "Before", from: 0, places: 1, y: 0.19, size: 0.17, face: .serif, color: .white, back: .shadow, motion: .fade, tall: 0.14),
+            Line(prompt: "Second label", text: "After", from: 1, places: 1, y: 0.19, size: 0.17, face: .serif, color: .white, back: .shadow, motion: .rise, tall: 0.14, delay: 0.4),
+            Line(prompt: "What changed, if you want", text: "", from: 1, places: 1, y: 0.27, size: 0.085, face: .clean, color: .white, back: .shadow, motion: .rise, tall: 0.08, delay: 1)]
         case .list: [Line(prompt: "Title", text: "5 small things I love", from: 0, places: 1, y: 0.48, size: 0.17, face: .serif, color: .white, back: .shadow, motion: .fade, tall: 0.36)]
             + zip(["First", "Second", "Third", "Fourth", "Fifth"], ["1. Golden evenings", "2. Long walks", "3. Good company", "4. City lights", "5. This face"]).enumerated().map { at, words in
-                Line(prompt: "\(words.0) thing", text: words.1, from: at + 1, places: 1, y: 0.82, size: 0.1, face: .serif, color: .white, back: .shadow, motion: .rise, tall: 0.14)
+                Line(prompt: "\(words.0) thing", text: words.1, from: at + 1, places: 1, y: 0.19, size: 0.09, face: .serif, color: .white, back: .shadow, motion: .rise, tall: 0.14)
             }
         case .filmCuts: [Line(prompt: "Title", text: "One good day", from: 0, places: 1, y: 0.5, size: 0.17, face: .serif, color: .white, back: .shadow, motion: .fade)]
         case .product: [
-            Line(prompt: "Product name", text: "Your product", from: 0, places: 1, y: 0.115, size: 0.14, face: .poster, color: .black, back: .plain, motion: .rise, tall: 0.17),
-            Line(prompt: "First reason", text: "Why people love it", from: 1, places: 1, y: 0.78, size: 0.09, face: .clean, color: .black, back: .light, motion: .rise),
-            Line(prompt: "Second reason", text: "One more good reason", from: 2, places: 1, y: 0.78, size: 0.09, face: .clean, color: .black, back: .light, motion: .rise),
-            Line(prompt: "Price", text: "$25", from: -1, places: 1, y: 0.13, size: 0.22, face: .poster, color: .red, back: .plain, motion: .pop),
-            Line(prompt: "What to do next", text: "Link in bio", from: -1, places: 1, y: 0.87, size: 0.09, face: .clean, color: .white, back: .dark, motion: .rise, tall: 0.12)]
+            Line(prompt: "Product name", text: "Your product", from: 0, places: 1, y: 0.195, size: 0.14, face: .poster, color: .black, back: .plain, motion: .rise, tall: 0.14),
+            Line(prompt: "First reason", text: "Why people love it", from: 1, places: 1, y: 0.19, size: 0.08, face: .clean, color: .black, back: .light, motion: .rise, tall: 0.12),
+            Line(prompt: "Second reason", text: "One more good reason", from: 2, places: 1, y: 0.19, size: 0.08, face: .clean, color: .black, back: .light, motion: .rise, tall: 0.12),
+            Line(prompt: "Price", text: "$25", from: -1, places: 1, y: 0.162, size: 0.155, face: .poster, color: .red, back: .plain, motion: .pop, tall: 0.12),
+            Line(prompt: "What to do next", text: "Link in bio", from: -1, places: 1, y: 0.247, size: 0.065, face: .clean, color: .white, back: .dark, motion: .rise, tall: 0.05)]
         }
     }
 
@@ -188,8 +194,19 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
 
     static func words(_ text: String) -> [String] { text.split(whereSeparator: \.isWhitespace).prefix(10).map(String.init) }
 
+    /// Its words are near the top, so a cropped sample keeps that part.
+    var startsAtTop: Bool { [.oneDay, .birthday, .holiday, .product, .beforeAfter, .list].contains(self) }
+
     /// The places to fill. Big words has one for each word.
     func slots(_ texts: [String]) -> [Slot] {
+        places(texts).enumerated().map { at, place in
+            var slot = place
+            // A white box reads well on any photo, and the list's own title stands in the middle.
+            if startsAtTop { slot.dressing.wordsOnTop = [.card, .stack].contains(slot.dressing.layout) || self == .beforeAfter || (self == .list && at > 0) }
+            return slot
+        }
+    }
+    private func places(_ texts: [String]) -> [Slot] {
         func slot(_ length: Double, _ layout: Dressing.Layout, _ entrance: Dressing.Entrance, _ tilt: Double = 0, dim: Double = 0, again: Bool = false) -> Slot { Slot(length: length, dressing: Dressing(layout, entrance, tilt: tilt, dim: dim), again: again) }
         switch self {
         case .photoDump: return [slot(1.6, .stack, .cut, -3), slot(0.5, .full, .flash), slot(0.5, .full, .cut), slot(0.5, .full, .cut), slot(0.9, .card, .spin, 5), slot(0.5, .full, .flash),
