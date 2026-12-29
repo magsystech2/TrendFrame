@@ -159,7 +159,7 @@ struct CameraView: View {
             .id(ObjectIdentifier(camera))
             .overlay { if grid { gridLines } }
             .overlay(alignment: .topLeading) { focusMark }
-            .overlay { if light && isFront { RoundedRectangle(cornerRadius: 28).strokeBorder(.white, lineWidth: 34).allowsHitTesting(false) } }
+            .overlay { if light && isFront { ScreenLight(gap: duo == nil ? nil : inset.rect(in: size)).fill(.white).allowsHitTesting(false) } }
             .overlay { Color.black.opacity(blink ? 1 : 0).allowsHitTesting(false) }
             .frame(width: size.width, height: size.height)
             .clipShape(.rect(cornerRadius: 28))
@@ -324,7 +324,7 @@ struct CameraView: View {
                     .buttonStyle(.plain).accessibilityAddTraits(films == film ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 4).background(.black.opacity(0.5), in: .capsule)
+            .padding(.horizontal, 4).background(.black.opacity(0.68), in: .capsule)
             .disabled(!isReady)
         } else { Color.clear }
     }
@@ -340,7 +340,7 @@ struct CameraView: View {
     private var top: some View {
         HStack {
             if isBusy { Color.clear.frame(width: 48, height: 48) } else {
-                Button { leave() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 48, height: 48).background(.black.opacity(0.5), in: .circle).contentShape(.circle) }
+                Button { leave() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 48, height: 48).background(.black.opacity(0.68), in: .circle).contentShape(.circle) }
                     .buttonStyle(.plain).disabled(phase == .saving).accessibilityLabel("Close")
             }
             Spacer()
@@ -352,7 +352,7 @@ struct CameraView: View {
                         .accessibilityLabel("Filming, \(Int(ran)) seconds\(enough ? ", long enough" : "")")
                 }
             } else if most > 1, !shots.isEmpty {
-                Text("\(shots.count) of \(most)").font(.headline.monospacedDigit()).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.5), in: .capsule)
+                Text("\(shots.count) of \(most)").font(.headline.monospacedDigit()).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.68), in: .capsule)
             }
             Spacer()
             Color.clear.frame(width: 48, height: 48)
@@ -379,7 +379,7 @@ struct CameraView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isReady)
-        .background(.black.opacity(0.5), in: .capsule)
+        .background(.black.opacity(0.68), in: .capsule)
     }
 
     private func tool(_ title: String, _ symbol: String, on: Bool = false, _ act: @escaping () -> Void) -> some View {
@@ -395,13 +395,13 @@ struct CameraView: View {
                 Button { zoom = step; camera.zoom(step, smooth: true) } label: {
                     Text((on ? zoom : step).formatted(.number.precision(.fractionLength(0...1))) + "x")
                         .font(.footnote.bold().monospacedDigit()).foregroundStyle(on ? Color.brass : .white)
-                        .frame(width: 44, height: 34).background(.white.opacity(on ? 0.2 : 0), in: .capsule)
+                        .frame(width: 44, height: 34).background(.black.opacity(on ? 0.4 : 0), in: .capsule)
                         .padding(.vertical, 5).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityLabel("Zoom \(step.formatted())").accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 5).background(.black.opacity(0.5), in: .capsule)
+        .padding(.horizontal, 5).background(.black.opacity(0.68), in: .capsule)
         .disabled(phase == .starting)
     }
 
@@ -417,7 +417,7 @@ struct CameraView: View {
                     }
                 } else { Text("No sound").font(.caption.weight(.semibold)) }
             }
-            .foregroundStyle(.white).padding(.horizontal, 12).frame(height: 36).background(.black.opacity(0.5), in: .capsule)
+            .foregroundStyle(.white).padding(.horizontal, 12).frame(height: 36).background(.black.opacity(0.68), in: .capsule)
         }
         .accessibilityHidden(true)
     }
@@ -690,5 +690,18 @@ private struct CornerButton: ButtonStyle {
 private extension Image {
     func railIcon(_ on: Bool) -> some View {
         font(.title3.weight(.semibold)).foregroundStyle(on ? Color.brass : .white).frame(width: 48, height: 46).contentShape(.rect)
+    }
+}
+
+/// The white frame that lights a selfie. It leaves the small picture free.
+struct ScreenLight: Shape {
+    var corner: CGFloat = 28
+    var width: CGFloat = 34
+    let gap: CGRect?
+
+    func path(in rect: CGRect) -> Path {
+        let frame = Path(roundedRect: rect, cornerRadius: corner, style: .continuous).subtracting(Path(rect.insetBy(dx: width, dy: width)))
+        guard let gap else { return frame }
+        return frame.subtracting(Path(roundedRect: gap, cornerRadius: gap.width * 0.12))
     }
 }

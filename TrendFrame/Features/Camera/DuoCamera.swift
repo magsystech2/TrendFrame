@@ -17,6 +17,8 @@ final class DuoCamera: CameraBase, AVCaptureVideoDataOutputSampleBufferDelegate,
     private let session = AVCaptureMultiCamSession()
     private var cameras: [Bool: AVCaptureDevice] = [:] // front or not
     private var outputs: [Bool: AVCaptureVideoDataOutput] = [:]
+    /// How far the pictures of each camera are turned to stand upright.
+    private var turns: [Bool: CGFloat] = [:]
     private let sound = AVCaptureAudioDataOutput()
     private let screen = AVSampleBufferDisplayLayer()
 
@@ -127,7 +129,9 @@ final class DuoCamera: CameraBase, AVCaptureVideoDataOutputSampleBufferDelegate,
             let link = AVCaptureConnection(inputPorts: [port], output: output)
             guard session.canAddConnection(link) else { throw Trouble.missing }
             session.addConnection(link)
-            if link.isVideoRotationAngleSupported(90) { link.videoRotationAngle = 90 }
+            let turn = link.uprightAngle(for: device)
+            if link.isVideoRotationAngleSupported(turn) { link.videoRotationAngle = turn }
+            turns[isFront] = turn
             if link.isVideoMirroringSupported { link.automaticallyAdjustsVideoMirroring = false; link.isVideoMirrored = false }
             // The same steadying on both, or one picture would lag behind the other.
             if link.isVideoStabilizationSupported { link.preferredVideoStabilizationMode = steady ? .standard : .off }
@@ -187,9 +191,15 @@ final class DuoCamera: CameraBase, AVCaptureVideoDataOutputSampleBufferDelegate,
         screen.frame = view.bounds
     }
 
-    /// The sensor lies on its side, so an upright place has to be turned.
+    /// Most sensors lie on their side, so an upright place has to be turned back.
     override func devicePoint(_ place: CGPoint, in view: UIView) -> CGPoint {
-        CGPoint(x: min(1, max(0, place.y / max(1, view.bounds.height))), y: min(1, max(0, 1 - place.x / max(1, view.bounds.width))))
+        let across = min(1, max(0, place.x / max(1, view.bounds.width))), down = min(1, max(0, place.y / max(1, view.bounds.height)))
+        switch turns[device?.position == .front] ?? 90 {
+        case 0: return CGPoint(x: across, y: down)
+        case 180: return CGPoint(x: 1 - across, y: 1 - down)
+        case 270: return CGPoint(x: 1 - down, y: across)
+        default: return CGPoint(x: down, y: 1 - across)
+        }
     }
 
     override var loudness: Double? {
@@ -346,4 +356,16 @@ final class DuoCamera: CameraBase, AVCaptureVideoDataOutputSampleBufferDelegate,
         timer.resume()
     }
     #endif
+}
+
+extension AVCaptureConnection {
+    /// How far this camera's pictures have to be turned to stand upright in an iPhone held upright. Not 90 degrees for
+    /// every camera: the selfie camera of the iPhone 17 and later sits differently. Ask before the connection has been turned.
+    func uprightAngle(for camera: AVCaptureDevice) -> CGFloat {
+        if #available(iOS 27.0, *) {
+            return AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: nil).videoRotationAngleRelative(toDeviceOrientation: .portrait)
+        }
+        // Untouched, a camera delivers its picture a quarter turn short of upright.
+        return (videoRotationAngle + 90).truncatingRemainder(dividingBy: 360)
+    }
 }
