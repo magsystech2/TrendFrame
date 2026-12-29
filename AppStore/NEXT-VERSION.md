@@ -8,7 +8,7 @@ For the App Store page, once 1.0 is out and this version is ready.
 >
 > Fourteen tunes made for TrendFrame, six of them with a South Indian feel. Tap one to hear it and add it to your video. You can still use your own music from Files.
 >
-> Also: 4K videos from one photo are ready much sooner. The words in Birthday, Holiday, One day, List and Product stay clear of the buttons TikTok and Reels put on top. And photos you hide from Surprise me stay hidden, look-alikes included. When a photo can't be opened, the app now says why and what to do.
+> Also: 4K videos from one photo are ready much sooner. The words in Birthday, Holiday, One day, List and Product stay clear of the buttons TikTok and Reels put on top. And photos you hide from Surprise me stay hidden, look-alikes included. When a photo can't be opened, the app now says why and what to do. On smaller iPhones, Make it now shows as soon as you open the app.
 
 **Description:** change "Add your own music from Files, film grain and a warm light" to "14 built-in tunes or your own music, film grain and a warm light".
 
