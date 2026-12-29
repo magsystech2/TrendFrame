@@ -204,23 +204,27 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
     /// Its words are near the top, so a cropped sample keeps that part.
     var startsAtTop: Bool { [.moments, .oneDay, .birthday, .holiday, .product, .beforeAfter, .list].contains(self) }
 
-    /// The places to fill. Big words has one for each word.
-    func slots(_ texts: [String]) -> [Slot] {
-        let all = places(texts)
+    /// Whether its photos change on the beat of a tune.
+    var keepsBeat: Bool { self == .moments }
+
+    /// The places to fill. Big words has one for each word. With a tune, 3D moments keeps to its beat.
+    func slots(_ texts: [String], beat: Beat? = nil) -> [Slot] {
+        let all = places(texts), stays = keepsBeat ? beat?.stays(all.count, title: said(0, texts), ending: said(1, texts)) : nil
         return all.enumerated().map { at, place in
             var slot = place
+            if let stays { slot.length = stays[at] }
             // A white box reads well on any photo, and the list's own title stands in the middle.
             if startsAtTop { slot.dressing.wordsOnTop = [.card, .stack].contains(slot.dressing.layout) || self == .beforeAfter || (self == .list && at > 0) }
             if self == .moments {
                 slot.dressing.isDeep = true
                 // Only the photos that have words need the shade behind them.
-                slot.dressing.wordsOnTop = at == 0 ? says(0, texts) : at == all.count - 1 && says(1, texts)
+                slot.dressing.wordsOnTop = at == 0 ? !said(0, texts).isEmpty : at == all.count - 1 && !said(1, texts).isEmpty
             }
             return slot
         }
     }
-    private func says(_ line: Int, _ texts: [String]) -> Bool {
-        !(texts.indices.contains(line) ? texts[line] : lines[line].text).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private func said(_ line: Int, _ texts: [String]) -> String {
+        (texts.indices.contains(line) ? texts[line] : lines[line].text).trimmingCharacters(in: .whitespacesAndNewlines)
     }
     private func places(_ texts: [String]) -> [Slot] {
         func slot(_ length: Double, _ layout: Dressing.Layout, _ entrance: Dressing.Entrance, _ tilt: Double = 0, dim: Double = 0, again: Bool = false) -> Slot { Slot(length: length, dressing: Dressing(layout, entrance, tilt: tilt, dim: dim), again: again) }
@@ -254,12 +258,12 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
     }
     /// The best order for some photos and clips: the longest places get the clips that fill them and
     /// the pictures that need the least cropping. The ones left over come last.
-    func arrangement(_ texts: [String], candidates: [(duration: Double?, aspect: Double)], wide: Bool = false) -> [Int] {
+    func arrangement(_ texts: [String], candidates: [(duration: Double?, aspect: Double)], wide: Bool = false, beat: Beat? = nil) -> [Int] {
         guard !candidates.isEmpty else { return [] }
         let count = min(room(texts), candidates.count)
         var needs = Array(repeating: 0.0, count: count)
         // A picture that stays across places needs to last through all of them.
-        let plan = PhotoSetPlan(self, texts: texts, photos: count)
+        let plan = PhotoSetPlan(self, texts: texts, photos: count, beat: beat)
         for run in plan.runs {
             let picture = plan.pictures[run.lowerBound] % count
             needs[picture] = max(needs[picture], run.reduce(0) { $0 + plan.slots[$1].length })

@@ -14,8 +14,8 @@ extension PhotoSet {
     var seconds: Int { Int(slots(lines.map(\.text)).reduce(0) { $0 + $1.length }.rounded()) }
 
     /// How long the longest place shows one picture.
-    func longest(_ texts: [String]) -> Double {
-        let plan = PhotoSetPlan(self, texts: texts, photos: most)
+    func longest(_ texts: [String], beat: Beat? = nil) -> Double {
+        let plan = PhotoSetPlan(self, texts: texts, photos: most, beat: beat)
         return plan.runs.map { run in run.reduce(0) { $0 + plan.slots[$1].length } }.max() ?? 3
     }
 

@@ -58,11 +58,11 @@ struct PhotoSetPlan: Sendable {
     /// 16:9 instead of 9:16, for the designs that suit it.
     let wide: Bool
 
-    init(_ set: PhotoSet, texts: [String], photos: Int, wide: Bool = false) {
+    init(_ set: PhotoSet, texts: [String], photos: Int, wide: Bool = false, beat: Beat? = nil) {
         self.set = set
         let wide = wide && set.suitsWide
         self.wide = wide
-        let slots = set.slots(texts)
+        let slots = set.slots(texts, beat: beat)
         var starts: [Double] = [], now = 0.0
         for slot in slots { starts.append(now); now += slot.length }
         (self.slots, self.starts, duration) = (slots, starts, now)

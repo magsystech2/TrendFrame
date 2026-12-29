@@ -73,6 +73,23 @@ enum Tune: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// How it counts. Each file starts on the first beat of a bar and is a whole number of bars long.
+    var beat: Beat {
+        switch self {
+        case .farAway: Beat(69, bar: 3)
+        case .slowMorning: Beat(72)
+        case .goldenHour: Beat(78)
+        case .villageFlute: Beat(84)
+        case .moonlight: Beat(88)
+        case .bigEntry: Beat(90)
+        case .nightDrive, .firstRain, .openSky: Beat(100)
+        case .littleSteps: Beat(104)
+        case .sunnySide: Beat(112)
+        case .weekend: Beat(122)
+        case .bigDay, .streetBeat: Beat(126)
+        }
+    }
+
     var url: URL? { Bundle.main.url(forResource: rawValue, withExtension: "m4a") }
 
     /// A copy, because a video's song goes once nothing needs it any more.
