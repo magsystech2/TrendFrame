@@ -18,6 +18,8 @@ For the App Store page, once 1.0 is out and this version is ready.
 
 **Review notes:** add "The fourteen tunes were written for this app and belong to the developer." And: "New in 1.1 is a camera, opened with the camera button at the top of Create. It asks for the camera, and for the microphone when you switch to Video. What it takes stays on the iPhone and is also added to Photos, which can be turned off in the camera's settings."
 
+**TestFlight:** build 6 of 1.1 is there since December 29, 2026, for testing only. The next build number is 7.
+
 Before sending it:
 
 - [ ] Merge this version into `main`, so the app finds `catalog/v2/templates.json` there. Without it the app works, but templates can't change without an update
