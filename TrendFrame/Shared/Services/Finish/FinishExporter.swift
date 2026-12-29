@@ -423,7 +423,7 @@ enum FinishExporter {
     }
 
     /// Whether `error`, or any error under it, says the disk is full.
-    private static func isDiskFull(_ error: Error) -> Bool {
+    static func isDiskFull(_ error: Error) -> Bool {
         var next: NSError? = error as NSError
         while let error = next {
             switch (error.domain, error.code) {

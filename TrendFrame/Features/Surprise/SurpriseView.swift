@@ -95,7 +95,7 @@ struct SurpriseView: View {
                     video.clipShape(.rect(cornerRadius: 16)).frame(maxHeight: 380)
                     controls
                 }
-                .padding(.horizontal, 20).padding(.bottom, 20)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20)
             }
             .background(Color.black.ignoresSafeArea()).environment(\.colorScheme, .dark)
         } else if showsVideo {
@@ -110,7 +110,7 @@ struct SurpriseView: View {
                 video.clipShape(.rect(cornerRadius: 16)).frame(maxHeight: .infinity)
                 controls
             }
-            .padding(.horizontal, 20).padding(.bottom, 8)
+            .padding(.horizontal, 20).padding(.vertical, 8)
             .background(Color.black.ignoresSafeArea()).environment(\.colorScheme, .dark)
         } else {
             GeometryReader { proxy in
@@ -165,6 +165,7 @@ struct SurpriseView: View {
 
     private var controls: some View {
         VStack(spacing: 10) {
+            if let missing = maker.missing { PickNotice(report: missing) }
             Text(maker.facts).font(.subheadline).foregroundStyle(.white.opacity(0.85)).frame(maxWidth: .infinity, alignment: .leading)
             if maker.week, maker.fromLibrary {
                 // Auto goes by what is in the photos.
@@ -213,7 +214,7 @@ struct SurpriseView: View {
                       maker.isLimited ? "TrendFrame can only see the photos you shared, and it needs at least three good ones. Share more in Settings, or choose some here."
                       : maker.week ? "It needs at least three good ones. You can also choose some yourself." : "It needs at least three good photos from one day. You can also choose some yourself.")
             case .denied: words("TrendFrame can't see your photos", "Turn on Photos for TrendFrame in Settings, or choose just the ones you want to use.")
-            case .failed: words("That video didn't work", "Your photos are fine. Try again, or choose different ones.")
+            case .failed: words(maker.failure?.title ?? "That video didn't work", maker.failure?.why ?? "Your photos are fine. Try again, or choose different ones.")
             default:
                 Image(systemName: "sparkles").font(.system(size: 44)).foregroundStyle(Color.brass).accessibilityHidden(true)
                 words("Let TrendFrame surprise you", "It finds photos from one day or weekend and makes a short video.")
@@ -234,7 +235,7 @@ struct SurpriseView: View {
         VStack(spacing: 6) {
             switch maker.step {
             case .welcome: PrimaryButton(title: "Continue", systemImage: nil) { maker.start() }
-            case .failed: PrimaryButton(title: "Try again", systemImage: nil) { maker.start() }
+            case .failed: PrimaryButton(title: "Try again", systemImage: nil) { maker.retry() }
             default: PrimaryButton(title: "Choose photos myself", systemImage: nil) { choosing = true }
             }
             if maker.step == .denied || (maker.step == .nothing && maker.isLimited), let url = URL(string: UIApplication.openSettingsURLString) {

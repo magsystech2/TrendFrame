@@ -30,7 +30,7 @@ struct TemplateDetailView: View {
     /// Identifies the newest photo request, so a slow library load can't overwrite a newer choice.
     @State private var photoRequest = UUID()
     @State private var isLoadingPhoto = false
-    @State private var photoError: String?
+    @State private var report: PickReport?
 
     @State private var showLibrary = false
     @State private var showCamera = false
@@ -119,10 +119,12 @@ struct TemplateDetailView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            ScrollViewReader { page in
             ScrollView {
                 VStack(spacing: 24) {
                     VStack(spacing: 12) {
                         preview(height: Self.previewHeight(visibleHeight: proxy.size.height))
+                        if let report { PickNotice(report: report, page: page) }
                         lookRow
                         if let prompt = template.modelConfig.knownScene?.headlinePrompt {
                             HeadlineField(prompt: prompt, limit: template.modelConfig.knownScene?.headlineLimit ?? 24,
@@ -142,6 +144,7 @@ struct TemplateDetailView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 24)
                 .frame(maxWidth: .infinity)
+            }
             }
         }
         .background(Color.paper)
@@ -190,11 +193,6 @@ struct TemplateDetailView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallView().environment(app)
         }
-        .popup { $0.alert("Photo unavailable", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
-            Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
-        } message: {
-            Text(photoError ?? "")
-        } }
     }
 
     /// Big enough to judge the motion, small enough that the name shows without scrolling
@@ -256,6 +254,7 @@ struct TemplateDetailView: View {
                 .foregroundStyle(.white)
                 .background(.black.opacity(0.6), in: Capsule())
                 .padding(12)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
         // While a fix runs the preview keeps the last good photo under a light sweep (or a static
         // dim under Reduce Motion).
@@ -359,7 +358,7 @@ struct TemplateDetailView: View {
     private var previewCaption: String {
         if sample != nil { return "Sample photo" }
         if session.hasPhoto { return "Your photo" }
-        return "Sample preview"
+        return "Sample"
     }
 
     // MARK: Look
@@ -488,6 +487,8 @@ struct TemplateDetailView: View {
         .padding(.bottom, 8)
         .background { Color.surface.ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 0.75) }
+        // The bar covers the page, so it stops growing before it hides it.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     /// One-time tip on the first locked template: you can look around, but making a video needs Pro.
@@ -520,6 +521,7 @@ struct TemplateDetailView: View {
             sourceButton("Camera", systemImage: "camera.fill", enabled: CameraPicker.isAvailable) { showCamera = true }
             sourceButton("Sample", systemImage: "sparkles") { useSample() }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func sourceButton(
@@ -538,7 +540,8 @@ struct TemplateDetailView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .frame(maxWidth: .infinity, minHeight: 58)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity)
             .foregroundStyle(prominent ? Color.onBrand : Color.primary)
             .background(
                 prominent ? Color.brandFill : Color.lift,
@@ -613,6 +616,7 @@ struct TemplateDetailView: View {
     private func loadPhoto(_ item: PhotosPickerItem) async {
         let request = UUID()
         photoRequest = request
+        report = nil
         isLoadingPhoto = true
         defer {
             if photoRequest == request { isLoadingPhoto = false }
@@ -624,13 +628,14 @@ struct TemplateDetailView: View {
             setOwnPhoto(image)
         } catch {
             guard photoRequest == request else { return }
-            photoError = error.localizedDescription
+            report = PickReport(title: "Couldn't open that photo", why: PickTrouble.why(1, error))
         }
     }
 
     /// Camera photos arrive at once and replace any library load still in flight.
     private func chooseOwnPhoto(_ image: UIImage) {
         photoRequest = UUID()
+        report = nil
         isLoadingPhoto = false
         setOwnPhoto(image)
     }
@@ -643,6 +648,7 @@ struct TemplateDetailView: View {
     private func useSample() {
         let request = UUID()
         photoRequest = request
+        report = nil
         if let cached = ArtworkCache.cachedSamplePhoto(for: template) {
             isLoadingPhoto = false
             withAnimation(.easeInOut(duration: 0.35)) { sample = cached }
