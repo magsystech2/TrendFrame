@@ -62,37 +62,20 @@ struct PhotoSetPlan: Sendable {
         self.set = set
         let wide = wide && set.suitsWide
         self.wide = wide
-        let slots = set.slots(texts, beat: beat)
+        let beat = set.keepsBeat ? beat : nil, slots = set.slots(texts, beat: beat)
         var starts: [Double] = [], now = 0.0
         for slot in slots { starts.append(now); now += slot.length }
         (self.slots, self.starts, duration) = (slots, starts, now)
         pictures = set.pictures(texts).map { $0 % max(1, photos) }
 
         var layers: [SetWords.Layer] = []
-        func add(_ line: PhotoSet.Line, _ text: String, from: Int, places: Int) {
-            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty, slots.indices.contains(from) else { return }
+        for (line, text, from, places) in set.said(texts, places: slots.count, wide: wide) {
             // Words for one place leave with it; the others stay for the whole video.
             var start = places == 1 ? starts[from] : 0
             let end = places == 1 ? starts[from] + slots[from].length : now
-            if let delay = line.delay { start += min(delay, (end - start) / 2) }
+            if let delay = line.delay { start += beat.map { min($0.wait(delay, slots[from].dressing.entrance), (end - start) * 0.7) } ?? min(delay, (end - start) / 2) }
             layers.append(SetWords.Layer(id: layers.count, text: text, y: line.y, size: line.back == .photo ? line.size : PhotoSet.fit(text, line, wide: wide),
                                          face: line.face, color: line.color, back: line.back, motion: line.motion, start: start, end: end))
-        }
-        for (at, line) in (wide ? set.wideLines : set.lines).enumerated() {
-            let text = texts.indices.contains(at) ? texts[at] : line.text
-            switch set {
-            case .bigWords:
-                for (place, word) in PhotoSet.words(text).enumerated() { add(line, word.uppercased(), from: place, places: 1) }
-            case .threeWords:
-                add(line, text, from: at, places: 1)
-                // All three together at the end.
-                var last = line
-                last.y = 0.32 + 0.14 * Double(at)
-                add(last, text, from: 3, places: 1)
-            default:
-                add(line, text, from: line.from < 0 ? slots.count + line.from : line.from, places: line.places)
-            }
         }
         self.layers = layers
     }

@@ -204,12 +204,14 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
     /// Its words are near the top, so a cropped sample keeps that part.
     var startsAtTop: Bool { [.moments, .oneDay, .birthday, .holiday, .product, .beforeAfter, .list].contains(self) }
 
-    /// Whether its photos change on the beat of a tune.
-    var keepsBeat: Bool { self == .moments }
+    /// Whether its photos change on the beat of a tune. One photo alone has nothing to change to.
+    var keepsBeat: Bool { self != .quote }
 
-    /// The places to fill. Big words has one for each word. With a tune, 3D moments keeps to its beat.
+    /// The places to fill. Big words has one for each word. With a tune, they keep to its beat.
     func slots(_ texts: [String], beat: Beat? = nil) -> [Slot] {
-        let all = places(texts), stays = keepsBeat ? beat?.stays(all.count, title: said(0, texts), ending: said(1, texts)) : nil
+        let all = places(max(1, texts.first.map { Self.words($0).count } ?? 1)), lines = said(texts, places: all.count)
+        let words = all.indices.map { at in lines.filter { $0.from == at && $0.places == 1 }.map { (text: $0.text, delay: $0.line.delay) } }
+        let stays = keepsBeat ? beat.map { self.stays(all, said: words, beat: $0) } : nil
         return all.enumerated().map { at, place in
             var slot = place
             if let stays { slot.length = stays[at] }
@@ -218,15 +220,51 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
             if self == .moments {
                 slot.dressing.isDeep = true
                 // Only the photos that have words need the shade behind them.
-                slot.dressing.wordsOnTop = at == 0 ? !said(0, texts).isEmpty : at == all.count - 1 && !said(1, texts).isEmpty
+                slot.dressing.wordsOnTop = !words[at].isEmpty
             }
             return slot
         }
     }
-    private func said(_ line: Int, _ texts: [String]) -> String {
-        (texts.indices.contains(line) ? texts[line] : lines[line].text).trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Every line that says something, with the place it comes in at and how many it stays for.
+    func said(_ texts: [String], places count: Int, wide: Bool = false) -> [(line: Line, text: String, from: Int, places: Int)] {
+        var all: [(line: Line, text: String, from: Int, places: Int)] = []
+        func add(_ line: Line, _ text: String, from: Int, places: Int) {
+            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty, (0..<count).contains(from) { all.append((line, text, from, places)) }
+        }
+        for (at, line) in (wide ? wideLines : lines).enumerated() {
+            let text = texts.indices.contains(at) ? texts[at] : line.text
+            switch self {
+            case .bigWords:
+                for (place, word) in Self.words(text).enumerated() { add(line, word.uppercased(), from: place, places: 1) }
+            case .threeWords:
+                add(line, text, from: at, places: 1)
+                // All three together at the end.
+                var last = line
+                last.y = 0.32 + 0.14 * Double(at)
+                add(last, text, from: 3, places: 1)
+            default:
+                add(line, text, from: line.from < 0 ? count + line.from : line.from, places: line.places)
+            }
+        }
+        return all
     }
-    private func places(_ texts: [String]) -> [Slot] {
+    /// How long each place stays with a tune. `said` is what has to be read on it.
+    private func stays(_ places: [Slot], said: [[(text: String, delay: Double?)]], beat: Beat) -> [Double] {
+        beat.stays(places.enumerated().map { at, place in
+            let entrance = place.dressing.entrance
+            // One word is read at a glance.
+            let reading = said[at].map { line in
+                let words = line.text.split(whereSeparator: \.isWhitespace).count
+                return (words > 1 ? 0.4 + 0.25 * Double(words) : 0) + (line.delay.map { beat.wait($0, entrance) } ?? 0)
+            }.max() ?? 0
+            // 3D moments flies on with every bar, and what it says stays a little longer.
+            let flies = self == .moments
+            return Beat.Place(length: flies ? Double(beat.bar) * beat.length : place.length, entrance: entrance, reading: flies && !said[at].isEmpty ? max(at == 0 ? 1.7 : 2.2, reading) : reading)
+        })
+    }
+    /// `words` is how many big words has, one on each place.
+    private func places(_ words: Int) -> [Slot] {
         func slot(_ length: Double, _ layout: Dressing.Layout, _ entrance: Dressing.Entrance, _ tilt: Double = 0, dim: Double = 0, again: Bool = false) -> Slot { Slot(length: length, dressing: Dressing(layout, entrance, tilt: tilt, dim: dim), again: again) }
         switch self {
         case .moments: return [slot(2.6, .full, .cut)] + (0..<4).map { _ in slot(2.2, .full, .through) } + [slot(2.8, .full, .through)]
@@ -236,8 +274,7 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
         case .birthday: return [slot(2, .card, .cut, -4), slot(1.6, .card, .spin, 5), slot(1.6, .card, .slide, -3), slot(1.6, .stack, .rise, 3), slot(1.6, .card, .spin, -5), slot(2.2, .card, .zoom, 2)]
         case .holiday: return [slot(2.2, .card, .cut, 3), slot(1.8, .card, .fade, -4), slot(1.8, .card, .slide, 4), slot(1.8, .stack, .fade, -2), slot(1.8, .card, .rise, 3), slot(2.4, .card, .fade, -2)]
         case .bigWords:
-            let count = max(1, texts.first.map { Self.words($0).count } ?? 1)
-            return (0..<count).map { slot($0 + 1 == count ? 1.6 : 0.8, .full, $0 == 0 ? .cut : $0 % 3 == 0 ? .zoom : $0 % 3 == 1 ? .cut : .flash, dim: 0.35) }
+            return (0..<words).map { slot($0 + 1 == words ? 1.6 : 0.8, .full, $0 == 0 ? .cut : $0 % 3 == 0 ? .zoom : $0 % 3 == 1 ? .cut : .flash, dim: 0.35) }
         case .photoWords: return [slot(3.2, .full, .cut), slot(1.2, .full, .cut, again: true), slot(3, .full, .flash), slot(1.8, .full, .cut, again: true)]
         case .storyText: return [slot(4.6, .blur, .cut, dim: 0.94), slot(1.6, .full, .flash, again: true), slot(1.4, .full, .fade), slot(1.4, .full, .zoom), slot(2, .full, .fade)]
         case .quote: return [slot(7, .full, .cut, dim: 0.42)]
