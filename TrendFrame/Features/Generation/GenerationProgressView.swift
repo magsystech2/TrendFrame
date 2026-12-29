@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The "making your video" screen: drifting aurora backdrop in the template's colors,
+/// The "making your video" screen: on the app's paper page,
 /// the photo already moving inside a shimmering card, and a stage checklist.
 struct GenerationProgressView: View {
     let template: MotionTemplate
@@ -12,8 +12,12 @@ struct GenerationProgressView: View {
     /// The look being generated. The card plays it, so it morphs into the result without a
     /// color jump.
     var look: LookID = .original
+    var grain = false
+    var light = false
     /// The photo's print context, so the card draws Old photo's marks as the export will.
     var print: PrintContext = .none
+    /// Set for a design with several photos.
+    var set: PhotoSetJob?
     let onCancel: () -> Void
 
     /// `photo` as `FinishedMotionPreview` draws it, when the template screen hasn't made it already.
@@ -21,15 +25,17 @@ struct GenerationProgressView: View {
 
     var body: some View {
         ZStack {
-            AuroraBackground(colors: template.colors)
-                .ignoresSafeArea()
+            Color.paper.ignoresSafeArea()
 
             VStack(spacing: 24) {
                 HStack {
-                    Button("Cancel", action: onCancel)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .frame(minWidth: 44, minHeight: 44)
+                    Button(action: onCancel) {
+                        Text("Cancel")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.brass)
                     Spacer()
                 }
                 .padding(.horizontal, 20)
@@ -40,17 +46,17 @@ struct GenerationProgressView: View {
 
                 VStack(spacing: 6) {
                     Text("\(Int(progress * 100))%")
-                        .font(.system(size: 52, weight: .heavy, design: .rounded))
+                        .font(.system(size: 52, weight: .regular, design: .serif))
                         .monospacedDigit()
                         .contentTransition(.numericText(value: progress))
                         .animation(.snappy, value: Int(progress * 100))
-                    Text(stage.title)
+                    Text(stage.title(for: set))
                         .font(.headline)
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(Color.muted)
                         .id(stage)
                         .transition(.push(from: .bottom).combined(with: .opacity))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.ink)
 
                 stageList
                     .padding(.horizontal, 36)
@@ -59,17 +65,19 @@ struct GenerationProgressView: View {
             }
             .padding(.vertical, 12)
         }
-        .preferredColorScheme(.dark)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Generating video, \(Int(progress * 100)) percent. \(stage.title)")
+        .accessibilityLabel("Generating video, \(Int(progress * 100)) percent. \(stage.title(for: set))")
     }
+
+    /// The card needs the export's own renderer: a look or film is on, or the template is a scene.
+    private var isFinished: Bool { look.resolved != .original || grain || light || template.modelConfig.knownScene != nil }
 
     private var card: some View {
         // Up to 300pt tall, and the first thing to shrink on short screens (iPhone SE,
         // large text) so the header and stage list always fit.
         cardPreview
             .task(id: look) {
-                guard look.resolved != .original, lookPhoto == nil else { return }
+                guard isFinished, lookPhoto == nil else { return }
                 lookPhoto = await FinishedMotionPreview.renderablePhoto(for: photo)
             }
             .aspectRatio(9 / 16, contentMode: .fit)
@@ -87,19 +95,19 @@ struct GenerationProgressView: View {
                 .frame(height: 4)
                 .padding(14)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
             .matchedGeometryEffect(id: "card", in: cardNamespace)
-            .shadow(color: .black.opacity(0.4), radius: 30, y: 20)
+            .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
     }
 
     /// The template's motion on the photo, in the look being generated.
     @ViewBuilder
     private var cardPreview: some View {
-        if look.resolved == .original {
+        if !isFinished {
             MotionPreview(image: Image(uiImage: photo), config: template.modelConfig)
         } else if let image = lookPhoto ?? FinishedMotionPreview.cachedRenderablePhoto(for: photo) {
             // The export's own renderer plus the look, as on the template screen.
-            FinishedMotionPreview(photo: image, config: template.modelConfig, look: look, print: print)
+            FinishedMotionPreview(photo: image, depth: photo.photoDepth, config: template.modelConfig, look: look, grain: grain, light: light, print: print)
         } else {
             // The photo is being prepared for the look: a moment.
             Color.black
@@ -115,52 +123,22 @@ struct GenerationProgressView: View {
                     ZStack {
                         if done {
                             Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Color.brass)
                                 .transition(.scale.combined(with: .opacity))
                         } else if current {
-                            ProgressView().tint(.white).controlSize(.small)
+                            ProgressView().tint(Color.brass).controlSize(.small)
                         } else {
-                            Image(systemName: item.symbol).foregroundStyle(.white.opacity(0.35))
+                            Image(systemName: item.symbol).foregroundStyle(Color.muted)
                         }
                     }
                     .frame(width: 22)
-                    Text(item.title)
+                    Text(item.title(for: set))
                         .font(.subheadline.weight(current ? .semibold : .regular))
-                        .foregroundStyle(.white.opacity(done || current ? 0.95 : 0.45))
+                        .foregroundStyle(done || current ? Color.ink : Color.muted)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Soft, slowly drifting blobs of color.
-private struct AuroraBackground: View {
-    let colors: [Color]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            GeometryReader { geo in
-                ZStack {
-                    Color.black
-                    ForEach(Array(colors.enumerated()), id: \.offset) { index, color in
-                        let phase = Double(index) * 2.1
-                        Circle()
-                            .fill(color)
-                            .frame(width: geo.size.width * 1.1)
-                            .offset(
-                                x: cos(t * 0.35 + phase) * geo.size.width * 0.3,
-                                y: sin(t * 0.27 + phase) * geo.size.height * 0.25
-                            )
-                            .opacity(0.55)
-                    }
-                }
-                .blur(radius: 80)
-                .overlay(Color.black.opacity(0.25))
-            }
-        }
     }
 }
 

@@ -739,6 +739,7 @@ final class PhotoSession {
     private func uiImage(for image: CGImage) -> UIImage {
         if let cached = outputUIImage, cached.cg === image { return cached.ui }
         let made = UIImage(cgImage: image, scale: 1, orientation: .up)
+        made.photoDepth = original?.photoDepth // a fix keeps everything where it is
         outputUIImage = (image, made)
         return made
     }

@@ -71,11 +71,11 @@ struct ClipControls<Upsell: View>: View {
         VStack(spacing: 14) {
             ClipEditRow(finish: clip.shownFinish, isDisabled: coordinator.isMasterMissing(clip), onEdit: onEdit)
 
-            Toggle(isOn: $showSafeZones.animation(.easeInOut)) {
+            if !clip.isWide { Toggle(isOn: $showSafeZones.animation(.easeInOut)) {
                 Label("Safe-zone guides", systemImage: "rectangle.dashed")
                     .font(.subheadline.weight(.medium))
             }
-            .tint(.accentColor)
+            .tint(Color.brandFill) }
 
             if let message = coordinator.failureMessage(for: clip.id) {
                 FinishFailureBanner(
@@ -118,7 +118,7 @@ struct ClipEditRow: View {
             if isDisabled {
                 Text("The original video is missing, so this clip can't be edited.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
@@ -149,7 +149,7 @@ struct ClipEditRow: View {
     }
 }
 
-/// A 52 pt capsule on a tertiary fill. (The system bordered style pads its label by another
+/// A 52 pt button on a quiet fill. (The system bordered style pads its label by another
 /// 6 pt a side, which would make the row 64 pt.)
 private struct EditCapsuleStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -157,8 +157,8 @@ private struct EditCapsuleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(.primary)
-            .background(Color(.tertiarySystemFill), in: Capsule())
-            .contentShape(Capsule())
+            .background(Color.lift, in: .rect(cornerRadius: Radius.control))
+            .contentShape(.rect(cornerRadius: Radius.control))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
@@ -177,7 +177,7 @@ struct ClipShareControls: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            let title = "\(clip.templateName) · TrendFrame"
+            let title = "\(clip.name) · TrendFrame"
             if progress != nil {
                 ShareRow(url: clip.videoURL, title: title, thumbnailURL: clip.thumbnailURL)
                     .opacity(0.4)
@@ -194,7 +194,7 @@ struct ClipShareControls: View {
                 PreparingButton(progress: progress)
             } else {
                 // A new file is a new save: "Saved to Photos" is about the old one.
-                SaveToPhotosButton(url: clip.videoURL)
+                SaveToPhotosButton(url: clip.videoURL, clipID: clip.id)
                     .id(clip.videoFileName)
             }
         }
@@ -254,7 +254,7 @@ struct ProgressRing: View {
 
 // MARK: - Failure banner
 
-/// "Not enough storage to save your edit…" with **Try Again** and **Discard Edit** (§8.4, §9.5),
+/// "Not enough storage for this video…" with **Try Again** and **Discard Edit** (§8.4, §9.5),
 /// above Share. The clip keeps its last good file either way.
 struct FinishFailureBanner: View {
     let clip: Clip
@@ -284,7 +284,7 @@ struct FinishFailureBanner: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
@@ -294,7 +294,7 @@ struct FinishFailureBanner: View {
             Button {
                 coordinator.retry(clip, isPro: app.isPro, context: context)
             } label: {
-                Text("Try Again").frame(maxWidth: .infinity, minHeight: 36)
+                Text("Try Again").foregroundStyle(Color.onBrand).frame(maxWidth: .infinity, minHeight: 36)
             }
             .buttonStyle(.borderedProminent)
             .tint(Color.brandFill)
@@ -323,6 +323,6 @@ struct ClipUpsellButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(Color.brass)
     }
 }

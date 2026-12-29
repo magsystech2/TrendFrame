@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Checks catalog/templates.json before you push it.
+"""Checks a hosted catalog before you push it.
 
-    python3 catalog/validate.py
+    python3 catalog/validate.py                          the one version 1.1 and later read (catalog/v2)
+    python3 catalog/validate.py catalog/templates.json   the one version 1.0 reads
 
 The app runs the same kind of checks and quietly ignores a bad file (it keeps showing the last good
 catalog), so a typo here can't break anyone's app. But then your change doesn't show up either, which
@@ -12,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CATALOG = ROOT / "catalog" / "templates.json"
+CATALOG = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "catalog" / "v2" / "templates.json"
 MODEL_CONFIG = ROOT / "TrendFrame" / "Shared" / "Models" / "ModelConfig.swift"
 MAX_BYTES, MIN_TEMPLATES, SCHEMA = 512 * 1024, 6, 1
 ARTWORK = {"landscape", "portrait", "night"}
@@ -83,6 +84,7 @@ else:
                 warnings.append("next_refresh is in the past: the app ignores it and counts down to Monday")
 
 known = set(re.findall(r'static let \w+: MotionType = "([a-z_]+)"', MODEL_CONFIG.read_text())) if MODEL_CONFIG.exists() else set()
+scenes = set(re.findall(r'static let \w+: SceneType = "([a-z_]+)"', MODEL_CONFIG.read_text())) if MODEL_CONFIG.exists() else set()
 seen, good, free = set(), 0, 0
 for i, row in enumerate(rows):
     label = f"row {i} ({row.get('id', '?') if isinstance(row, dict) else '?'})"
@@ -104,6 +106,8 @@ for i, row in enumerate(rows):
         errors.append(f"{label}: {'; '.join(wrong)} (the app skips this row)"); continue
     if known and mc.get("motion_type") not in known:
         warnings.append(f"{label}: motion_type {mc.get('motion_type')!r} is new: older apps play it as a plain eased move")
+    if scenes and mc.get("scene") and mc["scene"] not in scenes:
+        warnings.append(f"{label}: scene {mc['scene']!r} is new: older apps play the plain motion_type instead")
     if row.get("artwork") not in ARTWORK:
         warnings.append(f"{label}: artwork {row.get('artwork')!r} isn't one of {sorted(ARTWORK)}: apps draw a landscape")
     palette = row.get("palette") or []

@@ -12,8 +12,6 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
     let tagline: String
     /// The kind of photo it works best on, e.g. "Faces & groups".
     let bestFor: String
-    /// Optional social-proof line, e.g. "Everyone's posting this". Keep it to one or two templates.
-    let socialProof: String?
     /// Three sRGB colors: sky top, sky bottom, highlight. Drives the sample art and accents.
     let palette: [HexColor]
     /// Which built-in sample photo to draw for it.
@@ -30,12 +28,11 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
     /// Credits one generation costs. Stored for the backend; the free tier still counts videos.
     let creditCost: Int
     /// How to animate it: the `model_config` JSONB column.
-    let modelConfig: ModelConfig
+    var modelConfig: ModelConfig
 
     enum CodingKeys: String, CodingKey {
         case id, name, tagline, palette, artwork
         case bestFor = "best_for"
-        case socialProof = "social_proof"
         case isTrending = "is_trending"
         case isNew = "is_new"
         case isEarlyAccess = "is_early_access"
@@ -54,14 +51,13 @@ struct MotionTemplate: Identifiable, Hashable, Codable, Sendable {
 
 extension MotionTemplate {
     /// `id`, `name` and `model_config` are required. Every other column falls back to a plain
-    /// default (a new template with no tagline yet, say), so the row still shows up.
+    /// default, so the row still shows up.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         tagline = try c.decodeIfPresent(String.self, forKey: .tagline) ?? ""
         bestFor = try c.decodeIfPresent(String.self, forKey: .bestFor) ?? "Any photo"
-        socialProof = try c.decodeIfPresent(String.self, forKey: .socialProof)
         // A missing or malformed palette only changes the sample art's colors.
         let colors = (try? c.decodeIfPresent([HexColor].self, forKey: .palette)) ?? []
         palette = colors.isEmpty ? HexColor.fallbackPalette : colors

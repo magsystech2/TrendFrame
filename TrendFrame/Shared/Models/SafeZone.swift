@@ -124,6 +124,37 @@ enum SafeZone {
         return CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
     }
 
+    // MARK: Wide videos
+
+    /// How large text is on a 16:9 frame, against a 9:16 one with the same short side.
+    static let wideTextScale: CGFloat = 0.8
+
+    /// Where a layer goes on a 16:9 frame: as large against the short side as on a 9:16 one times
+    /// `wideTextScale`, in the middle (a wide video has no action buttons to clear) or centered on
+    /// `anchor`, and inside `freeArea`. `map` takes its 9:16 rect there, and `scale` is what its
+    /// drawing is scaled by, on top of short side / 1080.
+    static func wide(normalizedSize: CGSize, position: TextPosition, anchor: TextAnchor?,
+                     sizeScale: Double) -> (rect: CGRect, map: CGAffineTransform, scale: CGFloat) {
+        let layer = layerRect(normalizedSize: normalizedSize, position: position, anchor: anchor, sizeScale: sizeScale)
+        var scale = wideTextScale
+        let across = canonicalSize.width / canonicalSize.height, down = canonicalSize.height / canonicalSize.width
+        if layer.height > 0 { scale = min(scale, freeArea.height / (layer.height * down)) }
+        let sx = across * scale, sy = down * scale
+        let width = layer.width * sx, height = layer.height * sy
+        var center = CGPoint(x: centerX, y: middleAnchorY)
+        if let anchor {
+            center = CGPoint(x: anchor.x, y: anchor.y)
+        } else if position == .top {
+            center.y = topAnchorY + height / 2
+        } else if position == .bottom {
+            center.y = bottomAnchorY - height / 2
+        }
+        let x = min(max(center.x - width / 2, freeArea.minX), freeArea.maxX - width)
+        let y = min(max(center.y - height / 2, freeArea.minY), freeArea.maxY - height)
+        return (CGRect(x: x, y: y, width: width, height: height),
+                CGAffineTransform(a: sx, b: 0, c: 0, d: sy, tx: x - layer.minX * sx, ty: y - layer.minY * sy), scale)
+    }
+
     // MARK: Watermark
 
     /// The watermark badge's right edge.

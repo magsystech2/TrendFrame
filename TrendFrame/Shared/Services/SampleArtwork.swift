@@ -5,7 +5,7 @@ import Foundation
 /// layered hills), the same hills at night with no sun, or a backlit head-and-shoulders portrait.
 ///
 /// Used for template thumbnails, onboarding, and the "Try a sample" button, so the app
-/// looks complete with no bundled image assets and works with an empty photo library.
+/// looks complete if a sample photo is missing, and works with an empty photo library.
 /// Pure CoreGraphics: no UIKit, so it also runs in macOS tests.
 enum SampleArtwork {
     private typealias Colors = (top: UInt32, mid: UInt32, glow: UInt32)

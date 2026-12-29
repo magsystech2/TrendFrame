@@ -6,7 +6,8 @@ import UIKit
 #endif
 
 /// Live, looping preview of a template in a look other than Original: the template screen's
-/// preview and the generation progress card. (Original keeps the cheaper `MotionPreview`.)
+/// preview and the generation progress card. (Original keeps the cheaper `MotionPreview`,
+/// except for the layered scenes, which only this renderer draws.)
 ///
 /// Every frame is the export's own frame at a smaller size: the export's motion renderer
 /// (`CGFrameRenderer`, drawing the same `FrameComposer` steps at the same time) at 432×768 px,
@@ -23,9 +24,16 @@ struct FinishedMotionPreview: View {
     /// The photo, upright: the user's photo at about 2× the preview (`renderablePhoto(for:)`),
     /// or the template's artwork (`ArtworkCache.cgImage(for:)`).
     let photo: CGImage
+    /// The photo's own depth (`UIImage.photoDepth`), for the 3D templates.
+    var depth: PhotoDepth?
     let config: ModelConfig
     let look: LookID
+    /// LineCut's film grain and warm light, as the export draws them.
+    var grain = false
+    var light = false
     var isPlaying = true
+    /// The user pressed play, so it moves under Reduce Motion too.
+    var isChosen = false
     /// The photo's faces and print seed (`PhotoSession.printContext`; `.none` for the Sample photo
     /// and the template's artwork). A new context gets a new pump.
     var print: PrintContext = .none
@@ -36,7 +44,7 @@ struct FinishedMotionPreview: View {
     @State private var buffer = LookPreviewBuffer()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isPlaying || reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isPlaying || isStill)) { timeline in
             let k = frameIndex(at: timeline.date)
             LookPreviewFrame(buffer: buffer, index: k)
                 .onChange(of: k, initial: true) { _, k in buffer.show(k) }
@@ -46,17 +54,19 @@ struct FinishedMotionPreview: View {
         // A new look keeps the pump and its prepared photo; a new photo or template gets a new
         // pump. Either way the frame on screen stays until the first new one replaces it, so
         // switching never flashes black.
-        .onChange(of: look, initial: true) { _, look in buffer.setLook(look) }
+        .onChange(of: ClipFinish(look: look, grain: grain, light: light), initial: true) { _, finish in buffer.setFinish(finish) }
         .task(id: PumpSource(photo: ObjectIdentifier(photo), config: config, print: print)) {
-            buffer.load(LookPreviewPump(photo: photo, config: config, print: print))
+            buffer.load(LookPreviewPump(photo: photo, depth: depth, config: config, print: print))
         }
     }
+
+    private var isStill: Bool { reduceMotion && !isChosen }
 
     /// The frame to show at `date`: i = floor(t·N) for the loop time t, which is the frame
     /// index the look is seeded with (`LookRenderer`), as in the export.
     private func frameIndex(at date: Date) -> Int {
         let n = LookPreviewPump.frameCount(for: config)
-        if reduceMotion {
+        if isStill {
             return min(n - 1, Int(MotionEngine.thumbnailTime(for: config) * Double(n)))
         }
         // Paused: hold the frame on screen. (Frames arriving still update the view.)
@@ -116,7 +126,7 @@ final class LookPreviewBuffer {
     /// The newest frames, oldest first. Once the current pump and look have one, only theirs.
     private var frames: [Frame] = []
     @ObservationIgnored private var pump: LookPreviewPump?
-    @ObservationIgnored private var look = LookID.original
+    @ObservationIgnored private var finish = ClipFinish.identity
     @ObservationIgnored private var frameCount = 1
     /// Bumped by every new pump or look, so older frames are told apart and dropped.
     @ObservationIgnored private var generation = 0
@@ -136,9 +146,9 @@ final class LookPreviewBuffer {
 
     /// Switches the look. The pump and its prepared photo stay. The view calls it with every
     /// look it shows, first to last, so the newest look always wins over a pump still loading.
-    func setLook(_ look: LookID) {
-        guard look != self.look else { return }
-        self.look = look
+    func setFinish(_ finish: ClipFinish) {
+        guard finish != self.finish else { return }
+        self.finish = finish
         restart()
     }
 
@@ -180,9 +190,9 @@ final class LookPreviewBuffer {
               !frames.contains(where: { $0.generation == generation && $0.index == target })
         else { return }
         isDrawing = true
-        let generation = self.generation, look = self.look
+        let generation = self.generation, finish = self.finish
         Task {
-            let image = await pump.frame(target, look: look)
+            let image = await pump.frame(target, finish: finish)
             // Replaced meanwhile: the new pump or look has its own draws.
             guard generation == self.generation else { return }
             isDrawing = false
@@ -216,6 +226,7 @@ actor LookPreviewPump {
     nonisolated let frameCount: Int
 
     private let photo: CGImage
+    private let depth: PhotoDepth?
     private let config: ModelConfig
     private let tuning: LookTuning
     private let size: CGSize
@@ -230,8 +241,9 @@ actor LookPreviewPump {
     private var prepared: PreparedPhoto?
     private var context: CGContext?
 
-    init(photo: CGImage, config: ModelConfig, size: CGSize = LookPreviewPump.frameSize, print: PrintContext = .none) {
+    init(photo: CGImage, depth: PhotoDepth? = nil, config: ModelConfig, size: CGSize = LookPreviewPump.frameSize, print: PrintContext = .none) {
         self.photo = photo
+        self.depth = depth
         self.config = config
         self.size = size
         self.print = print
@@ -246,19 +258,20 @@ actor LookPreviewPump {
         max(1, Int((config.clipDuration * 30).rounded()))
     }
 
-    /// Frame `k` of the loop (wrapped into 0..<N), finished in `look`.
-    func frame(_ k: Int, look: LookID) -> CGImage? {
+    /// Frame `k` of the loop (wrapped into 0..<N), with the look and film of `finish`.
+    func frame(_ k: Int, finish: ClipFinish) -> CGImage? {
+        let look = finish.look
         let n = frameCount
         let i = (k % n + n) % n
-        if prepared == nil { prepared = CGFrameRenderer.prepare(photo, config: config, frameSize: size) }
+        if prepared == nil { prepared = CGFrameRenderer.prepare(photo, depth: depth, config: config, frameSize: size) }
         if context == nil { context = Self.bitmap(size) }
         guard let prepared = prepared, let context = context else { return nil }
 
         // Every frame starts with an opaque black fill, so the bitmap needs no clearing.
-        CGFrameRenderer.draw(FrameComposer.ops(for: config, at: Double(i) / Double(n), size: size),
+        CGFrameRenderer.draw(FrameComposer.ops(for: config, at: Double(i) / Double(n), size: size, info: prepared.info),
                              photo: prepared, in: context, size: size)
         guard let drawn = context.makeImage() else { return nil }
-        guard look.resolved != .original else { return drawn }
+        guard !finish.isIdentity else { return drawn }
 
         // On a switch to Old photo the print's layers are built here, on the pump, not on the
         // main thread. They are cached by size and context, so a second pump with the same
@@ -267,9 +280,10 @@ actor LookPreviewPump {
             OldPhotoLook.prepare(renderSize: size, tuning: tuning, print: print)
             preparedOldPhoto = true
         }
-        let finished = LookRenderer.apply(look, to: CIImage(cgImage: drawn), frame: i, frameCount: n,
+        var finished = LookRenderer.apply(look, to: CIImage(cgImage: drawn), frame: i, frameCount: n,
                                           renderSize: size, tuning: tuning,
                                           picture: motion.transform(frame: i, renderSize: size), print: print)
+        finished = FilmFinish.draw(finished, grain: finish.grain, light: finish.light, at: Double(i) / 30, size: size)
         // Rendered now, on the pump, not lazily when SwiftUI first draws the image.
         return FinishContext.shared.createCGImage(finished, from: CGRect(origin: .zero, size: size), format: .RGBA8,
                                                   colorSpace: FinishContext.sRGB, deferred: false)

@@ -282,6 +282,14 @@ enum WatermarkBadge {
                       width: canonicalRect.width / unit.width, height: canonicalRect.height / unit.height)
     }
 
+    /// On a 16:9 frame nothing covers the bottom right corner, so it goes there, as large against
+    /// the short side as on a 9:16 one.
+    static func normalizedRect(wide: Bool) -> CGRect {
+        guard wide else { return normalizedRect }
+        let unit = SafeZone.canonicalSize, width = canonicalRect.width / unit.height, height = canonicalRect.height / unit.width
+        return CGRect(x: 0.97 - width, y: 0.95 - height, width: width, height: height)
+    }
+
     /// The badge bitmap at `s` pixels per canonical unit, its top-left corner
     /// `fractionalOrigin` into the bitmap (`LayerPlacement` of `normalizedRect`).
     static func render(scale s: CGFloat, fractionalOrigin: CGPoint) -> CGImage? {

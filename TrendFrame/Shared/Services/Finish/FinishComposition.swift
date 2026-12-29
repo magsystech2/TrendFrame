@@ -89,21 +89,25 @@ enum FinishComposition {
     ]
 
     /// The finished file's size: the master's own when it is a 9:16 frame at least 1080 wide
-    /// (every mock master, 1080p or 4K), so nothing is resampled. Anything else, such as a
+    /// (every mock master, 1080p or 4K), so nothing is resampled. A full-size 16:9 master, from a
+    /// design made wide, keeps its size too. Anything else, such as a
     /// provider's 720×1280 or a frame of another shape, is aspect-filled into 1080×1920, the
     /// smallest plan size (`Conform.fill`), so a finished file is always a full-size 9:16 video.
     static func exportRenderSize(for master: MasterInfo) -> CGSize {
         let size = master.naturalSize
         let isVertical916 = size.height > 0 && abs(size.width / size.height - 9.0 / 16.0) <= 0.01
+        if size.height >= 1080, isWide(size) { return size }
         return isVertical916 && size.width >= 1080 ? size : CGSize(width: 1080, height: 1920)
     }
+
+    static func isWide(_ size: CGSize) -> Bool { size.height > 0 && abs(size.width / size.height - 16.0 / 9.0) <= 0.02 }
 
     /// The live preview's size (the editor, and a card whose finish is rendering): the export's
     /// size, scaled down to fit 1080×1920. A 4K master previews at 0.5×. Every look and text
     /// parameter is relative to the frame, so it is the same picture with fewer pixels.
     static func previewRenderSize(for master: MasterInfo) -> CGSize {
         let size = exportRenderSize(for: master)
-        let scale = min(1, 1080 / size.width, 1920 / size.height)
+        let scale = min(1, 1080 / min(size.width, size.height), 1920 / max(size.width, size.height))
         guard scale < 1 else { return size }
         return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
     }

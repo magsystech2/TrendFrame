@@ -102,6 +102,10 @@ enum CanvasFrameRenderer {
                 ctx.fill(frame, with: .tiledImage(Image(decorative: tile, scale: 1),
                                                   origin: CGPoint(x: -offset.x, y: -offset.y),
                                                   scale: tileSize / Double(GrainTile.pixelSize)))
+
+            case .layer, .relief, .panel, .shape, .text, .stroke, .gate:
+                // Only in layered scenes, whose previews show `CGFrameRenderer`'s own frames.
+                assertionFailure("A layered scene needs TemplateSample or FinishedMotionPreview")
             }
         }
     }
@@ -155,7 +159,7 @@ extension FrameBlend {
 /// Caches the procedurally drawn sample artwork per template (it's drawn once, on demand).
 @MainActor
 enum ArtworkCache {
-    /// The 432×768 artwork, drawn once per template and shared by `image(for:)` and `cgImage(for:)`.
+    /// The artwork, a photo or (without one) a 432×768 drawing, made once per template and shared by `image(for:)` and `cgImage(for:)`.
     private static var artwork: [String: CGImage] = [:]
     private static var thumbnails: [String: Image] = [:]
     /// Full-size samples are 15 MB each, so only the last few are kept (and the system can
@@ -178,10 +182,16 @@ enum ArtworkCache {
     /// (`FinishedMotionPreview`) and the look chips draw when no photo is chosen yet.
     static func cgImage(for template: MotionTemplate) -> CGImage? {
         if let cached = artwork[template.id] { return cached }
-        let drawn = SampleArtwork.make(palette: template.palette.map(\.rgb), style: template.artwork,
-                                       size: CGSize(width: 432, height: 768))
+        let drawn = SamplePhoto.image(for: template)
+            ?? SampleArtwork.make(palette: template.palette.map(\.rgb), style: template.artwork,
+                                  size: CGSize(width: 432, height: 768))
         if let drawn { artwork[template.id] = drawn }
         return drawn
+    }
+
+    /// A still that shows what the template does, for lists.
+    static func poster(for template: MotionTemplate) -> Image {
+        TemplateSample.poster(for: template).map { Image(uiImage: $0) } ?? image(for: template)
     }
 
     /// Full-resolution sample photo for "Try a sample", if it's already been drawn.
@@ -193,6 +203,11 @@ enum ArtworkCache {
     /// it happens off the main thread, once.
     static func samplePhoto(for template: MotionTemplate) async -> UIImage? {
         if let cached = cachedSamplePhoto(for: template) { return cached }
+        if let photo = SamplePhoto.image(for: template) {
+            let image = UIImage(cgImage: photo)
+            samples.setObject(image, forKey: template.id as NSString)
+            return image
+        }
         let palette = template.palette.map(\.rgb), style = template.artwork
         let drawn = await Task.detached(priority: .userInitiated) {
             SampleArtwork.make(palette: palette, style: style, size: CGSize(width: 1440, height: 2560))
@@ -204,7 +219,7 @@ enum ArtworkCache {
 }
 
 #Preview {
-    let template = TemplateCatalog.template(id: "beat-drop") ?? TemplateCatalog.all[0]
+    let template = TemplateCatalog.template(id: "glow-up") ?? TemplateCatalog.all[0]
     return MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
         .aspectRatio(9 / 16, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))

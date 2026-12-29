@@ -16,6 +16,8 @@ final class Clip {
     @Attribute(.unique) var id: UUID
     var templateID: String
     var templateName: String
+    /// A name of its own, such as "From this week" or one the user typed.
+    var title: String?
     var createdAt: Date
     /// The file Share, Save and every player outside the editor use: the finished file, or the
     /// master when nothing is applied. It always names a file that exists, never one that is
@@ -44,6 +46,7 @@ final class Clip {
         id: UUID = UUID(),
         templateID: String,
         templateName: String,
+        title: String? = nil,
         createdAt: Date = .now,
         videoFileName: String,
         thumbnailFileName: String,
@@ -60,6 +63,7 @@ final class Clip {
         self.id = id
         self.templateID = templateID
         self.templateName = templateName
+        self.title = title
         self.createdAt = createdAt
         self.videoFileName = videoFileName
         self.thumbnailFileName = thumbnailFileName
@@ -77,7 +81,11 @@ final class Clip {
     var videoURL: URL { ClipStorage.url(for: videoFileName) }
     var thumbnailURL: URL { ClipStorage.url(for: thumbnailFileName) }
 
-    var resolutionLabel: String { pixelHeight >= 3840 ? "4K" : "\(pixelWidth)×\(pixelHeight)" }
+    var name: String { title ?? templateName }
+    var isWide: Bool { pixelWidth > pixelHeight }
+    var is4K: Bool { max(pixelWidth, pixelHeight) >= 3840 }
+    var shapeLabel: String { isWide ? "16:9" : "9:16" }
+    var resolutionLabel: String { is4K ? "4K" : "\(pixelWidth)×\(pixelHeight)" }
     var durationLabel: String { String(format: "0:%02d", Int(duration.rounded())) }
     var template: MotionTemplate? { TemplateCatalog.template(id: templateID) }
 

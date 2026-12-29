@@ -20,6 +20,15 @@ struct GenerationRequest: @unchecked Sendable {
     /// mock and a provider adapter ignore the fixes and only carry them to the clip, while the
     /// finish draws the print from `photoInfo.print`.
     var photoInfo: ClipPhotoInfo = .unknown
+    /// How near each part of the photo is, when it came with that.
+    var depth: PhotoDepth?
+    /// Set for a design with several photos: the master is made from these, and `image` is only the
+    /// first of them.
+    var set: PhotoSetJob?
+    /// The user's own music under a one-photo video. A set carries its own.
+    var music: SetClipFile?
+
+    var duration: Double { self.set?.plan.duration ?? template.duration }
 }
 
 /// Files produced by a finished generation (names are relative to `ClipStorage.directory`).
@@ -39,38 +48,37 @@ struct GenerationOutput: Sendable {
 }
 
 enum GenerationStage: Int, CaseIterable, Sendable {
-    case uploading, analyzing, animating, finishing
+    case preparing, animating, finishing
 
-    var title: String {
+    /// `set` is the design with several photos, if it is one. A wide video isn't for Reels and TikTok.
+    func title(for set: PhotoSetJob?) -> String {
         switch self {
-        case .uploading: "Uploading photo"
-        case .analyzing: "Finding the subject"
+        case .preparing: set == nil ? "Preparing your photo" : "Preparing your photos"
         case .animating: "Animating motion"
-        case .finishing: "Encoding for Reels & TikTok"
+        case .finishing: set?.plan.wide == true ? "Encoding your video" : "Encoding for Reels & TikTok"
         }
     }
 
     var symbol: String {
         switch self {
-        case .uploading: "arrow.up.circle"
-        case .analyzing: "viewfinder"
+        case .preparing: "photo"
         case .animating: "wand.and.stars"
         case .finishing: "film"
         }
     }
 
-    /// Overall progress at which each stage starts.
+    /// Overall progress at which each stage starts: the master is the first 60% of the render
+    /// when a finish follows it.
     var threshold: Double {
         switch self {
-        case .uploading: 0
-        case .analyzing: 0.14
-        case .animating: 0.34
-        case .finishing: 0.86
+        case .preparing: 0
+        case .animating: 0.02
+        case .finishing: 0.6
         }
     }
 
     static func stage(for progress: Double) -> GenerationStage {
-        allCases.last { progress >= $0.threshold } ?? .uploading
+        allCases.last { progress >= $0.threshold } ?? .preparing
     }
 }
 
@@ -128,6 +136,14 @@ extension VideoGenerationService {
         }
     }
 
+    /// Makes the master of a design with several photos. It draws on the GPU too, so it stops the
+    /// same way when the app leaves the foreground.
+    static func renderSet(_ job: PhotoSetJob, size: CGSize, to url: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+        try await inForeground {
+            try await PhotoSetRenderer(job, size: size).write(to: url, progress: progress)
+        }
+    }
+
     /// Runs `work` while the app is in the foreground: it is cancelled, and this throws
     /// `GenerationError.interrupted`, if the app is in the background or goes there before
     /// `work` ends.
@@ -156,8 +172,8 @@ extension VideoGenerationService {
 
 // MARK: - Mock
 
-/// Simulates a cloud job (4–5 s, the same on every plan) while rendering a real MP4 locally:
-/// a clean master, as a cloud model would deliver it, then the finish over it.
+/// Renders the MP4 on this device: a clean master, as a cloud model would deliver it, then the
+/// finish over it. The progress is the render's own: nothing waits, on any plan.
 struct MockGenerationService: VideoGenerationService {
     func generate(_ request: GenerationRequest) -> AsyncThrowingStream<GenerationEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -183,7 +199,6 @@ struct MockGenerationService: VideoGenerationService {
         _ request: GenerationRequest,
         report: @escaping @Sendable (GenerationStage, Double) -> Void
     ) async throws -> GenerationOutput {
-        let simulatedDuration = Double.random(in: 4...5)
         let config = request.template.modelConfig
         // The finish draws the look, the text and the watermark over the master. With none of
         // them the master is the video, and only the thumbnail is made from it.
@@ -195,8 +210,8 @@ struct MockGenerationService: VideoGenerationService {
         let thumbName = finishedNames.thumbnail
         // The master is clean on every plan: the finish draws the watermark.
         let settings = VideoRenderer.Settings(
-            size: request.quality.pixelSize,
-            duration: request.template.duration,
+            size: request.set?.size(short: request.quality.pixelSize.width) ?? request.quality.pixelSize,
+            duration: request.duration,
             watermark: false
         )
         let job = FinishJob(
@@ -204,36 +219,45 @@ struct MockGenerationService: VideoGenerationService {
             finish: request.finish,
             drawsWatermark: request.watermark,
             tuning: LookTuning(templateID: request.template.id),
-            thumbnailTime: MotionEngine.thumbnailTime(for: config),
+            // A design has no camera move of its own, so later edits find neither time nor motion.
+            thumbnailTime: request.set.map { PhotoSet.steadyTime(templateID: $0.plan.set.templateID) } ?? MotionEngine.thumbnailTime(for: config),
             // The print moves with the picture and keeps off the photo's faces (amendment P.5),
             // exactly as every later re-finish of the clip will draw it.
-            motionConfig: config,
+            motionConfig: request.set == nil ? config : nil,
             print: request.photoInfo.print
         )
 
-        // The real render runs in parallel with the simulated "server" clock: the master, then
-        // the finish and the thumbnail. Each is written to a temporary file that only moves into
-        // the library once complete, so a kill mid-render never leaves a half-written video
-        // behind. The finish overlaps the clock too, so it rarely adds to the wait.
+        // The render makes the master, then the finish and the thumbnail. Each is written to a
+        // temporary file that only moves into the library once complete, so a kill mid-render
+        // never leaves a half-written video behind.
         let masterPartialURL = ClipStorage.temporaryURL(for: masterName)
         let renderProgress = ProgressBox()
         let render = Task.detached(priority: .userInitiated) {
             do {
-                // The master is 80% of the render when a finish follows, and all of it otherwise.
-                try await VideoRenderer.render(
-                    image: request.image,
-                    config: config,
-                    settings: settings,
-                    to: masterPartialURL,
-                    progress: { renderProgress.value = needsFinish ? 0.8 * $0 : $0 }
-                )
+                // The master is 60% of the render when a finish follows, and all of it otherwise.
+                let report: @Sendable (Double) -> Void = { renderProgress.value = needsFinish ? 0.6 * $0 : 0.99 * $0 }
+                if let set = request.set {
+                    try await Self.renderSet(set, size: settings.size, to: masterPartialURL, progress: report)
+                } else {
+                    let silent = request.music == nil ? masterPartialURL : ClipStorage.temporaryURL(for: "silent-\(id).mp4")
+                    defer { if request.music != nil { try? FileManager.default.removeItem(at: silent) } }
+                    try await VideoRenderer.render(
+                        image: request.image,
+                        depth: request.depth,
+                        config: config,
+                        settings: settings,
+                        to: silent,
+                        progress: report
+                    )
+                    if let music = request.music { try await SetSound.add(music, to: silent, seconds: request.duration, out: masterPartialURL) }
+                }
                 try Task.checkCancellation()
                 try ClipStorage.moveIntoLibrary(masterPartialURL, as: masterName)
                 try await Self.finishMaster(
                     job,
                     videoFileName: needsFinish ? videoName : nil,
                     thumbnailFileName: thumbName,
-                    progress: { renderProgress.value = 0.8 + 0.2 * $0 }
+                    progress: { renderProgress.value = 0.6 + 0.4 * $0 }
                 )
                 renderProgress.value = 1
             } catch {
@@ -243,16 +267,13 @@ struct MockGenerationService: VideoGenerationService {
         }
 
         do {
-            let start = Date()
             var displayed = 0.0
             while !renderProgress.failed {
                 try Task.checkCancellation()
-                let clock = min(Date().timeIntervalSince(start) / simulatedDuration, 1)
-                // Never claim more progress than the encoder has actually made.
-                let target = min(clock, 0.1 + 0.9 * renderProgress.value)
-                displayed = max(displayed, target)
+                let made = renderProgress.value
+                displayed = max(displayed, made)
                 report(.stage(for: displayed), displayed)
-                if clock >= 1, renderProgress.value >= 1 { break }
+                if made >= 1 { break }
                 try await Task.sleep(nanoseconds: 50_000_000)
             }
             try await render.value
@@ -275,8 +296,8 @@ struct MockGenerationService: VideoGenerationService {
             thumbnailFileName: thumbName,
             masterFileName: masterName,
             finishData: request.finish.isIdentity ? nil : request.finish.encoded(),
-            duration: request.template.duration,
-            pixelSize: request.quality.pixelSize
+            duration: request.duration,
+            pixelSize: request.set?.size(short: request.quality.pixelSize.width) ?? request.quality.pixelSize
         )
     }
 }

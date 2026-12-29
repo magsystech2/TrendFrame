@@ -90,13 +90,23 @@ struct TextLayout: @unchecked Sendable {
                            sizeScale: text.sizeScale)
     }
 
+    /// Where a 16:9 frame puts `text`'s layer, and what its drawing is scaled by (`SafeZone.wide`).
+    func wide(for text: TextOverlay) -> (rect: CGRect, map: CGAffineTransform, scale: CGFloat) {
+        SafeZone.wide(normalizedSize: normalizedSize, position: text.position, anchor: text.anchor, sizeScale: text.sizeScale)
+    }
+
     /// How much larger or smaller than the fitted size `text`'s layer is drawn (1 unless pinched).
     func drawScale(for text: TextOverlay) -> Double {
         SafeZone.effectiveSizeScale(text.sizeScale, normalizedSize: normalizedSize)
     }
 
     /// The glyph block on the frame for `text` (normalized, y down), following its placement.
-    func glyphBlockRect(for text: TextOverlay) -> CGRect {
+    func glyphBlockRect(for text: TextOverlay, wide: Bool) -> CGRect {
+        let tall = glyphBlockRect(for: text)
+        return wide ? tall.applying(self.wide(for: text).map) : tall
+    }
+
+    private func glyphBlockRect(for text: TextOverlay) -> CGRect {
         let layer = layerRect(for: text), block = glyphBlock
         let scale = CGFloat(drawScale(for: text))
         let unit = SafeZone.canonicalSize

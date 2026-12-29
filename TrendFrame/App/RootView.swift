@@ -70,15 +70,11 @@ struct RootView: View {
                 .tabItem { Label("Create", systemImage: "sparkles.rectangle.stack") }
                 .tag(AppTab.create)
 
-            Group {
-                if AIStudioAvailability.isLive {
-                    AIStudioView()
-                } else {
-                    AIComingSoonView(onCreate: { tab = .create })
-                }
+            if AIStudioAvailability.isLive {
+                AIStudioView()
+                    .tabItem { Label("AI", systemImage: "wand.and.stars") }
+                    .tag(AppTab.ai)
             }
-            .tabItem { Label("AI", systemImage: "wand.and.stars") }
-            .tag(AppTab.ai)
 
             HistoryView(onCreate: { tab = .create })
                 .tabItem { Label("History", systemImage: "play.square.stack") }
@@ -88,6 +84,7 @@ struct RootView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)
         }
+        .asksForReview(isBusy: { finishCoordinator.isRendering })
     }
 
     /// Once per launch, delete video files that no clip refers to, e.g. from a render

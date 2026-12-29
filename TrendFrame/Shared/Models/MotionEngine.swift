@@ -75,6 +75,7 @@ enum MotionEngine {
 
     /// A good moment for the history thumbnail: mid-clip, between beats and clear of flashes.
     static func thumbnailTime(for config: ModelConfig) -> Double {
+        if let scene = config.knownScene { return scene.thumbnailTime }
         switch config.motionType {
         case .beatDrop, .rhythmicPulse, .rhythmicZoom, .strobeZoom, .stepZoom:
             let beats = Double(beatCount(config))

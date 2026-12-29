@@ -1,24 +1,27 @@
 import SwiftUI
 
-/// Grid card: animated 9:16 thumbnail, badge, name and weekly uses.
+/// Grid card: animated 9:16 thumbnail with its badge, then the name and length.
 struct TemplateCardView: View {
     let template: MotionTemplate
+    /// Set where the words need more room than the picture.
+    var pictureWidth: CGFloat?
+    /// Beside cards with a line more of words. The first card sets the height of a lazy row, and the others would shrink their pictures to fit.
+    var isBesideSets = false
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// Seen but not usable until the user subscribes.
     private var isLocked: Bool { template.requiresPro && !app.isPro }
 
+    /// Room for a second line, except with the largest text, where the words of every card differ.
+    private var isTall: Bool { isBesideSets && !textSize.isAccessibilitySize }
     /// Clip length for quick scanning, e.g. "6s".
     private var seconds: Int { Int(template.modelConfig.durationSeconds.rounded()) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            MotionPreview(image: ArtworkCache.image(for: template), config: template.modelConfig)
+            TemplateSample(template: template)
                 .aspectRatio(9 / 16, contentMode: .fit)
-                .overlay(alignment: .bottom) {
-                    LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 70)
-                }
                 .overlay(alignment: .topLeading) {
                     if let badge = template.primaryBadge {
                         TagBadge(kind: badge).padding(10)
@@ -28,31 +31,26 @@ struct TemplateCardView: View {
                     // Early access has its own lock in the badge; every other Pro template gets this one.
                     if isLocked, template.primaryBadge != .earlyAccess { ProLockChip().padding(10) }
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    Text("\(seconds)s")
-                        .font(.caption2.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(.black.opacity(0.55), in: Capsule())
-                        .padding(10)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                // A soft lift off the page; after the clip, so the shadow follows the rounded edge.
-                .shadow(color: .black.opacity(0.16), radius: 12, y: 6)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                .frame(maxWidth: pictureWidth)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(template.name)
-                    .font(.headline)
+                    .font(.display(.headline))
                     .foregroundStyle(.primary)
                 Text(template.tagline)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .foregroundStyle(Color.muted)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                Text("\(seconds)s")
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.muted)
+                    .lineLimit(isTall ? 2 : 1, reservesSpace: isTall)
             }
             .padding(.horizontal, 2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)

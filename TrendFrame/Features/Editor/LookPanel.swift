@@ -28,11 +28,15 @@ struct LookPanel: View {
             .frame(maxWidth: .infinity)
             Text(model.look.summary)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("look-summary")
+            if model.hasFilm {
+                FilmPills(grain: Binding(get: { model.grain }, set: { model.setFilm(grain: $0) }),
+                          light: Binding(get: { model.light }, set: { model.setFilm(light: $0) }))
+            }
             if !model.isPro { watermarkNotice }
         }
     }
@@ -59,14 +63,14 @@ struct LookPanel: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.brandOnDark, lineWidth: isSelected ? 2 : 0)
+                        .strokeBorder(Color.brass, lineWidth: isSelected ? 2 : 0)
                 }
                 .overlay(alignment: .topTrailing) {
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.title3)
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, Color.brandFill)
+                            .foregroundStyle(Color.onBrand, Color.brandFill)
                             .padding(6)
                     }
                 }
@@ -86,7 +90,7 @@ struct LookPanel: View {
     private var watermarkNotice: some View {
         Label("Free plan: your video includes the TrendFrame watermark.", systemImage: "info.circle")
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.muted)
             .labelStyle(.titleAndIcon)
     }
 }

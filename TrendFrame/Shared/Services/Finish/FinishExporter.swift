@@ -49,7 +49,7 @@ enum FinishError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .masterMissing: "The original video is missing, so this clip can't be edited."
-        case .lowStorage(let megabytes): "Not enough storage to save your edit. Free up about \(megabytes) MB."
+        case .lowStorage(let megabytes): "Not enough storage for this video. Free up about \(megabytes) MB."
         case .readFailed(let reason): "Couldn't read the original video (\(reason))."
         case .writeFailed(let reason): "Couldn't save the video (\(reason))."
         }
@@ -164,7 +164,8 @@ enum FinishExporter {
             let total = master.frameCount
             var appended = 0
             var lastReport = -Double.infinity
-            while let sample = frames.copyNextSampleBuffer() {
+            let queue = DispatchQueue(label: "FinishExporter", qos: .userInitiated)
+            while let sample = try frames.nextSample(of: reader, on: queue) {
                 try Task.checkCancellation()
                 while !video.isReadyForMoreMediaData {
                     if writer.status == .failed { throw writeError(writer, master: master, look: job.finish.look) }
@@ -193,7 +194,7 @@ enum FinishExporter {
             progress(1)
         } catch {
             audio?.stop()
-            reader.cancelReading()
+            if !(error is ReadingStalled) { reader.cancelReading() } // it is still busy with the call that never came back
             writer.cancelWriting()
             try? FileManager.default.removeItem(at: url)
             throw error
@@ -207,10 +208,16 @@ enum FinishExporter {
     static func writeThumbnail(_ job: FinishJob, to url: URL) async throws {
         let (asset, master) = try await open(job.master)
         let image = try await still(job, asset: asset, master: master, atSeconds: restSeconds(job, master: master),
-                                    size: CGSize(width: 540, height: 960))
+                                    size: stillSize(for: master, short: 540))
         do { try VideoRenderer.writeJPEG(image, to: url, quality: 0.82) } catch {
             throw FinishError.writeFailed("thumbnail")
         }
+    }
+
+    /// A still of the finished file's shape.
+    static func stillSize(for master: MasterInfo, short: CGFloat) -> CGSize {
+        let long = (short * 16 / 9).rounded(), size = FinishComposition.exportRenderSize(for: master)
+        return size.width > size.height ? CGSize(width: long, height: short) : CGSize(width: short, height: long)
     }
 
     /// One frame of the finish, the frame shown `seconds` in, rendered at `size` (aspect-filled):
@@ -256,14 +263,14 @@ enum FinishExporter {
         let layout = TextLayout.make(text.content, preset: preset)
         guard !layout.lines.isEmpty, let (asset, master) = try? await open(job.master) else { return text.backdrop }
 
-        let size = CGSize(width: 270, height: 480)
-        let lookOnly = job.renderer(for: master, renderSize: size, finish: ClipFinish(look: job.finish.look),
+        let size = stillSize(for: master, short: 270)
+        let lookOnly = job.renderer(for: master, renderSize: size, finish: ClipFinish(look: job.finish.look, grain: job.finish.grain, light: job.finish.light),
                                     drawsWatermark: false)
         guard let composition = try? await FinishComposition.make(asset: asset, master: master, renderSize: size,
                                                                   renderer: { lookOnly })
         else { return text.backdrop }
         let generator = stillGenerator(asset, composition: composition)
-        let block = layout.glyphBlockRect(for: text)
+        let block = layout.glyphBlockRect(for: text, wide: size.width > size.height)
         var lowest = Double.infinity
         for fraction in [0.2, 0.35, 0.5, 0.65, 0.8] {
             let frame = frameIndex(atSeconds: fraction * master.seconds, master: master)
@@ -416,7 +423,7 @@ enum FinishExporter {
     }
 
     /// Whether `error`, or any error under it, says the disk is full.
-    private static func isDiskFull(_ error: Error) -> Bool {
+    static func isDiskFull(_ error: Error) -> Bool {
         var next: NSError? = error as NSError
         while let error = next {
             switch (error.domain, error.code) {
@@ -434,80 +441,6 @@ enum FinishExporter {
     /// Decimal megabytes, rounded up, at least 1.
     private static func megabytes(_ bytes: Int64) -> Int {
         max(1, Int((Double(bytes) / 1_000_000).rounded(.up)))
-    }
-}
-
-// MARK: - Sound
-
-/// Copies the master's sound into the new file untouched, on its own queue, while the export's
-/// frame loop runs. `stop()` ends it for good, so nothing is appended once the writer is
-/// cancelled.
-private final class AudioPassthrough: @unchecked Sendable {
-    private let output: AVAssetReaderTrackOutput
-    private let input: AVAssetWriterInput
-    private let queue = DispatchQueue(label: "TrendFrame.finish.audio")
-    private let lock = NSLock()
-    /// Every sample was copied, or the copy stopped or failed.
-    private var isDone = false
-    private var succeeded = true
-    private var waiter: CheckedContinuation<Bool, Never>?
-
-    init(output: AVAssetReaderTrackOutput, input: AVAssetWriterInput) {
-        self.output = output
-        self.input = input
-    }
-
-    func start() {
-        input.requestMediaDataWhenReady(on: queue) { [self] in pump() }
-    }
-
-    /// Whether every sample was copied, once the copy is over.
-    func finished() async -> Bool {
-        await withCheckedContinuation { continuation in
-            lock.lock()
-            if isDone {
-                let result = succeeded
-                lock.unlock()
-                continuation.resume(returning: result)
-            } else {
-                waiter = continuation
-                lock.unlock()
-            }
-        }
-    }
-
-    /// Ends the copy without finishing it (the export failed or was cancelled).
-    func stop() {
-        lock.lock()
-        let pending = end(succeeded: false)
-        lock.unlock()
-        pending?.resume(returning: false)
-    }
-
-    private func pump() {
-        lock.lock()
-        var pending: CheckedContinuation<Bool, Never>?
-        while !isDone, input.isReadyForMoreMediaData {
-            guard let sample = output.copyNextSampleBuffer() else {
-                input.markAsFinished()
-                pending = end(succeeded: true)
-                break
-            }
-            if !input.append(sample) { pending = end(succeeded: false) }
-        }
-        let result = succeeded
-        lock.unlock()
-        pending?.resume(returning: result)
-    }
-
-    /// Marks the copy over; returns the waiter to resume once the lock is released. Call with
-    /// the lock held.
-    private func end(succeeded result: Bool) -> CheckedContinuation<Bool, Never>? {
-        guard !isDone else { return nil }
-        isDone = true
-        succeeded = result
-        defer { waiter = nil }
-        return waiter
     }
 }
 

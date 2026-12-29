@@ -91,14 +91,13 @@ private struct FinishEditorContent: View {
                 panel(maxHeight: max(160, proxy.size.height - topBarHeight - minPreviewHeight - 8))
             }
         }
-        .background(Color.black.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .background(Color.paper.ignoresSafeArea())
         .interactiveDismissDisabled(model.hasChanges)
         .task { await model.load() }
-        .confirmationDialog("Discard changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+        .popup { $0.alert("Discard changes?", isPresented: $confirmsDiscard) {
             Button("Discard Changes", role: .destructive) { dismiss() }
             Button("Keep Editing", role: .cancel) {}
-        }
+        } message: { Text("The clip goes back to how it was before you opened the editor.") } }
         .sensoryFeedback(.selection, trigger: model.selectionTick) { _, _ in app.hapticsEnabled }
         .onChange(of: isTyping) { _, typing in typingChanged(typing) }
         .onChange(of: model.restTime) { _, rest in
@@ -116,12 +115,14 @@ private struct FinishEditorContent: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            Button("Cancel") {
+            Button {
                 if model.hasChanges { confirmsDiscard = true } else { dismiss() }
+            } label: {
+                Text("Cancel")
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .font(.body)
-            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
 
             Spacer(minLength: 0)
             tabSwitch
@@ -135,10 +136,10 @@ private struct FinishEditorContent: View {
                 }
             } label: {
                 // The 44 pt target is the button's own, not a frame around it.
-                Text("Done").font(.body.weight(.semibold)).frame(minWidth: 44, minHeight: 44 - 14)
+                Text("Done").font(.body.weight(.semibold)).foregroundStyle(model.canCommit ? Color.onBrand : Color.muted).frame(minWidth: 44, minHeight: 44 - 14)
             }
             .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
+            .buttonBorderShape(.roundedRectangle(radius: Radius.control))
             .tint(.brandFill)
             .disabled(!model.canCommit)
             .accessibilityLabel("Done")
@@ -157,7 +158,7 @@ private struct FinishEditorContent: View {
             tabButton("Look", glyph: "circle.lefthalf.filled", for: .look)
         }
         .padding(2)
-        .background(Color.white.opacity(0.12), in: Capsule())
+        .background(Color.lift, in: .rect(cornerRadius: 14))
         .accessibilityElement(children: .contain)
     }
 
@@ -171,9 +172,9 @@ private struct FinishEditorContent: View {
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)
                 .frame(minWidth: 44, minHeight: 44)
-                .foregroundStyle(isSelected ? Color.black : Color.white)
-                .background(isSelected ? Color.white : Color.clear, in: Capsule())
-                .contentShape(Capsule())
+                .foregroundStyle(isSelected ? Color.onBrand : Color.ink)
+                .background(isSelected ? Color.brandFill : Color.clear, in: .rect(cornerRadius: Radius.control))
+                .contentShape(.rect(cornerRadius: Radius.control))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab == .text ? "Text" : "Look")
@@ -187,16 +188,18 @@ private struct FinishEditorContent: View {
     private var previewArea: some View {
         GeometryReader { geo in
             let side: CGFloat = 44, gap: CGFloat = 8
-            let height = max(minPreviewHeight, min(geo.size.height - 12, (geo.size.width - 2 * (side + gap) - 16) * 16 / 9))
+            let room = geo.size.width - 2 * (side + gap) - 16
+            let height = model.isWide ? min(geo.size.height - 12, room * 9 / 16) : max(minPreviewHeight, min(geo.size.height - 12, room * 16 / 9))
             HStack(alignment: .center, spacing: gap) {
                 Color.clear.frame(width: side, height: side)
                 previewCard
-                    .frame(width: height * 9 / 16, height: height)
+                    .frame(width: model.isWide ? height * 16 / 9 : height * 9 / 16, height: height)
                 VStack(spacing: 8) {
-                    roundButton(guidesVisible ? "rectangle.dashed.badge.record" : "rectangle.dashed",
+                    // The guides are of what covers a 9:16 video.
+                    if !model.isWide { roundButton(guidesVisible ? "rectangle.dashed.badge.record" : "rectangle.dashed",
                                 label: guidesOn ? "Hide guides" : "Show guides", isOn: guidesOn) {
                         withAnimation(uiAnimation) { guidesOn.toggle() }
-                    }
+                    } }
                     roundButton(isPlaying ? "pause.fill" : "play.fill", label: isPlaying ? "Pause" : "Play", isOn: false) {
                         togglePlayback()
                     }
@@ -227,7 +230,7 @@ private struct FinishEditorContent: View {
             } else {
                 ProgressView().tint(.white)
             }
-            if guidesVisible {
+            if guidesVisible, !model.isWide {
                 EditorGuides(isPro: model.isPro).transition(.opacity)
             }
             if model.tab == .text, let box = model.selectionRect {
@@ -297,10 +300,10 @@ private struct FinishEditorContent: View {
     private func roundButton(_ symbol: String, label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(isOn ? Color.black : Color.white)
+                .font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .foregroundStyle(isOn ? Color.onBrand : Color.ink)
                 .frame(width: 44, height: 44)
-                .background(isOn ? Color.white : Color.white.opacity(0.16), in: Circle())
+                .background(isOn ? Color.brandFill : Color.lift, in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -336,7 +339,7 @@ private struct FinishEditorContent: View {
         .onPreferenceChange(PanelHeightKey.self) { panelContentHeight = $0 }
         .background {
             // Reaches under the home indicator.
-            Rectangle().fill(.bar).ignoresSafeArea(edges: .bottom)
+            Rectangle().fill(Color.surface).ignoresSafeArea(edges: .bottom)
         }
     }
 

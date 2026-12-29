@@ -19,7 +19,7 @@ struct AIStudioView: View {
     /// Identifies the newest photo request, so a slow library load can't overwrite a newer choice.
     @State private var photoRequest = UUID()
     @State private var isLoadingPhoto = false
-    @State private var photoError: String?
+    @State private var report: PickReport?
     @State private var showCamera = false
     @State private var showPaywall = false
     @State private var job: GenerationJob?
@@ -54,13 +54,14 @@ struct AIStudioView: View {
                     .opacity(isLocked ? 0.5 : 1)
                     Text("AI Studio is simulated for now: it picks the closest motion from the library and makes the clip on this device. Kling and Seedance connect later. Credits are what a clip would cost then; Pro is unlimited today.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.muted)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.immediately)
+            .background(Color.paper)
             .navigationTitle("AI Studio")
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -80,21 +81,15 @@ struct AIStudioView: View {
             }
         }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { image in choosePhoto(image) }
-                .ignoresSafeArea()
+            CameraView { shots in if case .photo(let data)? = shots.first?.kind, let image = UIImage(data: data) { choosePhoto(image) } }.environment(app)
         }
-        .fullScreenCover(item: $job) { job in
+        .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, finish: job.finish, photoInfo: job.photoInfo)
                 .environment(app)
                 .environment(finishCoordinator)
         }
         .sheet(isPresented: $showPaywall) {
             PaywallView().environment(app)
-        }
-        .alert("Photo unavailable", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(photoError ?? "")
         }
     }
 
@@ -108,19 +103,19 @@ struct AIStudioView: View {
                     .font(.subheadline.weight(.semibold))
                 Text("Look around now. Subscribe to use it.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
         }
         .padding(16)
-        .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color.lift, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
     private var photoSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionTitle("Photo")
-            Color(.secondarySystemFill)
+            Color.lift
                 .frame(height: 220)
                 .overlay {
                     if let photo {
@@ -135,15 +130,16 @@ struct AIStudioView: View {
                             Image(systemName: "photo.badge.plus").font(.largeTitle)
                             Text("Add the photo to animate").font(.subheadline)
                         }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.muted)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            if let report { PickNotice(report: report) }
             HStack(spacing: 12) {
-                PhotosPicker(selection: $pickerItem, matching: .images) {
+                PhotosPicker(selection: $pickerItem, matching: .images, preferredItemEncoding: .current) {
                     pickerLabel(photo == nil ? "Library" : "Change photo", systemImage: "photo.on.rectangle")
                 }
-                if CameraPicker.isAvailable {
+                if CameraBase.isAvailable {
                     Button { showCamera = true } label: { pickerLabel("Camera", systemImage: "camera") }
                         .buttonStyle(PressableButtonStyle())
                 }
@@ -159,10 +155,10 @@ struct AIStudioView: View {
                     .lineLimit(3...6)
                     .focused($promptFocused)
                     .padding(16)
-                    .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(Color.lift, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 Text("\(prompt.count)/\(AIPromptMatcher.maxPromptLength)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
                     .monospacedDigit()
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -173,7 +169,7 @@ struct AIStudioView: View {
                                 .font(.subheadline)
                                 .padding(.horizontal, 14)
                                 .frame(minHeight: 44)
-                                .background(Color(.secondarySystemFill), in: Capsule())
+                                .background(Color.lift, in: Capsule())
                                 .foregroundStyle(.primary)
                         }
                         .buttonStyle(PressableButtonStyle())
@@ -203,17 +199,17 @@ struct AIStudioView: View {
                 HStack {
                     Image(systemName: option.symbol).font(.title3)
                     Spacer(minLength: 0)
-                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.brandFill) }
+                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.brass) }
                 }
                 Text(option.name).font(.headline)
-                Text(option.tagline).font(.footnote).foregroundStyle(.secondary)
+                Text(option.tagline).font(.footnote).foregroundStyle(Color.muted)
                 Text("\(option.credits) credit\(option.credits == 1 ? "" : "s")")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(16)
-            .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Color.lift, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(selected ? Color.brandFill : .clear, lineWidth: 2)
@@ -221,7 +217,6 @@ struct AIStudioView: View {
         }
         .buttonStyle(PressableButtonStyle())
         .foregroundStyle(.primary)
-        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -241,12 +236,12 @@ struct AIStudioView: View {
                              ? "Add motion words, like \"slow zoom\", \"beat drop\" or \"sunset\""
                              : "Matched: " + match.hits.joined(separator: ", "))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.muted)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(14)
-                .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(Color.lift, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
         }
@@ -263,7 +258,7 @@ struct AIStudioView: View {
                 if photo == nil {
                     Text("Add a photo to start")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.muted)
                 }
             }
         }
@@ -283,7 +278,7 @@ struct AIStudioView: View {
         Label(title, systemImage: systemImage)
             .font(.subheadline.weight(.semibold))
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Color(.secondarySystemFill), in: Capsule())
+            .background(Color.lift, in: Capsule())
             .foregroundStyle(.primary)
     }
 
@@ -300,6 +295,7 @@ struct AIStudioView: View {
     private func loadPhoto(_ item: PhotosPickerItem) async {
         let request = UUID()
         photoRequest = request
+        report = nil
         isLoadingPhoto = true
         defer {
             if photoRequest == request { isLoadingPhoto = false }
@@ -311,13 +307,14 @@ struct AIStudioView: View {
             photo = image
         } catch {
             guard photoRequest == request else { return }
-            photoError = error.localizedDescription
+            report = PickReport(title: "Couldn't open that photo", why: PickTrouble.why(1, error))
         }
     }
 
     /// Camera photos arrive at once and replace any library load still in flight.
     private func choosePhoto(_ image: UIImage) {
         photoRequest = UUID()
+        report = nil
         isLoadingPhoto = false
         photo = image
     }

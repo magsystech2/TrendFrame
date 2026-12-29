@@ -12,6 +12,10 @@ struct TemplateDetailView: View {
     let session: PhotoSession
     /// The look to generate with, owned by the gallery like the photo.
     @Binding var look: LookID
+    /// Photos chosen on the full-screen page before this one opened.
+    var picked: PhotosPickerItem?
+    /// Taken with the camera on the page before this one.
+    var shot: Shot?
 
     @Environment(AppModel.self) private var app
     /// Handed on to the generation flow's Result screen, which edits through it.
@@ -24,10 +28,11 @@ struct TemplateDetailView: View {
     /// made from.
     @State private var lookSource: LookSource?
     @State private var pickerItem: PhotosPickerItem?
+    @State private var hasLoadedPicked = false
     /// Identifies the newest photo request, so a slow library load can't overwrite a newer choice.
     @State private var photoRequest = UUID()
     @State private var isLoadingPhoto = false
-    @State private var photoError: String?
+    @State private var report: PickReport?
 
     @State private var showLibrary = false
     @State private var showCamera = false
@@ -39,6 +44,15 @@ struct TemplateDetailView: View {
     /// The Compare sheet (before and after of the photo fixes).
     @State private var showCompare = false
     @State private var generationJob: GenerationJob?
+    /// The words on the cover or the print, for the scenes that set type; nil until the user
+    /// types.
+    @State private var headline: String?
+    /// `headline` as the preview draws it: it follows once typing pauses.
+    @State private var previewHeadline: String?
+    @State private var grain = false
+    @State private var light = false
+    @State private var song: Song?
+    @State private var isCopying = false
     /// Fingers are moving the photo in the preview, or the still photo they moved is still up
     /// (`PhotoFramingLayer`): the motion preview pauses.
     @State private var isFramingLive = false
@@ -48,6 +62,20 @@ struct TemplateDetailView: View {
     @State private var framedCache = FramedPhotoCache()
     /// The faces of the framed photo, measured off the main thread after each framing.
     @State private var framedPrint: FramedPrint?
+
+    /// The template with the user's own words in it.
+    private func worded(_ words: String?) -> MotionTemplate {
+        guard let words else { return template }
+        var template = template
+        template.modelConfig.headline = words
+        return template
+    }
+
+    private var headlineText: Binding<String> {
+        Binding { headline ?? template.modelConfig.headline ?? "" } set: { headline = $0 }
+    }
+
+    private var isScene: Bool { template.modelConfig.knownScene != nil }
 
     /// The user can see this template and its preview, but can't use it until they subscribe.
     private var isLocked: Bool { template.requiresPro && !app.isPro }
@@ -93,11 +121,18 @@ struct TemplateDetailView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            ScrollViewReader { page in
             ScrollView {
                 VStack(spacing: 24) {
                     VStack(spacing: 12) {
                         preview(height: Self.previewHeight(visibleHeight: proxy.size.height))
+                        if let report { PickNotice(report: report, page: page) }
                         lookRow
+                        if let prompt = template.modelConfig.knownScene?.headlinePrompt {
+                            HeadlineField(prompt: prompt, limit: template.modelConfig.knownScene?.headlineLimit ?? 24,
+                                          headline: headlineText)
+                        }
+                        FilmPills(grain: $grain, light: $light)
                         // The Photo card sits under the Look row; it never moves the preview.
                         if hasFixUI, session.showsCard {
                             PhotoFixCard(session: session, look: look) { showCompare = true }
@@ -105,24 +140,30 @@ struct TemplateDetailView: View {
                     }
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: hasFixUI && session.showsCard)
                     info
+                    MusicCard(song: $song, isCopying: $isCopying)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
                 .frame(maxWidth: .infinity)
             }
+            }
         }
+        .background(Color.paper)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            if let picked, !hasLoadedPicked { hasLoadedPicked = true; pickerItem = picked }
+            if let shot, !hasLoadedPicked { hasLoadedPicked = true; use(shot) }
             if isLocked, !hasSeenLockedHint {
                 showLockedHint = true
                 hasSeenLockedHint = true
             }
         }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { FavoriteButton(id: template.id) } }
         // The action bar replaces the tab bar here, so the two never stack.
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
-        .photosPicker(isPresented: $showLibrary, selection: $pickerItem, matching: .images, photoLibrary: .shared())
+        .photosPicker(isPresented: $showLibrary, selection: $pickerItem, matching: .images, preferredItemEncoding: .current, photoLibrary: .shared())
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             Task { await loadPhoto(item) }
@@ -136,12 +177,15 @@ struct TemplateDetailView: View {
             framingSettled += 1
         }
         .task(id: framingKey) { await measureFramedPrint() }
-        .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { image in chooseOwnPhoto(image) }
-                .ignoresSafeArea()
+        .task(id: headline) {
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled { previewHeadline = headline }
         }
-        .fullScreenCover(item: $generationJob) { job in
-            GenerationFlowView(template: job.template, photo: job.photo, finish: job.finish, photoInfo: job.photoInfo)
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraView { $0.first.map(use) }.environment(app)
+        }
+        .fullScreenCover(item: $generationJob, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
+            GenerationFlowView(template: job.template, photo: job.photo, finish: job.finish, photoInfo: job.photoInfo, music: job.music)
                 .environment(app)
                 .environment(finishCoordinator)
         }
@@ -150,11 +194,6 @@ struct TemplateDetailView: View {
         }
         .sheet(isPresented: $showPaywall) {
             PaywallView().environment(app)
-        }
-        .alert("Photo unavailable", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(photoError ?? "")
         }
     }
 
@@ -167,10 +206,14 @@ struct TemplateDetailView: View {
     // MARK: Preview
 
     private func preview(height: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.hero, style: .continuous)
 
         return ZStack {
-            if look.resolved == .original {
+            if isScene, chosenPhoto == nil, worded(previewHeadline) == template, look.resolved == .original, !grain, !light {
+                // Nothing of the user's yet: the clip the gallery shows.
+                TemplateSample(template: template, isPlaying: !isFramingLive)
+                    .transition(.opacity)
+            } else if look.resolved == .original, !grain, !light, !isScene {
                 // No look: today's Canvas preview, at no extra cost.
                 MotionPreview(image: chosenPhoto.map { Image(uiImage: $0) } ?? ArtworkCache.image(for: template),
                               config: template.modelConfig, isPlaying: !isFramingLive)
@@ -178,7 +221,7 @@ struct TemplateDetailView: View {
             } else if let lookPhoto {
                 // The export's own renderer plus the look: exactly what gets generated. It pauses
                 // while the generation flow covers this screen, which needs the cores.
-                FinishedMotionPreview(photo: lookPhoto, config: template.modelConfig, look: look,
+                FinishedMotionPreview(photo: lookPhoto, depth: chosenPhoto?.photoDepth, config: worded(previewHeadline).modelConfig, look: look, grain: grain, light: light,
                                       isPlaying: generationJob == nil && !isFramingLive, print: printContext)
                     .transition(.opacity)
             } else {
@@ -209,9 +252,11 @@ struct TemplateDetailView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(.ultraThinMaterial, in: Capsule())
-                .environment(\.colorScheme, .dark)
+                // A see-through material was too faint over a bright sky.
+                .foregroundStyle(.white)
+                .background(.black.opacity(0.6), in: Capsule())
                 .padding(12)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
         // While a fix runs the preview keeps the last good photo under a light sweep (or a static
         // dim under Reduce Motion).
@@ -234,9 +279,8 @@ struct TemplateDetailView: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .environment(\.colorScheme, .dark)
                         .foregroundStyle(.white)
+                        .background(.black.opacity(0.6), in: Capsule())
                         .contentShape(Rectangle().inset(by: -8))
                 }
                 .buttonStyle(.plain)
@@ -247,7 +291,7 @@ struct TemplateDetailView: View {
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: session.framing.isIdentity)
         .clipShape(shape)
-        .shadow(color: template.accent.opacity(0.35), radius: 30, y: 16)
+        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
         // The fixed photo crossfades in over 0.35 s; under Reduce Motion it swaps at once.
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: chosenPhoto)
         .accessibilityElement(children: .ignore)
@@ -316,7 +360,7 @@ struct TemplateDetailView: View {
     private var previewCaption: String {
         if sample != nil { return "Sample photo" }
         if session.hasPhoto { return "Your photo" }
-        return "Sample preview"
+        return "Sample"
     }
 
     // MARK: Look
@@ -348,29 +392,17 @@ struct TemplateDetailView: View {
         VStack(spacing: 10) {
             if let badge = template.primaryBadge { TagBadge(kind: badge) }
             Text(template.name)
-                .font(.system(.largeTitle, weight: .heavy))
-                .fontWidth(.expanded)
+                .font(.display(.largeTitle))
                 .multilineTextAlignment(.center)
             Text(template.tagline)
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
-            if let socialProof = template.socialProof {
-                Label {
-                    Text(socialProof)
-                } icon: {
-                    Image(systemName: "flame.fill").foregroundStyle(.tint)
-                }
-                .font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.center)
-            }
-            chips
-                .padding(.top, 4)
             specs
-                .padding(.top, 6)
+                .padding(.top, 8)
             Text(footerHint)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
         }
@@ -378,80 +410,49 @@ struct TemplateDetailView: View {
 
     private var footerHint: String {
         if canFrame { return "We crop your photo to 9:16. Drag the preview to reposition it, pinch to zoom." }
-        return CameraPicker.isAvailable
+        return CameraBase.isAvailable
             ? "We crop your photo to 9:16 automatically."
             : "Camera isn't available here (e.g. in the Simulator). Use Library or Sample."
     }
 
-    /// One row when it fits; two rows, then one column, at larger text sizes. In the column,
-    /// a label too long for one line wraps instead of being cut off.
-    private var chips: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { motionChip(); durationChip(); intensityChip() }
-            VStack(spacing: 8) {
-                HStack(spacing: 8) { motionChip(); durationChip() }
-                intensityChip()
-            }
-            VStack(spacing: 8) { motionChip(lines: 2); durationChip(lines: 2); intensityChip(lines: 2) }
-        }
-    }
-
-    private func motionChip(lines: Int = 1) -> some View {
-        let motion = template.modelConfig.motionType.label
-        return infoChip(motion, systemImage: "camera.metering.center.weighted", spoken: "Motion: \(motion)", lines: lines)
-    }
-
-    private func durationChip(lines: Int = 1) -> some View {
-        let seconds = template.duration.formatted(.number.precision(.fractionLength(0...1)))
-        return infoChip("\(seconds)s", systemImage: "timer", spoken: "\(seconds) seconds", lines: lines)
-    }
-
-    private func intensityChip(lines: Int = 1) -> some View {
-        let intensity = template.modelConfig.intensity.label
-        return infoChip(intensity, systemImage: "speedometer", spoken: "Intensity: \(intensity)", lines: lines)
-    }
-
-    /// What the template is for and what it adds, from its `model_config`.
+    /// How the template moves, what it is for and what it adds, from its `model_config`.
     private var specs: some View {
+        let motion = template.modelConfig.knownScene?.label ?? template.modelConfig.motionType.label
+        let seconds = template.duration.formatted(.number.precision(.fractionLength(0...1)))
+        let intensity = template.modelConfig.intensity.label
         let effects = template.modelConfig.effects.map(\.label)
-        return Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-            specRow("Best for", value: template.bestFor, systemImage: "person.crop.square")
-            if !effects.isEmpty {
-                specRow("Effects", value: effects.joined(separator: " · "), systemImage: "sparkles")
+        var rows = [("Motion", motion), ("Length", "\(seconds)s"), ("Intensity", intensity),
+                    ("Best for", template.bestFor)]
+        if !effects.isEmpty { rows.append(("Effects", effects.joined(separator: " · "))) }
+        return VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 { Divider() }
+                specRow(row.0, value: row.1)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(effects.isEmpty
-            ? "Best for: \(template.bestFor)."
-            : "Best for: \(template.bestFor). Effects: \(effects.joined(separator: ", ")).")
+        .cardSurface(padding: 0)
     }
 
-    private func specRow(_ title: String, value: String, systemImage: String) -> some View {
-        GridRow {
-            Label(title, systemImage: systemImage)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.subheadline.weight(.medium))
-                .frame(maxWidth: .infinity, alignment: .leading)
+    private func specRow(_ title: String, value: String) -> some View {
+        // Side by side; the value drops under its title when the two no longer fit.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(title).foregroundStyle(Color.muted)
+                Spacer(minLength: 0)
+                Text(value).fontWeight(.medium).lineLimit(1)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(Color.muted)
+                Text(value).fontWeight(.medium)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private func infoChip(_ title: String, systemImage: String, spoken: String, lines: Int) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.caption.weight(.medium))
-            .labelStyle(.titleAndIcon)
-            .lineLimit(lines)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            // A capsule on one line; a rounded rectangle when the label may wrap.
-            .background(Color(.secondarySystemFill),
-                        in: lines == 1 ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: 15, style: .continuous)))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken)
+        .font(.subheadline)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Action bar
@@ -472,26 +473,30 @@ struct TemplateDetailView: View {
                         PrimaryButton(title: "Preparing photo…", systemImage: nil, isLoading: true) {}
                     } else {
                         PrimaryButton(title: "Generate Video", systemImage: "wand.and.stars", isLoading: isLoadingPhoto) { generate() }
+                            .disabled(isCopying)
                     }
                 }
             }
 
             Text(footnote)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
                 .contentTransition(.numericText())
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 8)
-        .background(.bar)
+        .background { Color.surface.ignoresSafeArea(edges: .bottom) }
+        .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 0.75) }
+        // The bar covers the page, so it stops growing before it hides it.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     /// One-time tip on the first locked template: you can look around, but making a video needs Pro.
     private var lockedHint: some View {
         HStack(spacing: 8) {
-            Image(systemName: "eye.fill").foregroundStyle(Color.brandFill)
+            Image(systemName: "eye.fill").foregroundStyle(Color.brass)
             Text("Preview free · Generate with Pro")
                 .font(.footnote.weight(.semibold))
             Spacer(minLength: 0)
@@ -507,7 +512,7 @@ struct TemplateDetailView: View {
             .accessibilityLabel("Dismiss tip")
         }
         .padding(.leading, 14)
-        .background(Color(.secondarySystemFill), in: Capsule())
+        .background(Color.lift, in: .rect(cornerRadius: Radius.control))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -515,9 +520,10 @@ struct TemplateDetailView: View {
     private var sourceButtons: some View {
         HStack(spacing: 10) {
             sourceButton("Library", systemImage: "photo.on.rectangle.angled", prominent: true) { showLibrary = true }
-            sourceButton("Camera", systemImage: "camera.fill", enabled: CameraPicker.isAvailable) { showCamera = true }
+            sourceButton("Camera", systemImage: "camera.fill", enabled: CameraBase.isAvailable) { showCamera = true }
             sourceButton("Sample", systemImage: "sparkles") { useSample() }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func sourceButton(
@@ -527,23 +533,7 @@ struct TemplateDetailView: View {
         enabled: Bool = true,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: systemImage)
-                    .font(.body.weight(.semibold))
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .foregroundStyle(prominent ? Color.white : Color.primary)
-            .background(
-                prominent ? Color.brandFill : Color(.secondarySystemFill),
-                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
+        Button(action: action) { SourceLabel(title: title, systemImage: systemImage, prominent: prominent) }
         .buttonStyle(PressableButtonStyle())
         .disabled(!enabled || isLoadingPhoto)
         .opacity(enabled ? 1 : 0.4)
@@ -555,7 +545,7 @@ struct TemplateDetailView: View {
             Button { showLibrary = true } label: {
                 Label("Photo Library", systemImage: "photo.on.rectangle.angled")
             }
-            if CameraPicker.isAvailable {
+            if CameraBase.isAvailable {
                 Button { showCamera = true } label: {
                     Label("Take Photo", systemImage: "camera")
                 }
@@ -569,9 +559,9 @@ struct TemplateDetailView: View {
             Image(systemName: "photo.on.rectangle.angled")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Color.primary)
-                .frame(width: 56, height: 56)
-                .background(Color(.secondarySystemFill), in: Circle())
-                .contentShape(Circle())
+                .frame(width: 52, height: 52)
+                .background(Color.lift, in: .rect(cornerRadius: Radius.control))
+                .contentShape(.rect(cornerRadius: Radius.control))
         }
         .disabled(isLoadingPhoto)
         .accessibilityLabel("Photo options")
@@ -587,7 +577,7 @@ struct TemplateDetailView: View {
         let left = app.remainingFreeGenerations
         return left == 0
             ? "You've used today's free videos. Resets at midnight."
-            : "\(left) of \(AppModel.freeDailyLimit) free videos left today · ready in under 30s"
+            : "\(left) of \(AppModel.freeDailyLimit) free videos left today · made on your iPhone"
     }
 
     private func generate() {
@@ -603,7 +593,7 @@ struct TemplateDetailView: View {
         // The photo carries what was done to it and its print context to the clip, so every later
         // re-finish draws the same marks (amendment P.5). The Sample photo has neither.
         let info = hasFixUI ? ClipPhotoInfo(fixes: session.appliedFixes, print: printContext) : .unknown
-        generationJob = GenerationJob(template: template, photo: photo, finish: ClipFinish(look: look), photoInfo: info)
+        generationJob = GenerationJob(template: worded(headline), photo: photo, finish: ClipFinish(look: look, grain: grain, light: light), photoInfo: info, music: song?.file)
     }
 
     // MARK: Photo loading
@@ -611,6 +601,7 @@ struct TemplateDetailView: View {
     private func loadPhoto(_ item: PhotosPickerItem) async {
         let request = UUID()
         photoRequest = request
+        report = nil
         isLoadingPhoto = true
         defer {
             if photoRequest == request { isLoadingPhoto = false }
@@ -622,13 +613,15 @@ struct TemplateDetailView: View {
             setOwnPhoto(image)
         } catch {
             guard photoRequest == request else { return }
-            photoError = error.localizedDescription
+            report = PickReport(title: "Couldn't open that photo", why: PickTrouble.why(1, error))
         }
     }
 
     /// Camera photos arrive at once and replace any library load still in flight.
-    private func chooseOwnPhoto(_ image: UIImage) {
+    private func use(_ shot: Shot) {
+        guard case .photo(let data) = shot.kind, let image = UIImage(data: data) else { return }
         photoRequest = UUID()
+        report = nil
         isLoadingPhoto = false
         setOwnPhoto(image)
     }
@@ -641,6 +634,7 @@ struct TemplateDetailView: View {
     private func useSample() {
         let request = UUID()
         photoRequest = request
+        report = nil
         if let cached = ArtworkCache.cachedSamplePhoto(for: template) {
             isLoadingPhoto = false
             withAnimation(.easeInOut(duration: 0.35)) { sample = cached }
@@ -674,6 +668,9 @@ private final class FramedPhotoCache {
         if let memo, memo.source === source, memo.framing == framing { return memo.image }
         guard let cropped = framing.crop(source) else { return session.photo }
         let image = UIImage(cgImage: cropped, scale: 1, orientation: .up)
+        let size = CGSize(width: source.width, height: source.height), window = framing.window(photoSize: size)
+        image.photoDepth = session.original?.photoDepth?.cropped(to: CGRect(x: window.minX / size.width, y: window.minY / size.height,
+                                                                            width: window.width / size.width, height: window.height / size.height))
         memo = (source, framing, image)
         return image
     }
@@ -705,6 +702,7 @@ struct GenerationJob: Identifiable {
     let finish: ClipFinish
     /// What was done to the photo and where Old photo's marks go: it goes with the clip.
     var photoInfo: ClipPhotoInfo = .unknown
+    var music: SetClipFile?
 }
 
 #Preview {
@@ -713,4 +711,27 @@ struct GenerationJob: Identifiable {
     }
     .environment(AppModel())
     .environment(FinishCoordinator())
+}
+
+/// Library, Camera or Sample: a symbol over its name, three in a row.
+struct SourceLabel: View {
+    let title: String
+    let systemImage: String
+    var prominent = false
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Image(systemName: systemImage)
+                .font(.body.weight(.semibold))
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity)
+        .foregroundStyle(prominent ? Color.onBrand : Color.primary)
+        .background(prominent ? Color.brandFill : Color.lift, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+    }
 }

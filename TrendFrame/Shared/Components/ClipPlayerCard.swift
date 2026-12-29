@@ -115,7 +115,7 @@ struct PlaybackRest: Equatable, Sendable {
 
     /// The template's thumbnail moment, as the finish jobs snapshot it.
     static func thumbnailTime(templateID: String) -> Double {
-        TemplateCatalog.template(id: templateID).map { MotionEngine.thumbnailTime(for: $0.modelConfig) } ?? 0.5
+        TemplateCatalog.template(id: templateID).map { MotionEngine.thumbnailTime(for: $0.modelConfig) } ?? PhotoSet.steadyTime(templateID: templateID)
     }
 
     /// `FinishExporter.restSeconds`: the rest time of `finish` over a video `clipSeconds` long.
@@ -156,12 +156,15 @@ struct ClipPlayerCard: View {
     var showSafeZones: Bool
     /// Names the video to VoiceOver: "<title> video preview".
     var title: String
+    private var isWide = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// nil until the user taps; then their choice wins over the autoplay default.
     @State private var userWantsPlayback: Bool?
     /// What the player shows. A new source takes its place once it is ready to load.
     @State private var shown: Shown?
+    @State private var hasSound = false
+    @State private var isHeard = false
 
     /// A source, its composition (nil for a file) and its poster.
     private struct Shown {
@@ -183,7 +186,8 @@ struct ClipPlayerCard: View {
     /// the model again.
     init(clip: Clip, source: PlaybackSource? = nil, showSafeZones: Bool) {
         self.init(source: source ?? .file(clip.videoURL), restTime: PlaybackRest(clip: clip),
-                  showSafeZones: showSafeZones, title: clip.templateName)
+                  showSafeZones: showSafeZones, title: clip.name)
+        isWide = clip.isWide
     }
 
     private var isPlaying: Bool {
@@ -199,12 +203,13 @@ struct ClipPlayerCard: View {
                 // source and a new player; this keeps a reused box correct too.)
                 LoopingPlayerView(url: shown.source.url, isPlaying: isPlaying,
                                   videoComposition: shown.composition, pausedPosterTime: shown.poster,
-                                  refreshToken: shown.source.drawing)
+                                  refreshToken: shown.source.drawing, isMuted: !isHeard)
             }
         }
         .task(id: source) { await show(source) }
+        .task(id: source.url) { hasSound = (try? await AVURLAsset(url: source.url).loadTracks(withMediaType: .audio))?.isEmpty == false }
         .overlay {
-            if showSafeZones {
+            if showSafeZones, !isWide {
                 SafeZoneOverlay().transition(.opacity)
             }
         }
@@ -218,7 +223,7 @@ struct ClipPlayerCard: View {
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
-        .aspectRatio(9 / 16, contentMode: .fit)
+        .aspectRatio(isWide ? 16 / 9 : 9 / 16, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .onTapGesture(perform: togglePlayback)
@@ -229,6 +234,8 @@ struct ClipPlayerCard: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(isPlaying ? "Double-tap to pause" : "Double-tap to play")
         .accessibilityAction(.default, togglePlayback)
+        // After the card's own label, so VoiceOver still finds it.
+        .overlay(alignment: .topTrailing) { if hasSound { SoundButton(isOn: $isHeard).padding(8) } }
     }
 
     /// Puts `source` on screen. A playing file goes up at once. A composed source first builds

@@ -75,7 +75,7 @@ struct PhotoCompareView: View {
                     .frame(height: proxy.size.height)
                     .allowsHitTesting(false)
                 Image(systemName: "arrow.left.and.right")
-                    .font(.body.weight(.bold))
+                    .font(.body.weight(.bold)).dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .foregroundStyle(.black)
                     .frame(width: 44, height: 44)
                     .background(.white, in: Circle())
@@ -143,11 +143,11 @@ struct PhotoCompareView: View {
             }
             Text("Drag the line to compare. Pinch to zoom.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
             if let note {
                 Label(note, systemImage: "info.circle")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
             }
         }
         .padding(.horizontal, 20)

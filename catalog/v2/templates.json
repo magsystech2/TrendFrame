@@ -1,0 +1,586 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-28T00:00:00Z",
+  "templates": [
+    {
+      "id": "photobooth",
+      "name": "Photobooth",
+      "tagline": "Four flashes, two strips",
+      "best_for": "Selfies & friends",
+      "palette": [
+        "#1A1412",
+        "#B8A18A",
+        "#F7F4EE"
+      ],
+      "artwork": "portrait",
+      "is_trending": true,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "step_zoom",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.02,
+          "zoom_end": 1.15,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "medium",
+        "effects": [],
+        "beat_sync": false,
+        "priority": false,
+        "scene": "photobooth"
+      }
+    },
+    {
+      "id": "depth",
+      "name": "3D Photo",
+      "tagline": "One photo, moving in 3D",
+      "best_for": "People, pets & views",
+      "palette": [
+        "#141A12",
+        "#7A7A3E",
+        "#F0E2B8"
+      ],
+      "artwork": "portrait",
+      "is_trending": true,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "cinematic_push_in",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.02,
+          "zoom_end": 1.15,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "low",
+        "effects": [],
+        "beat_sync": false,
+        "priority": false,
+        "scene": "depth"
+      }
+    },
+    {
+      "id": "instant-print",
+      "name": "Instant Print",
+      "tagline": "Watch it develop",
+      "best_for": "Trips & memories",
+      "palette": [
+        "#8C7860",
+        "#E2D6C6",
+        "#FAF8F3"
+      ],
+      "artwork": "portrait",
+      "is_trending": true,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": true,
+      "provider_hints": [
+        "on_device",
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "cinematic_push_in",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.02,
+          "zoom_end": 1.15,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "low",
+        "effects": [],
+        "beat_sync": false,
+        "priority": false,
+        "scene": "instant_print",
+        "headline": "our weekend"
+      }
+    },
+    {
+      "id": "cover-story",
+      "name": "Cover Story",
+      "tagline": "You, in front of the headline",
+      "best_for": "Portraits & outfits",
+      "palette": [
+        "#1B1410",
+        "#A0653A",
+        "#FFFDF8"
+      ],
+      "artwork": "portrait",
+      "is_trending": true,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "cinematic_push_in",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.02,
+          "zoom_end": 1.15,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "low",
+        "effects": [],
+        "beat_sync": false,
+        "priority": false,
+        "scene": "cover",
+        "headline": "Weekend"
+      }
+    },
+    {
+      "id": "beat-drop-3d",
+      "name": "Beat Drop",
+      "tagline": "Builds up, hits the drop",
+      "best_for": "Faces & groups",
+      "palette": [
+        "#14002B",
+        "#D6246E",
+        "#FFC2E2"
+      ],
+      "artwork": "portrait",
+      "is_trending": true,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "seedance",
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "beat_drop",
+        "duration_seconds": 5,
+        "camera": {
+          "zoom_start": 1.04,
+          "zoom_end": 1.22,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "high",
+        "effects": [],
+        "beat_sync": true,
+        "bpm": 120,
+        "priority": false,
+        "scene": "drop"
+      }
+    },
+    {
+      "id": "flash-on",
+      "name": "Flash On",
+      "tagline": "Night out, flash on",
+      "best_for": "Parties & portraits",
+      "palette": [
+        "#06070F",
+        "#4A3A34",
+        "#FFF4E0"
+      ],
+      "artwork": "night",
+      "is_trending": false,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "seedance"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "handheld",
+        "duration_seconds": 5,
+        "camera": {
+          "zoom_start": 1.02,
+          "zoom_end": 1.15,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "high",
+        "effects": [],
+        "beat_sync": false,
+        "priority": false,
+        "scene": "flash"
+      }
+    },
+    {
+      "id": "orbit-3d",
+      "name": "Orbit",
+      "tagline": "The camera circles you",
+      "best_for": "People & pets",
+      "palette": [
+        "#10002B",
+        "#7B2CBF",
+        "#E0AAFF"
+      ],
+      "artwork": "portrait",
+      "is_trending": false,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": true,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "circular_orbit",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.1,
+          "zoom_end": 1.1,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "low",
+        "effects": [],
+        "beat_sync": false,
+        "priority": false,
+        "scene": "orbit"
+      }
+    },
+    {
+      "id": "color-pop",
+      "name": "Color Pop",
+      "tagline": "Only you stay in color",
+      "best_for": "People & pets",
+      "palette": [
+        "#1C1C1E",
+        "#8E8E93",
+        "#E0913A"
+      ],
+      "artwork": "portrait",
+      "is_trending": false,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "cinematic_push_in",
+        "duration_seconds": 5,
+        "camera": {
+          "zoom_start": 1.02,
+          "zoom_end": 1.15,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "medium",
+        "effects": [],
+        "beat_sync": false,
+        "priority": false,
+        "scene": "color_pop"
+      }
+    },
+    {
+      "id": "super-8",
+      "name": "Super 8",
+      "tagline": "Home movies, light leaks and all",
+      "best_for": "Travel & family",
+      "palette": [
+        "#22161A",
+        "#C97A44",
+        "#FFE8C0"
+      ],
+      "artwork": "landscape",
+      "is_trending": false,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "handheld",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.02,
+          "zoom_end": 1.15,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "medium",
+        "effects": [],
+        "beat_sync": false,
+        "priority": false,
+        "scene": "super_eight"
+      }
+    },
+    {
+      "id": "contact-sheet",
+      "name": "Contact Sheet",
+      "tagline": "The one shot worth circling",
+      "best_for": "Portraits & street",
+      "palette": [
+        "#0C0C0D",
+        "#5A5654",
+        "#E22822"
+      ],
+      "artwork": "night",
+      "is_trending": false,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "slow_zoom_out",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.02,
+          "zoom_end": 1.15,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "medium",
+        "effects": [],
+        "beat_sync": false,
+        "priority": false,
+        "scene": "contact_sheet"
+      }
+    },
+    {
+      "id": "vertigo-3d",
+      "name": "Vertigo",
+      "tagline": "The world stretches behind you",
+      "best_for": "People & places",
+      "palette": [
+        "#1A0B2E",
+        "#C2185B",
+        "#FF8A65"
+      ],
+      "artwork": "landscape",
+      "is_trending": false,
+      "is_new": true,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "dolly_zoom",
+        "duration_seconds": 5,
+        "camera": {
+          "zoom_start": 1.02,
+          "zoom_end": 1.55,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "high",
+        "effects": [],
+        "beat_sync": false,
+        "priority": false,
+        "scene": "dolly_zoom"
+      }
+    },
+    {
+      "id": "glow-up",
+      "name": "Glow Up",
+      "tagline": "From flat to glowing",
+      "best_for": "Portraits & objects",
+      "palette": [
+        "#2A1638",
+        "#F08A5D",
+        "#FFE3B3"
+      ],
+      "artwork": "portrait",
+      "is_trending": false,
+      "is_new": false,
+      "is_early_access": false,
+      "is_free": true,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "cinematic_push_in",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.0,
+          "zoom_end": 1.08,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "medium",
+        "effects": [
+          "color_lift",
+          "brightness_lift",
+          "clarity",
+          "shine"
+        ],
+        "beat_sync": false,
+        "priority": false
+      }
+    },
+    {
+      "id": "the-reveal",
+      "name": "The Reveal",
+      "tagline": "Uncover the whole moment",
+      "best_for": "Any photo",
+      "palette": [
+        "#0B1D3A",
+        "#3A7BD5",
+        "#BFE3FF"
+      ],
+      "artwork": "landscape",
+      "is_trending": false,
+      "is_new": false,
+      "is_early_access": false,
+      "is_free": true,
+      "provider_hints": [
+        "on_device",
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "slow_zoom_out",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.3,
+          "zoom_end": 1.0,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "low",
+        "effects": [
+          "gradual_light"
+        ],
+        "beat_sync": false,
+        "priority": false
+      }
+    },
+    {
+      "id": "golden-hour",
+      "name": "Golden Hour",
+      "tagline": "Warm, last-light glow",
+      "best_for": "Sunsets & portraits",
+      "palette": [
+        "#3D1E0F",
+        "#E0913A",
+        "#FFE8B0"
+      ],
+      "artwork": "portrait",
+      "is_trending": false,
+      "is_new": false,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "push_in_glow",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.0,
+          "zoom_end": 1.2,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "low",
+        "effects": [
+          "warm_grade",
+          "lens_glow"
+        ],
+        "beat_sync": false,
+        "priority": false
+      }
+    },
+    {
+      "id": "memory-glow",
+      "name": "Memory Glow",
+      "tagline": "An old photo coming alive",
+      "best_for": "Personal photos",
+      "palette": [
+        "#2E1A12",
+        "#C9773A",
+        "#FFE0B5"
+      ],
+      "artwork": "portrait",
+      "is_trending": false,
+      "is_new": false,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "cinematic_push_in",
+        "duration_seconds": 6,
+        "camera": {
+          "zoom_start": 1.0,
+          "zoom_end": 1.15,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "low",
+        "effects": [
+          "faded_film",
+          "light_bloom",
+          "light_leak",
+          "film_grain"
+        ],
+        "beat_sync": false,
+        "priority": false
+      }
+    },
+    {
+      "id": "spotlight",
+      "name": "Spotlight",
+      "tagline": "Light finds your subject",
+      "best_for": "Faces",
+      "palette": [
+        "#0A0A14",
+        "#3D5A80",
+        "#F8F0E3"
+      ],
+      "artwork": "portrait",
+      "is_trending": false,
+      "is_new": false,
+      "is_early_access": false,
+      "is_free": false,
+      "provider_hints": [
+        "kling"
+      ],
+      "credit_cost": 1,
+      "model_config": {
+        "motion_type": "light_reveal",
+        "duration_seconds": 5,
+        "camera": {
+          "zoom_start": 1.04,
+          "zoom_end": 1.12,
+          "pan_x": 0,
+          "pan_y": 0
+        },
+        "intensity": "medium",
+        "effects": [
+          "focus_pull",
+          "center_light",
+          "edge_darken"
+        ],
+        "beat_sync": false,
+        "priority": false
+      }
+    }
+  ]
+}

@@ -26,10 +26,16 @@ struct HistoryView: View {
                     grid
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.paper)
             .navigationTitle("History")
             .navigationDestination(for: ClipRoute.self) { route in
                 ClipDetailView(clip: route.clip, startEditing: route.startEditing)
             }
+        }
+        // Back from a clip's page to the grid.
+        .onChange(of: path.isEmpty) { _, isEmpty in
+            if isEmpty { ReviewPrompt.shared.finishedPageClosed() }
         }
         // History can be cleared from Settings while a clip is open here.
         .onChange(of: clips.isEmpty) { _, isEmpty in
@@ -43,9 +49,10 @@ struct HistoryView: View {
         } description: {
             Text("Videos you generate show up here, ready to share again anytime.")
         } actions: {
-            Button("Create Your First Clip", action: onCreate)
+            Button(action: onCreate) { Text("Create Your First Clip").foregroundStyle(Color.onBrand) }
                 .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+                .tint(Color.brandFill)
+                .buttonBorderShape(.roundedRectangle(radius: Radius.control))
                 .controlSize(.large)
         }
     }
@@ -56,8 +63,8 @@ struct HistoryView: View {
                 ForEach(groupedByDay) { group in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(Self.title(for: group.day))
-                            .font(.headline)
-                            .foregroundStyle(.secondary)
+                            .font(.display(.headline))
+                            .foregroundStyle(Color.muted)
                         LazyVGrid(columns: columns, spacing: 10) {
                             ForEach(group.clips) { clip in
                                 ClipGridItem(
@@ -75,19 +82,19 @@ struct HistoryView: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: clips.count)
         // Deleting erases the only copy unless it was saved to Photos, so always ask first.
-        .confirmationDialog(
+        .popup { $0.alert(
             "Delete this clip?",
             isPresented: Binding(
                 get: { pendingDeletion != nil },
                 set: { if !$0 { pendingDeletion = nil } }
             ),
-            titleVisibility: .visible,
             presenting: pendingDeletion
         ) { clip in
             Button("Delete Clip", role: .destructive) { delete(clip) }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("The video is removed from TrendFrame. Copies saved to Photos stay.")
-        }
+        } }
     }
 
     private struct DayGroup: Identifiable {
@@ -152,6 +159,7 @@ private struct ClipGridItem: View {
             Button(role: .destructive, action: onDelete) {
                 Label("Delete…", systemImage: "trash")
             }
+            .tint(.red) // or the trash can is brass beside red words
         }
     }
 }
@@ -164,15 +172,17 @@ private struct ClipCell: View {
     let progress: Double?
 
     var body: some View {
-        ClipThumbnail(url: clip.thumbnailURL)
+        // The tile sets the size, so a wide clip fills it without spilling out.
+        Color.black
             .aspectRatio(9 / 16, contentMode: .fit)
+            .overlay { ClipThumbnail(url: clip.thumbnailURL) }
             .overlay(alignment: .bottom) {
                 LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 56)
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(clip.templateName)
+                    Text(clip.name)
                         .font(.caption.weight(.bold))
                         .lineLimit(1)
                     Text(clip.createdAt, format: .dateTime.hour().minute())
@@ -183,7 +193,7 @@ private struct ClipCell: View {
                 .padding(8)
             }
             .overlay(alignment: .topTrailing) {
-                Text(clip.pixelHeight >= 3840 ? "4K" : clip.durationLabel)
+                Text(clip.is4K ? "4K" : clip.durationLabel)
                     .font(.caption2.weight(.heavy))
                     .monospacedDigit()
                     .foregroundStyle(.white)

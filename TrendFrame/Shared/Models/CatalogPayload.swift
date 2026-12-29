@@ -12,7 +12,7 @@ import Foundation
 /// lock the gallery: the app keeps the catalog it already has instead.
 struct CatalogPayload: Equatable, Sendable {
     var templates: [MotionTemplate]
-    /// When the next weekly drop lands, if the file says so. Otherwise every Monday at 00:00.
+    /// When the next templates land, if the file says so. Without it no countdown shows.
     var nextRefresh: Date?
     var updatedAt: Date?
     /// Rows left out: broken, repeated, or with a clip length outside 1–20 seconds.
@@ -79,7 +79,7 @@ struct CatalogPayload: Equatable, Sendable {
     }
 
     /// Dates are written as ISO 8601 in UTC, with or without fractional seconds. Anything else
-    /// is ignored, which only means the weekly countdown keeps its Monday rule.
+    /// is ignored, which only means no countdown shows.
     private static func date(from text: String) -> Date? {
         let plain = ISO8601DateFormatter()
         if let date = plain.date(from: text) { return date }

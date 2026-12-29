@@ -17,6 +17,8 @@ struct ClipDetailView: View {
     @Environment(FinishCoordinator.self) private var finishCoordinator
     @AppStorage("tf.showSafeZones") private var showSafeZones = true
     @State private var confirmDelete = false
+    @State private var isRenaming = false
+    @State private var newName = ""
     @State private var editLaunch: ClipEditLaunch?
     @State private var didStartEditing = false
 
@@ -45,24 +47,27 @@ struct ClipDetailView: View {
                     // A definite height: inside a ScrollView a max-only frame lets the
                     // aspect-fit card size itself from the full width and overflow.
                     ClipPlayerCard(clip: clip, source: finishCoordinator.previewSource(for: clip), showSafeZones: showSafeZones)
-                        .frame(height: 500)
+                        .frame(height: clip.isWide ? 210 : 500)
 
                     ClipControls(clip: clip, showSafeZones: $showSafeZones, onEdit: { editLaunch = ClipEditLaunch(tab: $0) }) {
                         removeWatermark
                     }
                 } else {
-                    ContentUnavailableView(
-                        "Video file missing",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text("This clip's file was removed. You can delete it from History.")
-                    )
+                    ContentUnavailableView {
+                        Label("Video file missing", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text("This clip's video is no longer on your iPhone. If you saved it, it is still in Photos. Delete the clip to tidy up History.")
+                    } actions: {
+                        Button("Delete Clip", role: .destructive) { confirmDelete = true }
+                    }
                 }
 
                 details
             }
             .padding(20)
         }
-        .navigationTitle(clip.templateName)
+        .background(Color.paper)
+        .navigationTitle(clip.name)
         .navigationBarTitleDisplayMode(.inline)
         // Full height for the video and its actions; iOS's floating tab bar would
         // otherwise sit over Save to Photos.
@@ -78,6 +83,10 @@ struct ClipDetailView: View {
                 .accessibilityLabel("Edit clip")
             }
             ToolbarItem(placement: .topBarTrailing) {
+                Button { newName = clip.name; isRenaming = true } label: { Image(systemName: "pencil") }
+                    .accessibilityLabel("Rename clip")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button(role: .destructive) {
                     confirmDelete = true
                 } label: {
@@ -86,11 +95,22 @@ struct ClipDetailView: View {
                 .accessibilityLabel("Delete clip")
             }
         }
-        .confirmationDialog("Delete this clip?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .popup { $0.alert("Rename clip", isPresented: $isRenaming) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                clip.title = name.isEmpty || name == clip.templateName ? nil : String(name.prefix(60))
+                try? modelContext.save()
+            }
+            .keyboardShortcut(.defaultAction)
+        } }
+        .popup { $0.alert("Delete this clip?", isPresented: $confirmDelete) {
             Button("Delete Clip", role: .destructive, action: delete)
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The video is removed from TrendFrame. Copies saved to Photos stay.")
-        }
+        } }
         .clipEditor(for: clip, launch: $editLaunch)
         .task {
             // History's "Edit…": open the editor once the push has settled, not during it.
@@ -128,6 +148,10 @@ struct ClipDetailView: View {
             Divider()
             row("Look", finish.look.title)
             Divider()
+            if finish.grain || finish.light {
+                row("Film", [finish.grain ? "Grain" : nil, finish.light ? "Light" : nil].compactMap { $0 }.joined(separator: " and "))
+                Divider()
+            }
             row("Text", finish.textSummary ?? "None")
             // What was done to the photo before it was animated (addendum D.6): only for a clip
             // that had a fix, since "None" would say nothing about most clips.
@@ -139,19 +163,20 @@ struct ClipDetailView: View {
             row("Watermark", clip.hasWatermark ? "Yes" : "No")
         }
         .padding(.horizontal, 16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.surface,
+                    in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     private func row(_ title: String, _ value: String) -> some View {
         // A long value (the text on the video) wraps under its title when it doesn't fit.
         ViewThatFits(in: .horizontal) {
             HStack {
-                Text(title).foregroundStyle(.secondary)
+                Text(title).foregroundStyle(Color.muted)
                 Spacer()
                 Text(value).fontWeight(.medium).lineLimit(1)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.secondary)
+                Text(title).foregroundStyle(Color.muted)
                 Text(value).fontWeight(.medium).lineLimit(3)
             }
             .padding(.vertical, 8)

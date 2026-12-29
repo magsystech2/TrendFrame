@@ -10,7 +10,7 @@ import UIKit
 
 // MARK: - The view
 
-/// A muted, endlessly looping, aspect-fill video player with no chrome.
+/// An endlessly looping, aspect-fill video player with no chrome, muted unless told otherwise.
 /// It plays only while `isPlaying` is true and the view is on screen.
 ///
 /// - **Finish composition** (§3.2, §9.3). With a `videoComposition`, every frame is drawn
@@ -34,9 +34,11 @@ struct LoopingPlayerView: UIViewRepresentable {
     var pausedPosterTime: CMTime? = nil
     var refreshToken: AnyHashable? = nil
     var controller: LoopingPlayerController? = nil
+    var isMuted = true
 
     func makeUIView(context: Context) -> PlayerView {
         let view = PlayerView()
+        view.isMuted = isMuted
         view.wantsPlayback = isPlaying
         view.posterTime = pausedPosterTime
         view.refreshToken = refreshToken
@@ -47,6 +49,7 @@ struct LoopingPlayerView: UIViewRepresentable {
 
     func updateUIView(_ view: PlayerView, context: Context) {
         view.posterTime = pausedPosterTime
+        view.isMuted = isMuted
         view.wantsPlayback = isPlaying
         if view.currentURL != url || view.currentComposition !== videoComposition {
             view.refreshToken = refreshToken
@@ -72,6 +75,10 @@ struct LoopingPlayerView: UIViewRepresentable {
 
         var wantsPlayback = true {
             didSet { if wantsPlayback != oldValue { updatePlayback() } }
+        }
+
+        var isMuted = true {
+            didSet { if isMuted != oldValue { updatePlayback() } }
         }
 
         /// The newest player.
@@ -229,6 +236,8 @@ struct LoopingPlayerView: UIViewRepresentable {
         private func updatePlayback() {
             let play = wantsPlayback && window != nil
             for slot in liveSlots {
+                // Only the picture on screen is heard, never one that is loading or dissolving.
+                slot.playback.player.isMuted = isMuted || slot !== current || !slot.isShown
                 // A player still loading under the old picture starts once it is revealed; the
                 // old one plays on until it has dissolved.
                 if play, slot.isShown || slot !== current {
@@ -359,7 +368,12 @@ final class LoopingPlayback {
     static var loopMode = LoopMode.looper
 
     let url: URL
-    let player = AVQueuePlayer()
+    /// Without the system's own choice of captions, which it can draw over a muted video.
+    let player: AVQueuePlayer = {
+        let player = AVQueuePlayer()
+        player.appliesMediaSelectionCriteriaAutomatically = false
+        return player
+    }()
     let videoComposition: AVVideoComposition?
     private(set) var looper: AVPlayerLooper?
     /// The fallback's one item.

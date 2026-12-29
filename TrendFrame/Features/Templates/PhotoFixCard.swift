@@ -38,14 +38,14 @@ struct PhotoFixCard: View {
                     Image(systemName: note.symbol)
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .accessibilityLabel(note.spoken)
                 .accessibilitySortPriority(1)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         // Opacity alone under Reduce Motion; otherwise it also slides down from the Look row.
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
         .accessibilityElement(children: .contain)
@@ -108,22 +108,26 @@ struct PhotoFixCard: View {
     @ViewBuilder
     private var trailing: some View {
         if let failure = session.failure {
-            Button("Try Again") { session.retry() }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(PhotoFixColors.onLabel(colorScheme))
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .accessibilityLabel("Try again")
-                .accessibilityHint(failure.fix == .restore ? "Tries restoring again" : "Tries colorizing again")
-                .accessibilitySortPriority(2)
+            Button { session.retry() } label: {
+                Text("Try Again")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(PhotoFixColors.onLabel(colorScheme))
+            .accessibilityLabel("Try again")
+            .accessibilityHint(failure.fix == .restore ? "Tries restoring again" : "Tries colorizing again")
+            .accessibilitySortPriority(2)
         } else if !session.appliedFixes.isEmpty, session.activity == nil {
-            Button("Compare", action: onCompare)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(PhotoFixColors.onLabel(colorScheme))
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .accessibilityHint("Shows your photo before and after.")
-                .accessibilitySortPriority(2)
+            Button { onCompare() } label: {
+                Text("Compare")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(PhotoFixColors.onLabel(colorScheme))
+            .accessibilityHint("Shows your photo before and after.")
+            .accessibilitySortPriority(2)
         }
     }
 

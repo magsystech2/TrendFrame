@@ -21,9 +21,9 @@ enum SubscriptionPlan: String, CaseIterable, Identifiable {
 
     var price: String {
         switch self {
-        case .weekly: "$4.99"
-        case .monthly: "$9.99"
-        case .yearly: "$49.99"
+        case .weekly: "$2.49"
+        case .monthly: "$4.99"
+        case .yearly: "$24.99"
         }
     }
 
@@ -38,9 +38,9 @@ enum SubscriptionPlan: String, CaseIterable, Identifiable {
     /// Normalized price for comparison under the main price.
     var perWeekLabel: String {
         switch self {
-        case .weekly: "$4.99 / week"
-        case .monthly: "$2.31 / week"
-        case .yearly: "$0.96 / week"
+        case .weekly: "$2.49 / week"
+        case .monthly: "$1.15 / week"
+        case .yearly: "$0.48 / week"
         }
     }
 

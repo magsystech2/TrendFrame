@@ -12,6 +12,9 @@ struct GenerationFlowView: View {
     /// The fixes baked into `photo` and its print context (`PhotoSession.appliedFixes` and
     /// `printContext`). "Export again" keeps them: it re-runs with the same processed photo.
     let photoInfo: ClipPhotoInfo
+    /// Set for a design with several photos; `photo` is then its first one.
+    let set: PhotoSetJob?
+    let music: SetClipFile?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -25,11 +28,14 @@ struct GenerationFlowView: View {
     @State private var interruptedInBackground = false
     @Namespace private var card
 
-    init(template: MotionTemplate, photo: UIImage, finish: ClipFinish = .identity, photoInfo: ClipPhotoInfo = .unknown) {
+    init(template: MotionTemplate, photo: UIImage, finish: ClipFinish = .identity, photoInfo: ClipPhotoInfo = .unknown,
+         set: PhotoSetJob? = nil, music: SetClipFile? = nil) {
         self.template = template
         self.photo = photo
         self.finish = finish
         self.photoInfo = photoInfo
+        self.set = set
+        self.music = music
     }
 
     var body: some View {
@@ -43,7 +49,10 @@ struct GenerationFlowView: View {
                     progress: model.progress,
                     cardNamespace: card,
                     look: runFinish.look,
+                    grain: runFinish.grain,
+                    light: runFinish.light,
                     print: photoInfo.print,
+                    set: set,
                     onCancel: {
                         model.cancel()
                         dismiss()
@@ -69,9 +78,12 @@ struct GenerationFlowView: View {
                     .transition(.opacity)
             }
         }
+        .onAppear { TunePlayer.shared.stop() }
         .task(id: attempt) {
-            await model.run(template: template, photo: photo, finish: runFinish, photoInfo: photoInfo, app: app, context: modelContext)
+            await model.run(template: template, photo: photo, finish: runFinish, photoInfo: photoInfo, set: set, music: music, app: app, context: modelContext)
         }
+        .onChange(of: model.isRunning, initial: true) { _, running in StayAwake.set(running, for: .generation) }
+        .onDisappear { StayAwake.set(false, for: .generation) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background, model.isRunning { interruptedInBackground = true }
             if phase == .active { retryIfInterrupted() }
@@ -84,8 +96,8 @@ struct GenerationFlowView: View {
         }
         .sensoryFeedback(.success, trigger: model.isFinished) { _, finished in finished && app.hapticsEnabled }
         .interactiveDismissDisabled()
-        // The whole flow is dark, like a video studio: progress, result and errors alike.
-        .preferredColorScheme(.dark)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.paper.ignoresSafeArea())
     }
 
     /// The finish the current run uses: the template screen's, until "Export again" carries
@@ -107,9 +119,10 @@ struct GenerationFlowView: View {
         } description: {
             Text(message)
         } actions: {
-            Button("Try Again") { attempt += 1 }
+            Button { attempt += 1 } label: { Text("Try Again").foregroundStyle(Color.onBrand) }
                 .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+                .tint(Color.brandFill)
+                .buttonBorderShape(.roundedRectangle(radius: Radius.control))
             Button("Close") { dismiss() }
         }
     }

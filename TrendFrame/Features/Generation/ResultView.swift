@@ -61,7 +61,7 @@ struct ResultView: View {
             }
         }
         .padding(.bottom, 8)
-        .background(Color(.systemBackground).ignoresSafeArea())
+        .background(Color.paper.ignoresSafeArea())
         .onAppear {
             withAnimation(.spring(response: 0.6, dampingFraction: 0.85).delay(0.15)) { appeared = true }
         }
@@ -77,17 +77,16 @@ struct ResultView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Ready to post")
-                    .font(.title2.weight(.heavy))
-                    .fontWidth(.expanded)
-                Text("\(clip.templateName) · \(clip.resolutionLabel) · 9:16 · \(clip.durationLabel)")
+                    .font(.display(.title2))
+                Text("\(clip.name) · \(clip.resolutionLabel) · \(clip.shapeLabel) · \(clip.durationLabel)")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.muted)
             }
             Spacer()
             Button("Done", action: onDone)
                 .font(.body.weight(.semibold))
                 .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
+                .buttonBorderShape(.roundedRectangle(radius: Radius.control))
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)

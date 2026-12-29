@@ -4,11 +4,13 @@ import SwiftUI
 /// TrendFrame Pro paywall. Prices, the free trial and purchases come from StoreKit 2 through
 /// `PurchaseStore`. Debug builds without StoreKit products fall back to a demo purchase.
 ///
-/// Layout: hero, a compact two-column benefit grid, then the plans, so every plan
-/// (and the BEST VALUE highlight) is visible without scrolling, even on iPhone SE.
+/// Layout: hero, a compact two-column benefit grid, the plans, then the purchase button. The roomy
+/// version is used when it fits, a tighter one when it doesn't, and a scrolling one for the largest
+/// text. Nothing is pinned over the plans, so the chosen one is never covered.
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Weekly with its free trial starts selected: the plan most people choose in this category.
     /// Yearly keeps the BEST VALUE tag at the top of the list.
@@ -37,50 +39,40 @@ struct PaywallView: View {
     ]
 
     var body: some View {
-        GeometryReader { proxy in
-            let compact = proxy.size.height < 760
+        ZStack(alignment: .topTrailing) {
+            background
 
-            ZStack(alignment: .topTrailing) {
-                background
-
-                ScrollView {
-                    VStack(spacing: compact ? 20 : 26) {
-                        hero(compact: compact)
-                        featureGrid
-                        planPicker
-                        Text("Free plan: \(AppModel.freeDailyLimit) videos per day with watermark.")
-                            .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.55))
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.top, compact ? 36 : 52)
-                    .padding(.bottom, 16)
-                }
-                .scrollIndicatorsFlash(onAppear: true)
-                .safeAreaInset(edge: .bottom, spacing: 0) { purchaseBar }
-
-                closeButton
+            ViewThatFits(in: .vertical) {
+                page(compact: false)
+                page(compact: true)
+                ScrollView { page(compact: true) }
+                    .scrollIndicatorsFlash(onAppear: true)
             }
+
+            closeButton
         }
-        .preferredColorScheme(.dark)
         // A purchase in flight can't be abandoned by swiping the sheet away.
         .interactiveDismissDisabled(isPurchasing)
         .sensoryFeedback(.success, trigger: didPurchase) { _, purchased in purchased && app.hapticsEnabled }
-        .alert("Nothing to Restore", isPresented: Binding(
+        .popup { $0.alert("Nothing to Restore", isPresented: Binding(
             get: { restoreMessage != nil },
             set: { if !$0 { restoreMessage = nil } }
         )) {
-            Button("OK", role: .cancel) {}
+            Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: {
             Text(restoreMessage ?? "")
-        }
-        .alert("Purchase Problem", isPresented: Binding(
+        } }
+        .popup { $0.alert("Purchase Problem", isPresented: Binding(
             get: { purchaseMessage != nil },
             set: { if !$0 { purchaseMessage = nil } }
         )) {
-            Button("OK", role: .cancel) {}
+            Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: {
             Text(purchaseMessage ?? "")
+        } }
+        // Pro can also arrive from an approval or another device while this is open.
+        .onChange(of: app.isPro) { _, isPro in
+            if isPro && !isPurchasing && !isRestoring { dismiss() }
         }
         // Reload the plans if the first try failed (no connection at launch, for example).
         .task { if store.loadState != .loaded { await store.loadProducts() } }
@@ -88,14 +80,23 @@ struct PaywallView: View {
 
     // MARK: Sections
 
-    private var background: some View {
-        ZStack {
-            Color.black
-            RadialGradient(colors: [Color.brandFill.opacity(0.55), .clear], center: .top, startRadius: 0, endRadius: 420)
-            RadialGradient(colors: [Color(hex: 0x7B2CBF).opacity(0.35), .clear], center: .bottomLeading, startRadius: 0, endRadius: 500)
+    private func page(compact: Bool) -> some View {
+        VStack(spacing: compact ? 12 : 15) {
+            hero(compact: compact)
+            featureGrid
+            planPicker
+            Text("Free plan: \(AppModel.freeDailyLimit) videos per day with watermark.")
+                .font(.footnote)
+                .foregroundStyle(Color.muted)
+                .multilineTextAlignment(.center)
+            Spacer(minLength: 0)
+            purchaseBar
         }
-        .ignoresSafeArea()
+        .padding(.horizontal, 22)
+        .padding(.top, typeSize.isAccessibilitySize ? 52 : compact ? 14 : 28)
     }
+
+    private var background: some View { Color.paper.ignoresSafeArea() }
 
     private var closeButton: some View {
         Button {
@@ -103,9 +104,9 @@ struct PaywallView: View {
         } label: {
             Image(systemName: "xmark")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(Color.muted)
                 .frame(width: 32, height: 32)
-                .background(.white.opacity(0.14), in: Circle())
+                .background(Color.lift, in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -120,29 +121,26 @@ struct PaywallView: View {
             if !compact {
                 Image(systemName: "crown.fill")
                     .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.onBrand)
                     .frame(width: 66, height: 66)
-                    .background(Color.brandFill.gradient, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-                    .shadow(color: Color.brandFill.opacity(0.6), radius: 24, y: 10)
+                    .background(Color.brandFill, in: .rect(cornerRadius: 16))
                     .accessibilityHidden(true)
             }
             Text("TrendFrame Pro")
-                .font(.system(compact ? .title : .largeTitle, weight: .heavy))
-                .fontWidth(.expanded)
+                .font(.display(compact ? .title : .largeTitle))
                 .minimumScaleFactor(0.8)
                 .lineLimit(1)
-            Text("Post every trend the day it drops.")
+            Text("Make as many videos as you like.")
                 .font(.headline)
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(Color.muted)
         }
         .multilineTextAlignment(.center)
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.ink)
     }
 
     private var featureGrid: some View {
         LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: 12, alignment: .leading),
-                      GridItem(.flexible(), spacing: 12, alignment: .leading)],
+            columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: typeSize.isAccessibilitySize ? 1 : 2),
             alignment: .leading,
             spacing: 12
         ) {
@@ -150,12 +148,13 @@ struct PaywallView: View {
                 HStack(spacing: 10) {
                     Image(systemName: feature.symbol)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.brandOnDark)
+                        .foregroundStyle(Color.brass)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                         .frame(width: 32, height: 32)
-                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(Color.lift, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     Text(feature.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .ignore)
@@ -183,32 +182,42 @@ struct PaywallView: View {
 
     private func planRow(_ plan: SubscriptionPlan) -> some View {
         let isSelected = plan == selected
+        let large = typeSize.isAccessibilitySize
+        let line = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 14))
         return HStack(spacing: 14) {
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                 .font(.title2)
-                .foregroundStyle(isSelected ? Color.brandOnDark : .white.opacity(0.35))
+                .foregroundStyle(isSelected ? Color.brass : Color.muted)
+            line {
             VStack(alignment: .leading, spacing: 2) {
                 Text(plan.title).font(.headline)
-                Text(store.rowSubtitle(for: plan)).font(.subheadline).foregroundStyle(.white.opacity(0.6))
+                Text(store.rowSubtitle(for: plan)).font(.subheadline).foregroundStyle(Color.muted)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(store.price(for: plan)).font(.title3.weight(.bold))
-                Text("per \(plan.period)").font(.caption).foregroundStyle(.white.opacity(0.6))
+            if !large { Spacer() }
+            VStack(alignment: large ? .leading : .trailing, spacing: 1) {
+                Text(store.price(for: plan)).font(.display(.title3, .semibold))
+                Text("per \(plan.period)").font(.caption).foregroundStyle(Color.muted)
             }
+            }
+            if large { Spacer(minLength: 0) }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.ink)
         .padding(.horizontal, 18)
-        .padding(.vertical, 10)
+        .padding(.bottom, 10)
+        // Larger text needs more room, or the tag above the row touches the price.
+        .padding(.top, typeSize >= .xxLarge ? 18 : 10)
         .frame(minHeight: 66)
         .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.white.opacity(isSelected ? 0.12 : 0.06))
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .fill(isSelected ? Color.brassSoft : Color.surface)
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Color.hairline, lineWidth: 0.75)
+                }
         }
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(Color.brandOnDark, lineWidth: 2)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(Color.brass, lineWidth: 2)
                     .matchedGeometryEffect(id: "selection", in: selection)
             }
         }
@@ -217,10 +226,10 @@ struct PaywallView: View {
                 Text(badge)
                     .font(.caption2.weight(.heavy))
                     .tracking(0.4)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.onBrand)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color.brandFill, in: Capsule())
+                    .background(Color.brandFill, in: .rect(cornerRadius: 7))
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .offset(x: -14, y: -10)
             }
@@ -238,50 +247,35 @@ struct PaywallView: View {
             }
             .disabled(didPurchase || isRestoring || !store.canPurchase)
 
-            if !store.canPurchase, store.loadState == .idle || store.loadState == .loading {
-                ProgressView("Loading plans…")
-                    .font(.caption.weight(.semibold))
-                    .tint(.white)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .frame(minHeight: 44)
+            if store.isLoadingPlans && !store.canPurchase {
+                ProgressView("Loading plans").font(.caption).frame(minHeight: 44)
             } else if !store.canPurchase {
                 // A release build can only buy what the App Store returned: say so, and offer a retry.
-                Button("Plans can't load right now. Tap to try again.") {
+                Button {
                     Task { await store.loadProducts() }
+                } label: {
+                    Text("Plans can't load right now. Tap to try again.")
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.brandOnDark)
-                .frame(minHeight: 44)
+                .foregroundStyle(Color.brass)
             }
 
             Text(billingNote)
                 .font(.caption2)
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
 
-            HStack(spacing: 4) {
+            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+            row {
                 footerButton(isRestoring ? "Restoring…" : "Restore Purchases") { Task { await restore() } }
                     .disabled(isPurchasing || isRestoring || didPurchase)
                 footerLink("Terms", url: AppLinks.terms.absoluteString)
                 footerLink("Privacy", url: AppLinks.privacy.absoluteString)
             }
             .font(.caption.weight(.medium))
-            .foregroundStyle(.white.opacity(0.7))
-        }
-        .padding(.horizontal, 22)
-        .padding(.top, 28)
-        .background {
-            // Mostly opaque, so plan rows scrolling underneath never show through the text.
-            LinearGradient(
-                stops: [
-                    .init(color: .black.opacity(0), location: 0),
-                    .init(color: .black.opacity(0.92), location: 0.22),
-                    .init(color: .black, location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            .foregroundStyle(Color.muted)
         }
     }
 
@@ -323,8 +317,6 @@ struct PaywallView: View {
         do {
             switch try await store.purchase(selected) {
             case .purchased:
-                // Pro pays for 4K: make it the default export (changeable in Settings).
-                app.exportQuality = .uhd4K
                 didPurchase = true
                 try? await Task.sleep(nanoseconds: 800_000_000)
                 dismiss()
@@ -334,7 +326,7 @@ struct PaywallView: View {
                 break
             }
         } catch {
-            purchaseMessage = error.localizedDescription
+            purchaseMessage = PurchaseStore.message(for: error)
         }
     }
 
@@ -344,7 +336,8 @@ struct PaywallView: View {
         isRestoring = true
         defer { isRestoring = false }
         do {
-            if try await store.restore() {
+            guard let isPro = try await store.restore() else { return }
+            if isPro {
                 dismiss()
             } else {
                 restoreMessage = "No previous TrendFrame Pro purchase was found for this Apple Account."
@@ -352,7 +345,7 @@ struct PaywallView: View {
         } catch StoreKitError.userCancelled {
             // They closed Apple's sign-in: nothing went wrong, so say nothing.
         } catch {
-            purchaseMessage = error.localizedDescription
+            purchaseMessage = PurchaseStore.message(for: error)
         }
     }
 }

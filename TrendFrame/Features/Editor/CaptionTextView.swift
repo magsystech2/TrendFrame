@@ -35,9 +35,8 @@ struct CaptionTextView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
-        view.textColor = .white
-        view.tintColor = UIColor(Color.brandOnDark)
-        view.keyboardAppearance = .dark
+        view.textColor = UIColor(Color.ink)
+        view.tintColor = UIColor(Color.brass)
         view.autocorrectionType = .default
         view.textContainerInset = Self.insets
         view.textContainer.lineFragmentPadding = 0
@@ -54,7 +53,7 @@ struct CaptionTextView: UIViewRepresentable {
         placeholder.text = "Add text…"
         placeholder.font = .preferredFont(forTextStyle: .body)
         placeholder.adjustsFontForContentSizeCategory = true
-        placeholder.textColor = UIColor.white.withAlphaComponent(0.55)
+        placeholder.textColor = UIColor(Color.muted)
         placeholder.translatesAutoresizingMaskIntoConstraints = false
         placeholder.isAccessibilityElement = false
         placeholder.isUserInteractionEnabled = false

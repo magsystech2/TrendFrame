@@ -28,7 +28,9 @@ struct PictureMotion: Sendable {
     private let overscan916: Double
 
     init(config: ModelConfig?, frameCount: Int) {
-        self.config = config
+        // A scene moves its layers apart, or lays the photo out in a print: the frame has no one
+        // motion, so a look's marks stay with the frame.
+        self.config = config?.knownScene == nil ? config : nil
         self.frameCount = max(1, frameCount)
         overscan916 = config.map { MotionEngine.overscan(for: $0, aspect: 9.0 / 16.0) } ?? 1
     }

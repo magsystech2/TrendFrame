@@ -25,54 +25,104 @@ struct ClipThumbnail: View {
     }
 }
 
-/// TikTok / Instagram / WhatsApp / More share buttons.
-///
-/// V1 hands the MP4 to the system share sheet, where those apps appear as targets.
-/// Direct posting later needs each platform's SDK (TikTok OpenSDK, Instagram Stories
-/// pasteboard API, etc.); swap the `ShareLink` per button when you add them.
+/// TikTok, Instagram and WhatsApp each open their own app (`ShareTarget`); More opens the share sheet.
 struct ShareRow: View {
     let url: URL
     let title: String
     /// Shown at the top of the share sheet; without it iOS shows a generic file icon.
     var thumbnailURL: URL?
 
+    @Environment(\.openURL) private var openURL
     @State private var thumbnail: Image?
+    /// The app whose video is being saved.
+    @State private var opening: ShareTarget?
+    @State private var notice: Notice?
 
-    private struct Destination: Identifiable {
-        let id: String
-        let symbol: String
-        let colors: [Color]
+    private enum Notice {
+        case steps(ShareTarget), missing(ShareTarget), denied, failed(ShareTarget)
+
+        var title: String {
+            switch self {
+            case .steps(let target): "Share to \(target.rawValue)"
+            case .missing(let target): "\(target.rawValue) isn't on this iPhone"
+            case .denied: "TrendFrame can't save to Photos"
+            case .failed(let target): "Couldn't share to \(target.rawValue)"
+            }
+        }
+        var message: String {
+            switch self {
+            case .steps(let target): target.steps
+            case .missing: "Install it first, or tap More to share another way."
+            case .denied: "Sharing to another app needs your video in Photos. Allow it in Settings, or tap More to share another way."
+            case .failed: "Try again, or tap More to share another way."
+            }
+        }
     }
-
-    private let destinations: [Destination] = [
-        Destination(id: "TikTok", symbol: "music.note", colors: [Color(hex: 0x25F4EE), Color(hex: 0xFE2C55)]),
-        Destination(id: "Instagram", symbol: "camera", colors: [Color(hex: 0xF58529), Color(hex: 0xDD2A7B), Color(hex: 0x8134AF)]),
-        Destination(id: "WhatsApp", symbol: "phone.bubble.fill", colors: [Color(hex: 0x25D366), Color(hex: 0x128C7E)]),
-    ]
 
     var body: some View {
         HStack(spacing: 12) {
-            ForEach(destinations) { destination in
-                shareLink {
-                    shareTile(destination.id, symbol: destination.symbol,
-                              background: LinearGradient(colors: destination.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+            ForEach(ShareTarget.allCases) { target in
+                Button { tapped(target) } label: {
+                    shareTile(target.rawValue, symbol: target.symbol, isBusy: opening == target)
                 }
                 .buttonStyle(PressableButtonStyle())
-                .accessibilityLabel("Share to \(destination.id)")
-                .accessibilityHint("Opens the share sheet")
+                .disabled(opening != nil)
+                .accessibilityLabel("Share to \(target.rawValue)")
+                .accessibilityHint("Saves the video to Photos and opens \(target.rawValue)")
             }
             shareLink {
-                shareTile("More", symbol: "square.and.arrow.up",
-                          background: LinearGradient(colors: [Color(.tertiarySystemFill)], startPoint: .top, endPoint: .bottom),
-                          symbolColor: .primary)
+                shareTile("More", symbol: "square.and.arrow.up")
             }
             .buttonStyle(PressableButtonStyle())
             .accessibilityLabel("More sharing options")
+            .accessibilityHint("Opens the share sheet")
         }
+        .popup { $0.alert(notice?.title ?? "", isPresented: Binding { notice != nil } set: { if !$0 { notice = nil } }, presenting: notice) { notice in
+            switch notice {
+            case .steps(let target):
+                Button("Open \(target.rawValue)") {
+                    UserDefaults.standard.set(true, forKey: Self.key(target))
+                    share(to: target)
+                }
+                .keyboardShortcut(.defaultAction)
+                Button("Cancel", role: .cancel) {}
+            case .denied:
+                Button("Open Settings") { if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) } }
+                    .keyboardShortcut(.defaultAction)
+                Button("Cancel", role: .cancel) {}
+            case .missing, .failed:
+                Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            }
+        } message: { Text($0.message) } }
         .task(id: thumbnailURL) {
             guard let thumbnailURL else { return }
             let loaded = await Task.detached(priority: .utility) { UIImage(contentsOfFile: thumbnailURL.path) }.value
             thumbnail = loaded.map { Image(uiImage: $0) }
+        }
+    }
+
+    /// Set once the steps for an app have been read; after that its button goes straight there.
+    private static func key(_ target: ShareTarget) -> String { "tf.shareSteps.\(target.rawValue)" }
+
+    private func tapped(_ target: ShareTarget) {
+        if !target.isInstalled { notice = .missing(target) }
+        else if UserDefaults.standard.bool(forKey: Self.key(target)) { share(to: target) }
+        else { notice = .steps(target) }
+    }
+
+    private func share(to target: ShareTarget) {
+        guard opening == nil else { return }
+        opening = target
+        Task {
+            defer { opening = nil }
+            do {
+                let id = try await PhotoSaver.shared.saveOnce(url)
+                if await !target.open(assetID: id) { notice = .failed(target) }
+            } catch PhotoSaver.Problem.denied, PhotoSaver.Problem.restricted {
+                notice = .denied
+            } catch {
+                notice = .failed(target)
+            }
         }
     }
 
@@ -87,16 +137,18 @@ struct ShareRow: View {
         }
     }
 
-    private func shareTile(_ name: String, symbol: String, background: LinearGradient, symbolColor: Color = .white) -> some View {
+    private func shareTile(_ name: String, symbol: String, isBusy: Bool = false) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(symbolColor)
+                .foregroundStyle(.primary)
+                .opacity(isBusy ? 0 : 1)
+                .overlay { if isBusy { ProgressView() } }
                 .frame(width: 56, height: 56)
-                .background(background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color.lift, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             Text(name)
                 .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.muted)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
@@ -106,6 +158,8 @@ struct ShareRow: View {
 /// Saves a video to the photo library (add-only permission).
 struct SaveToPhotosButton: View {
     let url: URL
+    /// The clip the file belongs to, so the review request counts different videos.
+    let clipID: UUID
 
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
@@ -116,6 +170,7 @@ struct SaveToPhotosButton: View {
 
     var body: some View {
         Button {
+            guard state != .saved else { return }
             if state == .denied {
                 // Once access is denied iOS never asks again: the only fix is in Settings.
                 if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
@@ -124,14 +179,17 @@ struct SaveToPhotosButton: View {
             }
         } label: {
             Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 50)
+                .font(.headline)
+                .foregroundStyle(state == .saved ? Color.white : Color.onBrand)
+                .frame(maxWidth: .infinity, minHeight: 40)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .tint(state == .saved ? Color.green : Color.primary)
-        .disabled(state == .saving || state == .saved || state == .restricted)
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.roundedRectangle(radius: Radius.control))
+        .tint(state == .saved ? Color.savedFill : Color.brandFill)
+        // "Saved" stays enabled so it keeps its green: a disabled filled button turns gray.
+        .disabled(state == .saving || state == .restricted)
+        .allowsHitTesting(state != .saved)
         .sensoryFeedback(.success, trigger: state == .saved) { _, saved in saved && app.hapticsEnabled }
         .onChange(of: scenePhase) { _, phase in
             // Back from Settings with access granted: offer the save again.
@@ -167,24 +225,21 @@ struct SaveToPhotosButton: View {
     @MainActor
     private func save() async {
         state = .saving
-        switch await PHPhotoLibrary.requestAuthorization(for: .addOnly) {
-        case .authorized, .limited:
-            break
-        case .restricted:
-            state = .restricted
-            return
-        default:
+        do {
+            try await PhotoSaver.shared.save(url)
+            withAnimation(.spring) { state = .saved }
+            ReviewPrompt.shared.savedWell(clipID)
+        } catch PhotoSaver.Problem.denied {
             state = .denied
             return
-        }
-        do {
-            let url = url
-            try await PHPhotoLibrary.shared().performChanges {
-                _ = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-            }
-            withAnimation(.spring) { state = .saved }
+        } catch PhotoSaver.Problem.restricted {
+            state = .restricted
+            return
         } catch {
             state = .failed
+            ReviewPrompt.shared.wentWrong()
         }
+        // VoiceOver doesn't read a focused button's new label by itself.
+        AccessibilityNotification.Announcement(title).post()
     }
 }
