@@ -49,6 +49,11 @@ struct TemplateGalleryView: View {
     @State private var heroID: String?
     @State private var heroDraw = Double.random(in: 0..<1)
     @State private var lastHero = UserDefaults.standard.string(forKey: Self.lastHeroKey)
+    /// How much of the page shows between the clock and the tabs, and how tall the two cards under the big one are without photos.
+    @State private var visible: CGFloat = 0
+    @State private var cards: CGFloat = 0
+    /// The week's photos on their card, with the gap above them.
+    private static let photosRow: CGFloat = 88
     private static let lastHeroKey = "tf.lastHero"
 
     private enum Route: Hashable {
@@ -100,27 +105,27 @@ struct TemplateGalleryView: View {
     /// and none built around huge words, which would run into the card's own title.
     private var hero: TemplatePick? {
         let every = self.every
-        if let kept = every.first(where: { $0.id == heroID }) { return kept }
+        if let kept = every.first(where: { $0.id == heroID }), fits(kept) { return kept }
         let open = every.filter { pick in
             if case .set(let set) = pick, set.isAboutWords || set == .peopleFirst { return false }
-            return app.isPro || !pick.requiresPro
+            return fits(pick) && (app.isPro || !pick.requiresPro)
         }
         let fresh = open.filter { $0.id != lastHero }
         let pool = fresh.isEmpty ? open : fresh
         return pool.isEmpty ? nil : pool[min(Int(heroDraw * Double(pool.count)), pool.count - 1)]
     }
 
-    private func keepHero() {
-        guard heroID == nil, let hero else { return }
-        heroID = hero.id
-        UserDefaults.standard.set(hero.id, forKey: Self.lastHeroKey)
+    /// The samples of photo sets show words of their own. On a shorter card, or behind very large text, they would run into the card's title.
+    private func fits(_ pick: TemplatePick) -> Bool {
+        guard case .set(let set) = pick else { return true }
+        if textSize.isAccessibilitySize { return false }
+        return start.hero >= (set == .filmCuts || set == .recap ? 320 : set == .beforeAfter ? 236 : 0)
     }
 
     private func turnHero() {
         lastHero = heroID
         heroDraw = .random(in: 0..<1)
         heroID = nil
-        keepHero()
     }
 
     var body: some View {
@@ -131,8 +136,12 @@ struct TemplateGalleryView: View {
                     // These stay put when a tab is chosen, so the tabs don't jump away from the finger.
                     if !isSearching {
                         if let hero { heroCard(hero) }
-                        surpriseCard
-                        weekCard
+                        let hasPhotos = start.photos && !weekly.recent.isEmpty
+                        VStack(spacing: 16) {
+                            surpriseCard
+                            weekCard
+                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height - (hasPhotos ? Self.photosRow : 0) } action: { cards = $0 }
                     }
                     weeklyHeader.padding(.top, 8)
                     if templates.isEmpty {
@@ -167,6 +176,10 @@ struct TemplateGalleryView: View {
                 .padding(.bottom, 56)
             }
             .scrollDismissesKeyboard(.immediately)
+            // Only with the tabs in place. On the way back from a template they come in last, and the big card would grow and then jump.
+            .onGeometryChange(for: [CGFloat].self) { [$0.size.height, $0.safeAreaInsets.bottom] } action: { page in
+                if page[1] > 40, !searching { visible = page[0] }
+            }
             .background(Color.paper)
             // The name sits on the page, as in LineCut. The title still names the back button.
             .navigationTitle("TrendFrame")
@@ -182,8 +195,11 @@ struct TemplateGalleryView: View {
             .fullScreenCover(item: $opened, onDismiss: { weekly.close(); if wasSurprise { wasSurprise = false; surprise.close() }; Task { await weekly.peek() } }) { which in
                 SurpriseView(maker: which == .week ? weekly : surprise, around: scheme).environment(app).environment(finishCoordinator)
             }
+            .onChange(of: hero?.id, initial: true) { _, id in
+                heroID = id
+                UserDefaults.standard.set(id, forKey: Self.lastHeroKey)
+            }
             // Other photos of the week on each visit, but not on each change of tab.
-            .onAppear { keepHero() }
             .task { if weekly.recent.isEmpty { await weekly.turnCard(asked: false) } else { await weekly.peek() } }
             .sheet(isPresented: $showPaywall) {
                 PaywallView().environment(app)
@@ -219,6 +235,14 @@ struct TemplateGalleryView: View {
     // MARK: Sections
 
     /// The app's name, and the way to Pro.
+    /// The big card gives way on smaller iPhones, so that "Make it" shows above the tabs. The smallest ones
+    /// leave out the week's photos for that. With very large text nothing fits, and the page just scrolls.
+    private var start: (hero: CGFloat, photos: Bool) {
+        let room = visible - cards - 112 // the name's row, the gaps and a little air above the tabs
+        if room - Self.photosRow >= 236 { return (min(room - Self.photosRow, 340), true) }
+        return room >= 210 ? (min(room, 340), false) : (340, true)
+    }
+
     private var topRow: some View {
         HStack(spacing: 12) {
             Wordmark()
@@ -323,6 +347,7 @@ struct TemplateGalleryView: View {
     private func heroCard(_ pick: TemplatePick) -> some View {
         // The samples of photo sets are brighter, with white prints right behind the title.
         let isSet = if case .set = pick { true } else { false }
+        let large = textSize.isAccessibilitySize
         return NavigationLink(value: Route.look(pick, every)) {
             VStack(alignment: .leading, spacing: 16) {
                 // The title and its line sit together, so they read as one caption.
@@ -350,18 +375,18 @@ struct TemplateGalleryView: View {
             }
             .foregroundStyle(.white)
             .padding(20)
-            // At least 340pt tall, and taller when large text needs the room; the
+            // 340pt tall where there is room, and taller when large text needs it; the
             // animated artwork fills whatever size that ends up being.
-            .frame(maxWidth: .infinity, minHeight: 340, alignment: .bottomLeading)
+            .frame(maxWidth: .infinity, minHeight: start.hero, alignment: .bottomLeading)
             .background {
                 ZStack {
                     heroPicture(pick)
                     LinearGradient(
-                        // Very large words reach higher up the card, so the shade does too.
-                        stops: [.init(color: .clear, location: textSize.isAccessibilitySize ? 0 : 0.2),
-                                .init(color: .black.opacity(isSet || textSize.isAccessibilitySize ? 0.6 : 0.35), location: textSize.isAccessibilitySize ? 0.3 : 0.55),
+                        // The shade stays behind the words when the card is shorter. Very large words reach higher up, so the shade does too.
+                        stops: [.init(color: .clear, location: large ? 0 : max(0, 1 - 272 / start.hero)),
+                                .init(color: .black.opacity(isSet || large ? 0.6 : 0.35), location: large ? 0.3 : 1 - 153 / start.hero),
                                 // Fully black under the button, or a sample's own caption shows there, cut in half.
-                                .init(color: .black.opacity(isSet ? 1 : 0.88), location: isSet ? 0.88 : 1)],
+                                .init(color: .black.opacity(isSet ? 1 : 0.88), location: isSet ? 1 - 41 / start.hero : 1)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -465,9 +490,9 @@ struct TemplateGalleryView: View {
                         Text("From this week").font(.display(.title3)).foregroundStyle(Color.ink)
                         Text("A video from your latest photos").font(.subheadline).foregroundStyle(Color.muted)
                     }
-                    .padding(.trailing, weekly.hasMore && !textSize.isAccessibilitySize ? 28 : 0) // room for the button in the corner
+                    .padding(.trailing, start.photos && weekly.hasMore && !textSize.isAccessibilitySize ? 28 : 0) // room for the button in the corner
                 }
-                if !weekly.recent.isEmpty {
+                if start.photos, !weekly.recent.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(weekly.recent, id: \.self) { image in
                             Color.black.frame(maxWidth: .infinity).frame(height: 74).overlay { Image(uiImage: image).resizable().scaledToFill() }.clipShape(.rect(cornerRadius: 9))
@@ -482,7 +507,7 @@ struct TemplateGalleryView: View {
         }
         .buttonStyle(PressableButtonStyle(scale: 0.98))
         .overlay(alignment: .topTrailing) {
-            if weekly.hasMore {
+            if start.photos, weekly.hasMore {
                 Button { tapHaptic(); Task { await weekly.turnCard(asked: true) } } label: {
                     Image(systemName: "arrow.clockwise").font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color.brass)
                         .frame(width: 44, height: 44).contentShape(.rect)
