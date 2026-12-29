@@ -92,7 +92,7 @@ struct PhotoSetView: View {
     private var hasSound: Bool { song != nil || sound && hasClips }
     /// The beat its photos land on, when it has one of the tunes.
     private var beat: Beat? { self.set.keepsBeat ? song?.tune?.beat : nil }
-    private var seconds: Int { beat.map { Int(set.slots(texts, beat: $0).reduce(0) { $0 + $1.length }.rounded()) } ?? set.seconds }
+    private var seconds: Int { Int(self.set.slots(texts, beat: beat).reduce(0) { $0 + $1.length }.rounded()) }
     private var hasClips: Bool { items.prefix(spots).contains { $0.clip != nil } }
 
     var body: some View {
