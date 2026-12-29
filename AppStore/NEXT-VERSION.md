@@ -21,7 +21,8 @@ For the App Store page, once 1.0 is out and this version is ready.
 Before sending it:
 
 - [ ] Merge this version into `main`, so the app finds `catalog/v2/templates.json` there. Without it the app works, but templates can't change without an update
-- [ ] On an iPhone, take a photo and film a clip of a few seconds with both cameras, make videos from them and listen to the clip's sound. The Simulator has no camera, so only the page around it is tested
+- [x] On an iPhone, take a photo and film a clip of a few seconds with both cameras, make videos from them and listen to the clip's sound. Tried on an iPhone on December 29: it works
+- [ ] On an iPhone 17 or later, take a selfie photo and film a selfie clip: both should be upright. That selfie camera sits differently, and none has been tried yet
 - [ ] There too: turn Camera off in Settings and open it again (TrendFrame should say how to turn it on), and take a call while filming (what was filmed so far should be kept)
 - [ ] Listen to all fourteen tunes on an iPhone, with headphones and without
 - [ ] Time a 6-second 4K video from one photo on an iPhone. In 1.0 it took over a minute on an iPhone 15 Pro Max
