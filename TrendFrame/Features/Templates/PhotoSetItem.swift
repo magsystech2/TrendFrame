@@ -69,6 +69,8 @@ struct PhotoSetItem: Identifiable, Sendable {
     var taken: Date?
     var clip: SetClip?
     var canColorize = false
+    /// How near everything in the photo is, for the sets that move in 3D. The copy above no longer knows.
+    private var depth: PhotoDepth?
     private(set) var looks: Set<PhotoLook> = []
     /// The photo as it was, while it has looks.
     private var untouched: Data?
@@ -117,13 +119,14 @@ struct PhotoSetItem: Identifiable, Sendable {
                   let jpeg = UIImage(cgImage: whole).jpegData(compressionQuality: 0.92),
                   let small = SetPhoto.read(jpeg, maxPixels: 640) else { return nil }
             var item = PhotoSetItem(jpeg: jpeg, picture: UIImage(cgImage: small), faces: SetPhoto.faces(small), taken: SetPhoto.taken(data))
+            item.depth = PhotoDepth.read(data)?.reduced()
             item.canColorize = PhotoFixer.shared.colorizerIsAvailable && PhotoAnalysis.analyze(whole).offersColorize
             return item
         }.value
     }
 
     func photo(maxPixels: Int = Self.maxPixels) -> SetPhoto? {
-        SetPhoto.read(jpeg, maxPixels: maxPixels).map { SetPhoto(image: $0, focus: faces ?? CGPoint(x: 0.5, y: 0.5), clip: clip) }
+        SetPhoto.read(jpeg, maxPixels: maxPixels).map { SetPhoto(image: $0, focus: faces ?? CGPoint(x: 0.5, y: 0.5), clip: clip, depth: depth, name: "\(id) \(looks.map { "\($0)" }.sorted())") }
     }
 
     /// The bundled photos, to try a design without choosing any.
@@ -143,6 +146,8 @@ struct PhotoSetCard: View {
     let set: PhotoSet
     /// Set where the words need more room than the picture.
     var pictureWidth: CGFloat?
+    /// A shelf takes its height from its first card, so there every card has room for the longest words.
+    var isOnShelf = false
     /// The sample plays only while the card is on screen.
     @State private var isShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -162,8 +167,12 @@ struct PhotoSetCard: View {
                 .frame(maxWidth: pictureWidth)
             VStack(alignment: .leading, spacing: 2) {
                 Text(set.title).font(.display(.headline)).foregroundStyle(.primary)
-                Text(set.detail).font(.caption).foregroundStyle(Color.muted)
-                Text("\(set.count) · \(set.seconds)s").font(.caption).monospacedDigit().foregroundStyle(Color.muted)
+                if isOnShelf, !textSize.isAccessibilitySize {
+                    Text("\(set.detail)\n\(set.count) · \(set.seconds)s").font(.caption).monospacedDigit().foregroundStyle(Color.muted).lineSpacing(2).lineLimit(3, reservesSpace: true)
+                } else {
+                    Text(set.detail).font(.caption).foregroundStyle(Color.muted)
+                    Text("\(set.count) · \(set.seconds)s").font(.caption).monospacedDigit().foregroundStyle(Color.muted)
+                }
             }
             .lineLimit(textSize.isAccessibilitySize ? nil : 2)
             .padding(.horizontal, 2)

@@ -1,7 +1,7 @@
 # TrendFrame
 
 One photo → one trending motion template → a vertical 9:16 video ready for TikTok, Reels and WhatsApp. Or several
-photos, clips and a few words → one of 15 photo sets.
+photos, clips and a few words → one of 16 photo sets.
 
 SwiftUI · Swift Concurrency · SwiftData · iOS 17+ · no third-party code · one bundled third-party model (DDColor, see below) · no network calls.
 
@@ -69,19 +69,22 @@ TrendFrame/
 │  └─ Settings/
 ├─ Shared/
 │  ├─ Models/                MotionTemplate, ModelConfig, MotionEngine, TemplateCatalog, Clip (@Model), plans
-│  ├─ PhotoSets/             LineCut's 15 designs for several photos: the designs, their drawing and the video writer
+│  ├─ PhotoSets/             LineCut's 16 designs for several photos: the designs, their drawing and the video writer
 │  ├─ Resources/             templates.json: the 16 templates and their model_config; retired-templates.json: ones older clips still use; TemplateSamples/ and PhotoSets/: gallery clips
 │  ├─ Components/            MotionPreview, SafeZoneOverlay, LoopingPlayerView, ShareRow, design system
 │  └─ Services/              VideoRenderer (AVAssetWriter), FrameComposer, GPUFrameRenderer, SamplePhoto, SampleArtwork, ImageLoader, ClipStorage
 └─ Assets.xcassets           App icon, two more to test in the App Store (AppIconPhotoDrop, AppIconClapperboard) + accent color
 ```
 
-- **Photo sets are code.** `PhotoSet` lists 15 designs from LineCut (Photo dump, Recap, One day, Big words…): which
+- **Photo sets are code.** `PhotoSet` lists 16 designs from LineCut (3D moments, Photo dump, Recap, One day, Big words…): which
   photo shows when, how it moves and what its words do. `PhotoSetView` picks the photos (fewer than a design has places
   for repeat), sorts One day and Before & After by the time they were taken, puts faces first in People first, and plays
   a small version made from them. `PhotoSetRenderer` writes the master; looks, text and the watermark then work as for
   any clip. They are open to everyone, within the 3 free videos a day, and take photos and video clips. A clip
   shows its middle, a clip that is too short holds its last picture, and its sound is off unless you keep it.
+- **3D moments** flies from photo to photo. `SetLayers` pulls each photo apart the way 3D Photo does (`SubjectLayers`, `Relief`), and
+  `SetStage.flown` moves a camera through it and past whoever stands in front, into the next one. The graphics chip bends the parts
+  with a small shader. iPhones before the iPhone 11 can't load it, so there the processor does the same, more slowly.
 - **From LineCut.** *From this week* and *Surprise me* (`Features/Surprise`, `PhotoSets/Surprise.swift`) choose good photos with
   Vision on the phone and make a video of them. They are the only parts that read the photo library, and they ask only when
   opened. Grain and Light (`FilmFinish.swift`), wide 16:9 sets (`PhotoSet.suitsWide`), fourteen built-in tunes (`Tune.swift`) or your own music (`MusicCard.swift`),
@@ -187,7 +190,7 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
   a library photo with the system photo picker, generating a video (1080×1920 with the watermark), the share sheet,
   Save to Photos (permission prompt, then saved), History, Settings and the paywall. History, the free-video count
   and the onboarding flag all survived relaunching the app.
-- **The 15 photo sets.** A Mac test program built from the app's own sources draws each one and compares it with
+- **The 16 photo sets.** A Mac test program built from the app's own sources draws each one and compares it with
   LineCut's sample: same length, same moves. It also draws each with one photo and no words, and with very wide and very
   tall photos and long lines. In the Simulator: real videos of Photo dump and One day, the photo picker, and light, dark
   and the largest text size.

@@ -21,18 +21,21 @@ enum FilmFinish {
                 if let glow = band(wide, color) { out = glow.applyingFilter("CIScreenBlendMode", parameters: [kCIInputBackgroundImageKey: out]).cropped(to: whole) }
             }
         }
-        if grain, let noise = CIFilter(name: "CIRandomGenerator")?.outputImage {
-            // The same size on a small preview as in the saved video, and new twelve times a second.
-            let step = floor(now * 12), scale = max(0.5, max(size.width, size.height) / 1100), 
-                // Its transparency is the one even channel. The colors come divided by it, which leaves white specks.
-                tint = CIVector(x: 0, y: 0, z: 0, w: 0.5)
-            let speck = noise.transformed(by: CGAffineTransform(translationX: -(step * 37).truncatingRemainder(dividingBy: 400), y: -(step * 53).truncatingRemainder(dividingBy: 400))
-                    .concatenating(CGAffineTransform(scaleX: scale, y: scale))).cropped(to: whole)
-                .applyingFilter("CIColorMatrix", parameters: ["inputRVector": tint, "inputGVector": tint, "inputBVector": tint, "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), // Around one half, so the picture gets neither lighter nor darker.
-                                                                  "inputBiasVector": CIVector(x: 0.25, y: 0.25, z: 0.25, w: 1)])
-            out = speck.applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: out]).cropped(to: whole)
-        }
-        return out
+        return grain ? self.grain(out, at: now, size: size) : out
+    }
+
+    /// Grain that is new twelve times a second, and the same size on a small preview as in the saved video.
+    static func grain(_ image: CIImage, strength: Double = 0.5, at now: Double, size: CGSize) -> CIImage {
+        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage else { return image }
+        let whole = CGRect(origin: .zero, size: size), step = floor(now * 12), scale = max(0.5, max(size.width, size.height) / 1100), middle = (1 - strength) / 2
+        // Its transparency is the one even channel. The colors come divided by it, which leaves white specks.
+        // Around one half, so the picture gets neither lighter nor darker.
+        let tint = CIVector(x: 0, y: 0, z: 0, w: strength)
+        let speck = noise.transformed(by: CGAffineTransform(translationX: -(step * 37).truncatingRemainder(dividingBy: 400), y: -(step * 53).truncatingRemainder(dividingBy: 400))
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale))).cropped(to: whole)
+            .applyingFilter("CIColorMatrix", parameters: ["inputRVector": tint, "inputGVector": tint, "inputBVector": tint, "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+                                                          "inputBiasVector": CIVector(x: middle, y: middle, z: middle, w: 1)])
+        return speck.applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: image]).cropped(to: whole)
     }
 
     /// A small picture with the same finish, to show before a video is made.

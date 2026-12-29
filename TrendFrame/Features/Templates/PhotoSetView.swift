@@ -329,6 +329,7 @@ struct PhotoSetView: View {
         if set == .oneDay { text += " They start in the order they were taken." }
         if set == .beforeAfter { text += " The older one goes first." }
         if set == .peopleFirst { text += " Those with faces go first." }
+        if set == .moments { text += " Photos with a person or a pet in front look best." }
         if clipsRunShort { text += " A clip that's too short holds its last picture." }
         return text
     }

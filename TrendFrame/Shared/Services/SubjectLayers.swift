@@ -102,7 +102,8 @@ enum SubjectLayers {
         return ratio < 1 ? CGRect(x: (1 - ratio) / 2, y: 0, width: ratio, height: 1) : CGRect(x: 0, y: (1 - 1 / ratio) / 2, width: 1, height: 1 / ratio)
     }
 
-    private static func make(_ needed: Set<PhotoLayer>, fitted photo: CGImage, depth: PhotoDepth?) -> SceneLayers {
+    /// The same for a photo that is cut to the frame's shape already.
+    static func make(_ needed: Set<PhotoLayer>, fitted photo: CGImage, depth: PhotoDepth?) -> SceneLayers {
         let input = CIImage(cgImage: photo)
         let extent = input.extent
         let width = extent.width

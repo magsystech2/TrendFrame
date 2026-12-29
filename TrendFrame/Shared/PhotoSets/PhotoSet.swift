@@ -10,7 +10,8 @@ struct Dressing: Equatable, Sendable {
     /// Filling the frame, as a printed photo, or as a small pile of them.
     /// Blur is a backdrop for words, inset puts color on black and white, and develop turns from one to the other.
     enum Layout: Sendable { case full, card, stack, blur, inset, develop }
-    enum Entrance: Sendable { case cut, fade, slide, rise, zoom, flash, spin, strips, sweep }
+    /// Through flies past whoever stands in front, into the next photo.
+    enum Entrance: Sendable { case cut, fade, slide, rise, zoom, flash, spin, strips, sweep, through }
     var layout: Layout
     var entrance: Entrance
     /// Degrees.
@@ -19,12 +20,14 @@ struct Dressing: Equatable, Sendable {
     var dim = 0.0
     /// Words stand above the print, which sits lower and a little smaller, or at the top of a photo that fills the screen, which gets some shade there.
     var wordsOnTop = false
+    /// The camera moves through the photo in 3D.
+    var isDeep = false
     init(_ layout: Layout, _ entrance: Entrance, tilt: Double = 0, dim: Double = 0) { (self.layout, self.entrance, self.tilt, self.dim) = (layout, entrance, tilt, dim) }
 }
 
 /// A ready-made video for several photos: timed places for them, with words, a background and moves of its own.
 enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
-    case photoWords, storyText, photoDump, filmCuts, recap, oneDay, peopleFirst, threeWords, beforeAfter, list, quote, bigWords, birthday, holiday, product
+    case moments, photoWords, storyText, photoDump, filmCuts, recap, oneDay, peopleFirst, threeWords, beforeAfter, list, quote, bigWords, birthday, holiday, product
     var id: Self { self }
 
     enum Face: Sendable {
@@ -80,11 +83,12 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .photoDump: "Photo dump"; case .recap: "Recap"; case .birthday: "Birthday"; case .holiday: "Holiday"; case .bigWords: "Big words"; case .product: "Product"
         case .photoWords: "Photo words"; case .storyText: "Story text"; case .quote: "Quote"; case .filmCuts: "Film cuts"
-        case .oneDay: "One day"; case .peopleFirst: "People first"; case .threeWords: "Three words"; case .beforeAfter: "Before & After"; case .list: "List"
+        case .oneDay: "One day"; case .peopleFirst: "People first"; case .threeWords: "Three words"; case .beforeAfter: "Before & After"; case .list: "List"; case .moments: "3D moments"
         }
     }
     var detail: String {
         switch self {
+        case .moments: "Fly from photo to photo in 3D."
         case .photoDump: "Quick cuts and piles of prints."
         case .recap: "A calm look back at a year, a trip or a day."
         case .birthday: "Prints and confetti for someone you love."
@@ -105,7 +109,7 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
 
     var paper: Paper {
         switch self {
-        case .photoDump, .recap, .bigWords, .photoWords, .storyText, .quote, .filmCuts, .peopleFirst, .threeWords, .beforeAfter, .list: .blur
+        case .moments, .photoDump, .recap, .bigWords, .photoWords, .storyText, .quote, .filmCuts, .peopleFirst, .threeWords, .beforeAfter, .list: .blur
         case .oneDay: .colors((0.97, 0.95, 0.91), (0.93, 0.89, 0.82))
         case .birthday: .colors((1, 0.62, 0.72), (0.99, 0.82, 0.55))
         case .holiday: .colors((0.05, 0.3, 0.22), (0.02, 0.13, 0.12))
@@ -123,6 +127,9 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
     var lines: [Line] {
         let year = Calendar.current.component(.year, from: .now)
         return switch self {
+        case .moments: [
+            Line(prompt: "Title", text: "GOOD TIMES", from: 0, places: 1, y: 0.2, size: 0.2, face: .poster, color: .white, back: .shadow, motion: .rise, tall: 0.14),
+            Line(prompt: "Ending, if you want one", text: "", from: -1, places: 1, y: 0.2, size: 0.2, face: .poster, color: .white, back: .shadow, motion: .rise, tall: 0.14, delay: 0.5)]
         case .photoDump: [Line(prompt: "Title", text: "photo dump", from: 0, places: 1, y: 0.155, size: 0.15, face: .rounded, color: .white, back: .shadow, motion: .pop, tall: 0.1)]
         case .recap: [
             Line(prompt: "Title", text: "My \(year)", from: 0, places: 1, y: 0.48, size: 0.2, face: .serif, color: .white, back: .shadow, motion: .fade),
@@ -195,20 +202,30 @@ enum PhotoSet: String, CaseIterable, Identifiable, Sendable {
     static func words(_ text: String) -> [String] { text.split(whereSeparator: \.isWhitespace).prefix(10).map(String.init) }
 
     /// Its words are near the top, so a cropped sample keeps that part.
-    var startsAtTop: Bool { [.oneDay, .birthday, .holiday, .product, .beforeAfter, .list].contains(self) }
+    var startsAtTop: Bool { [.moments, .oneDay, .birthday, .holiday, .product, .beforeAfter, .list].contains(self) }
 
     /// The places to fill. Big words has one for each word.
     func slots(_ texts: [String]) -> [Slot] {
-        places(texts).enumerated().map { at, place in
+        let all = places(texts)
+        return all.enumerated().map { at, place in
             var slot = place
             // A white box reads well on any photo, and the list's own title stands in the middle.
             if startsAtTop { slot.dressing.wordsOnTop = [.card, .stack].contains(slot.dressing.layout) || self == .beforeAfter || (self == .list && at > 0) }
+            if self == .moments {
+                slot.dressing.isDeep = true
+                // Only the photos that have words need the shade behind them.
+                slot.dressing.wordsOnTop = at == 0 ? says(0, texts) : at == all.count - 1 && says(1, texts)
+            }
             return slot
         }
+    }
+    private func says(_ line: Int, _ texts: [String]) -> Bool {
+        !(texts.indices.contains(line) ? texts[line] : lines[line].text).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     private func places(_ texts: [String]) -> [Slot] {
         func slot(_ length: Double, _ layout: Dressing.Layout, _ entrance: Dressing.Entrance, _ tilt: Double = 0, dim: Double = 0, again: Bool = false) -> Slot { Slot(length: length, dressing: Dressing(layout, entrance, tilt: tilt, dim: dim), again: again) }
         switch self {
+        case .moments: return [slot(2.6, .full, .cut)] + (0..<4).map { _ in slot(2.2, .full, .through) } + [slot(2.8, .full, .through)]
         case .photoDump: return [slot(1.6, .stack, .cut, -3), slot(0.5, .full, .flash), slot(0.5, .full, .cut), slot(0.5, .full, .cut), slot(0.9, .card, .spin, 5), slot(0.5, .full, .flash),
                                  slot(0.5, .full, .cut), slot(0.9, .card, .slide, -4), slot(0.5, .full, .flash), slot(1.6, .stack, .zoom, 3)]
         case .recap: return [slot(2.2, .full, .cut, dim: 0.35), slot(1.6, .full, .fade), slot(1.6, .full, .slide), slot(1.6, .full, .zoom), slot(1.6, .full, .rise), slot(1.6, .full, .fade), slot(2.4, .full, .fade, dim: 0.4)]

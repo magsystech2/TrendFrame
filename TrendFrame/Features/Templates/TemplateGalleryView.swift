@@ -70,9 +70,9 @@ struct TemplateGalleryView: View {
     private var isLooking: Bool { if case .look = path.last { true } else { false } }
 
     /// The newest designs, shown larger.
-    private static let newest: [PhotoSet] = [.peopleFirst, .oneDay, .threeWords]
-    /// 3D Photo leads them. It keeps its place among the templates for one photo too.
-    private var newestPicks: [TemplatePick] { templates.filter { $0.id == "depth" }.map(TemplatePick.one) + Self.newest.map(TemplatePick.set) }
+    private static let newest: [PhotoSet] = [.moments, .peopleFirst, .oneDay, .threeWords]
+    /// The two that move in 3D lead them. 3D Photo keeps its place among the templates for one photo too.
+    private var newestPicks: [TemplatePick] { [.set(.moments)] + templates.filter { $0.id == "depth" }.map(TemplatePick.one) + Self.newest.dropFirst().map(TemplatePick.set) }
 
     /// What the page lists, in order.
     private var listed: [TemplatePick] {
@@ -452,7 +452,7 @@ struct TemplateGalleryView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(shelved) { link(.set($0), among: shelved.map(TemplatePick.set)).frame(width: min(shelfWidth, 280)) }
+                    ForEach(shelved) { link(.set($0), among: shelved.map(TemplatePick.set), isShelf: true).frame(width: min(shelfWidth, 280)) }
                 }
             }
             .scrollClipDisabled()
@@ -466,7 +466,7 @@ struct TemplateGalleryView: View {
         NavigationLink(value: Route.look(pick, picks)) {
             switch pick {
             case .one(let template): TemplateCardView(template: template, pictureWidth: pictureWidth, isBesideSets: isShelf)
-            case .set(let set): PhotoSetCard(set: set, pictureWidth: pictureWidth)
+            case .set(let set): PhotoSetCard(set: set, pictureWidth: pictureWidth, isOnShelf: isShelf)
             }
         }
         .buttonStyle(PressableButtonStyle())

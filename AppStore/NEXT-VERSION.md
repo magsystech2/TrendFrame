@@ -4,7 +4,7 @@ For the App Store page, once 1.0 is out and this version is ready.
 
 **What's New**
 
-> Eight new one-photo templates, among them 3D Photo, Photobooth, Instant Print and Contact Sheet. 3D Photo makes a single photo move as if you were there: what is near slides past what is far. Orbit, Vertigo and Beat Drop move in depth too. A few templates that looked alike are gone, but clips you made with them still open.
+> Eight new one-photo templates, among them 3D Photo, Photobooth, Instant Print and Contact Sheet. 3D Photo makes a single photo move as if you were there: what is near slides past what is far. Orbit, Vertigo and Beat Drop move in depth too. And 3D moments, a new photo set, flies from photo to photo. A few templates that looked alike are gone, but clips you made with them still open.
 >
 > Fourteen tunes made for TrendFrame, six of them with a South Indian feel. Tap one to hear it and add it to your video. You can still use your own music from Files.
 >
@@ -12,9 +12,9 @@ For the App Store page, once 1.0 is out and this version is ready.
 >
 > Also: 4K videos from one photo are ready much sooner. The words in Birthday, Holiday, One day, List and Product stay clear of the buttons TikTok and Reels put on top. And photos you hide from Surprise me stay hidden, look-alikes included. When a photo can't be opened, the app now says why and what to do. On smaller iPhones, Make it now shows as soon as you open the app.
 
-**Description:** change "Add your own music from Files, film grain and a warm light" to "14 built-in tunes or your own music, film grain and a warm light". Add a line below the photo sets: "- Take photos and clips with the built-in camera, front and back at once on most iPhones".
+**Description:** change "15 photo sets, such as Photo dump" to "16 photo sets, such as 3D moments, Photo dump", and "all 15 photo sets" to "all 16 photo sets". Change "Add your own music from Files, film grain and a warm light" to "14 built-in tunes or your own music, film grain and a warm light". Add a line below the photo sets: "- Take photos and clips with the built-in camera, front and back at once on most iPhones".
 
-**Website, on the day 1.1 goes on sale:** publish the draft `trendframe-1.1`. It changes "21 motion templates" to "16 motion templates" and "Your own music" to "14 tunes, or your own". Version 1.0 has 21, so not before. It also adds the microphone and the camera's photos to the privacy policy: put that day's date there.
+**Website, on the day 1.1 goes on sale:** publish the draft `trendframe-1.1`. It changes "21 motion templates" to "16 motion templates" "15 photo sets" to "16 photo sets", and "Your own music" to "14 tunes, or your own". Version 1.0 has 21, so not before. It also adds the microphone and the camera's photos to the privacy policy: put that day's date there.
 
 **Review notes:** add "The fourteen tunes were written for this app and belong to the developer." And: "New in 1.1 is a camera, opened with the camera button at the top of Create. It asks for the camera, and for the microphone when you switch to Video. What it takes stays on the iPhone and is also added to Photos, which can be turned off in the camera's settings."
 
@@ -25,6 +25,7 @@ Before sending it:
 - [ ] On an iPhone 17 or later, take a selfie photo and film a selfie clip: both should be upright. That selfie camera sits differently, and none has been tried yet
 - [ ] There too: turn Camera off in Settings and open it again (TrendFrame should say how to turn it on), and take a call while filming (what was filmed so far should be kept)
 - [ ] On an iPhone, make a 3D Photo of a person or a pet, one of a view and one from a Portrait photo. The person should stand apart from the background, without a torn edge
+- [ ] On an iPhone, make a video with 3D moments from six photos, some of people or pets. The jumps should be smooth, and see how long it takes
 - [ ] Listen to all fourteen tunes on an iPhone, with headphones and without
 - [ ] Time a 6-second 4K video from one photo on an iPhone. In 1.0 it took over a minute on an iPhone 15 Pro Max
 - [ ] Make one video with a tune and one with your own song, and hear both in TikTok or Instagram

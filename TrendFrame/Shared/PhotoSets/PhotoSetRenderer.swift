@@ -11,6 +11,10 @@ struct SetPhoto: @unchecked Sendable {
     let image: CGImage
     var focus = CGPoint(x: 0.5, y: 0.5)
     var clip: SetClip?
+    /// How near everything in it is, when the photo knows.
+    var depth: PhotoDepth?
+    /// The same for as long as the picture is, so what was found in it can be kept.
+    var name: String?
 
     /// Reads a photo upright and no larger than `maxPixels`, without decoding it at full size first.
     static func read(_ data: Data, maxPixels: Int) -> CGImage? {
@@ -139,6 +143,8 @@ final class PhotoSetRenderer: @unchecked Sendable {
     private let images: [CIImage]
     /// The clips being read: the place on screen, and the one it takes over from.
     private var reading: [Int: SetClipFrames] = [:]
+    /// The photos a camera flies through, pulled apart.
+    private var layers: [Int: SetLayers] = [:]
     private let size: CGSize
     private let stage: SetStage
     private let words: SetWords
@@ -160,7 +166,14 @@ final class PhotoSetRenderer: @unchecked Sendable {
     /// Gets a place's clip ready, and lets go of those that are over.
     private func read(_ index: Int) async throws {
         reading = reading.filter { $0.key == index - 1 }
-        guard let clip = photos[plan.pictures[index]].clip else { return }
+        let picture = plan.pictures[index]
+        if plan.slots[index].dressing.isDeep {
+            // Only the one before, and those that come again, are still needed.
+            let needed = plan.pictures[max(0, index - 1)...]
+            layers = layers.filter { needed.contains($0.key) }
+            if layers[picture] == nil, photos[picture].clip == nil { layers[picture] = SetLayers.made(photos[picture], size: size) }
+        }
+        guard let clip = photos[picture].clip else { return }
         reading[index] = try await SetClipFrames(clip, from: plan.part(index, of: clip.duration), length: plan.slots[index].length, filling: size)
     }
 
@@ -170,7 +183,7 @@ final class PhotoSetRenderer: @unchecked Sendable {
         var dressing = slot.dressing
         // Filling a wide picture would cut most of an upright one away, so it is shown whole.
         if plan.wide, image.extent.height > image.extent.width, [.full, .develop].contains(dressing.layout) { dressing.layout = .card }
-        return (SetStage.Shot(dressing: dressing, placed: SetPlacing(size: size, focus: photo.focus), index: index, length: slot.length), image)
+        return (SetStage.Shot(dressing: dressing, placed: SetPlacing(size: size, focus: photo.focus), index: index, length: slot.length, layers: layers[plan.pictures[index]]), image)
     }
 
     private func frame(at now: Double) throws -> CIImage {
@@ -240,7 +253,7 @@ final class PhotoSetRenderer: @unchecked Sendable {
                 }
                 progress(Double(index + 1) / Double(count))
             }
-            reading = [:]
+            (reading, layers) = ([:], [:])
             input.markAsFinished()
             if let heard {
                 let fed = await withTaskCancellationHandler { await heard.feed.finished() } onCancel: { heard.feed.stop() }
@@ -248,7 +261,7 @@ final class PhotoSetRenderer: @unchecked Sendable {
                 guard fed, heard.reader.status != .failed else { throw heard.reader.error ?? PhotoSetError.writing }
             }
         } catch {
-            reading = [:]
+            (reading, layers) = ([:], [:])
             heard?.feed.stop()
             heard?.reader.cancelReading()
             writer.cancelWriting()
