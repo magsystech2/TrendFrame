@@ -19,8 +19,8 @@ struct SoundButton: View {
         .accessibilityLabel("Sound")
         .accessibilityValue(isOn ? "On" : "Off")
         .onChange(of: isOn, initial: false) { _, on in
-            // Never two tunes at once.
-            if on { TunePlayer.shared.stop() }
+            // Never two tunes at once. If this went off because a tune was picked, that one needs the sound now.
+            if on { TunePlayer.shared.stop() } else if TunePlayer.shared.playing != nil { return }
             Self.listen(on)
         }
         .onDisappear { if isOn { isOn = false; Self.listen(false) } }

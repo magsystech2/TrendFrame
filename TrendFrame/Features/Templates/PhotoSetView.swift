@@ -19,12 +19,17 @@ struct PhotoSetView: View {
     @State private var picks: [PhotosPickerItem] = []
     @State private var items: [PhotoSetItem] = []
     @State private var loading: Task<Void, Never>?
+    /// How many there will be once loading ends.
+    @State private var expected = 0
     @State private var preview: URL?
     @State private var isPreviewing = false
     @State private var isStarting = false
     @State private var job: Job?
     @State private var showPaywall = false
     @State private var report: PickReport?
+    /// The tune in the preview, and whether the preview is in sight.
+    @State private var tuneInside: Tune?
+    @State private var isInSight = true
     /// Whether the clips are heard in the video, and in the preview.
     @State private var sound = false
     @State private var isHeard = false
@@ -85,6 +90,9 @@ struct PhotoSetView: View {
     /// A few more than it uses, so "Pick for me" has a choice.
     private var limit: Int { self.set.most == 1 ? 1 : self.set.most + 3 }
     private var hasSound: Bool { song != nil || sound && hasClips }
+    /// The beat its photos land on, when it has one of the tunes.
+    private var beat: Beat? { self.set.keepsBeat ? song?.tune?.beat : nil }
+    private var seconds: Int { beat.map { Int(set.slots(texts, beat: $0).reduce(0) { $0 + $1.length }.rounded()) } ?? set.seconds }
     private var hasClips: Bool { items.prefix(spots).contains { $0.clip != nil } }
 
     var body: some View {
@@ -98,7 +106,7 @@ struct PhotoSetView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(set.title).font(.display(.title)).accessibilityAddTraits(.isHeader)
                         Text(set.detail).foregroundStyle(Color.muted)
-                        Text("\(set.count == "One photo per word" ? "One photo or clip per word" : set.most == 1 ? "1 photo or clip" : "\(set.most) photos or clips") · \(set.seconds)s").font(.footnote).foregroundStyle(Color.muted)
+                        Text("\(set.count == "One photo per word" ? "One photo or clip per word" : set.most == 1 ? "1 photo or clip" : "\(set.most) photos or clips") · \(seconds)s").font(.footnote).foregroundStyle(Color.muted)
                     }
                     if !items.isEmpty || loading != nil { photosCard }
                     wordsCard
@@ -108,7 +116,7 @@ struct PhotoSetView: View {
                     }
                     .cardSurface()
                     if hasClips { soundCard }
-                    MusicCard(song: $song, isHeard: $isHeard, isCopying: $isCopying)
+                    MusicCard(song: $song, isHeard: $isHeard, note: set.keepsBeat ? "With these tunes, photos land on the beat." : nil, isCopying: $isCopying)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -140,7 +148,7 @@ struct PhotoSetView: View {
         .onDisappear { if job == nil, !isFilming { loading?.cancel(); fix?.cancel(); drop() } }
         .photosPicker(isPresented: $isAdding, selection: $more, maxSelectionCount: max(1, limit - items.count), selectionBehavior: .ordered, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
         .fullScreenCover(isPresented: $isFilming) {
-            CameraView(most: items.isEmpty ? set.most : max(1, limit - items.count), seconds: set.longest(texts)) { load($0, adding: true) }.environment(app)
+            CameraView(most: items.isEmpty ? set.most : max(1, limit - items.count), seconds: set.longest(texts, beat: beat)) { load($0, adding: true) }.environment(app)
         }
         .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, set: job.set)
@@ -201,6 +209,9 @@ struct PhotoSetView: View {
         .accessibilityValue(plays ? "Playing" : "Paused")
         .accessibilityAction { tapped = !plays }
         .accessibilityLabel(preview == nil ? "Sample of \(set.title)" : "\(set.title) with your \(hasClips ? "clips" : "photos")")
+        .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY > $0.size.height * 0.4 } action: { isInSight = $0 }
+        // Someone who scrolls up while a tune plays sees the photos land on its beat, so it goes on in the preview.
+        .onChange(of: set.keepsBeat && isInSight && !isPreviewing && plays && tuneInside != nil && tuneInside == TunePlayer.shared.playing) { _, meets in if meets { isHeard = true } }
         .overlay { if preview != nil, hasSound, plays { SoundButton(isOn: $isHeard).padding(8).frame(width: frame.width, height: frame.height, alignment: .topTrailing) } }
     }
 
@@ -212,7 +223,7 @@ struct PhotoSetView: View {
         if preview != nil { try? await Task.sleep(for: .milliseconds(700)) }
         guard !Task.isCancelled else { return }
         isPreviewing = true
-        let items = Array(items.prefix(spots)), blank = blankJob(items.count)
+        let items = Array(items.prefix(spots)), blank = blankJob(items.count), tune = song?.tune
         let url = ClipStorage.temporaryURL(for: "preview-\(UUID().uuidString).mp4")
         let work = Task.detached(priority: .userInitiated) {
             let photos = items.compactMap { $0.photo(maxPixels: 1200) }
@@ -226,6 +237,7 @@ struct PhotoSetView: View {
             guard !Task.isCancelled else { try? FileManager.default.removeItem(at: url); return }
             let old = preview
             preview = url
+            tuneInside = tune
             isPreviewing = false
             // The old picture stays up until the new one has a frame.
             try? await Task.sleep(for: .seconds(1))
@@ -238,7 +250,7 @@ struct PhotoSetView: View {
 
     /// Everything about the video but its photos.
     private func blankJob(_ count: Int) -> PhotoSetJob {
-        PhotoSetJob(plan: PhotoSetPlan(set, texts: texts, photos: count, wide: wide), photos: [], sound: sound && hasClips, music: song?.file, title: title, grain: grain, light: light)
+        PhotoSetJob(plan: PhotoSetPlan(set, texts: texts, photos: count, wide: wide, beat: beat), photos: [], sound: sound && hasClips, music: song?.file, title: title, grain: grain, light: light)
     }
 
     private func drop() {
@@ -288,7 +300,8 @@ struct PhotoSetView: View {
                     if loading != nil { ProgressView().frame(width: 66, height: 88) }
                 }
             }
-            if items.count > 1, loading == nil, set != .beforeAfter {
+            // There from the start of loading, so the page doesn't jump when it ends.
+            if (loading == nil ? items.count : expected) > 1, set != .beforeAfter {
                 Button { withAnimation { arrange() } } label: {
                     Label(previousOrder == nil ? "Pick for me" : "Restore order", systemImage: previousOrder == nil ? "wand.and.stars" : "arrow.uturn.backward")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
@@ -296,7 +309,7 @@ struct PhotoSetView: View {
                         .background(Color.lift, in: .rect(cornerRadius: Radius.control))
                         .contentShape(.rect(cornerRadius: Radius.control))
                 }
-                .buttonStyle(PressableButtonStyle()).disabled(fixing != nil)
+                .buttonStyle(PressableButtonStyle()).disabled(loading != nil || fixing != nil).opacity(loading == nil ? 1 : 0.4)
                 .accessibilityHint("Matches framing and clip length to the places")
             }
             Text(hint).font(.footnote).foregroundStyle(Color.muted)
@@ -337,7 +350,7 @@ struct PhotoSetView: View {
     /// Whether a clip ends before a place it fills does.
     private var clipsRunShort: Bool {
         guard hasClips else { return false }
-        let used = Array(items.prefix(spots)), plan = PhotoSetPlan(set, texts: texts, photos: used.count)
+        let used = Array(items.prefix(spots)), plan = PhotoSetPlan(set, texts: texts, photos: used.count, beat: beat)
         return plan.runs.contains { run in
             guard let clip = used[plan.pictures[run.lowerBound]].clip else { return false }
             return clip.duration + 0.1 < run.reduce(0) { $0 + plan.slots[$1].length }
@@ -352,7 +365,7 @@ struct PhotoSetView: View {
         }
         let before = items
         previousOrder = before.map(\.id)
-        items = set.arrangement(texts, candidates: before.map { ($0.clip?.duration, $0.picture.size.width / max(1, $0.picture.size.height)) }, wide: wide).map { before[$0] }
+        items = set.arrangement(texts, candidates: before.map { ($0.clip?.duration, $0.picture.size.width / max(1, $0.picture.size.height)) }, wide: wide, beat: beat).map { before[$0] }
     }
 
     private func apply(_ look: PhotoLook, to item: PhotoSetItem) {
@@ -374,7 +387,7 @@ struct PhotoSetView: View {
     }
 
     private func load(_ picks: [PhotosPickerItem], adding: Bool = false) {
-        fill(adding: adding) { add in
+        fill(picks.count, adding: adding) { add in
             for pick in picks {
                 guard !Task.isCancelled else { return }
                 do { add(.success(try await PhotoSetItem.load(pick))) } catch { add(.failure(error)) }
@@ -384,7 +397,7 @@ struct PhotoSetView: View {
     }
 
     private func load(_ shots: [Shot], adding: Bool = false) {
-        fill(adding: adding) { add in
+        fill(shots.count, adding: adding) { add in
             for shot in shots {
                 guard !Task.isCancelled else { return }
                 do { add(.success(try await PhotoSetItem.load(shot))) } catch { add(.failure(error)) }
@@ -394,14 +407,15 @@ struct PhotoSetView: View {
 
     private func useSamples() {
         let count = spots
-        fill { add in for item in await PhotoSetItem.samples(count) { add(.success(item)) } }
+        fill(count) { add in for item in await PhotoSetItem.samples(count) { add(.success(item)) } }
     }
 
-    private func fill(adding: Bool = false, _ work: @escaping @MainActor (@MainActor (Result<PhotoSetItem, any Error>) -> Void) async -> Void) {
+    private func fill(_ count: Int, adding: Bool = false, _ work: @escaping @MainActor (@MainActor (Result<PhotoSetItem, any Error>) -> Void) async -> Void) {
         loading?.cancel()
         fix?.cancel()
         (items, report, previousOrder) = (adding ? items : [], nil, nil)
         if items.isEmpty { title = nil }
+        expected = items.count + count
         loading = Task { @MainActor in
             var missing = 0, why: (any Error)?
             await work { item in

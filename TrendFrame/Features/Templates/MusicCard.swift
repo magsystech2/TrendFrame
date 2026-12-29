@@ -34,6 +34,8 @@ struct MusicCard: View {
     @Binding var song: Song?
     /// Whether the preview is heard. A tune plays by itself, so the preview goes quiet for it.
     var isHeard: Binding<Bool> = .constant(false)
+    /// Said under the heading, when a tune does more than play.
+    var note: String?
     @State private var isChoosing = false
     /// True while a song is being added, so nobody makes the video without it.
     @Binding var isCopying: Bool
@@ -45,7 +47,10 @@ struct MusicCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Music").font(.display(.title3)).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Music").font(.display(.title3)).accessibilityAddTraits(.isHeader)
+                if let note { Text(note).font(.footnote).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true) }
+            }
             row(Tune.everyday)
             Text("South Indian").font(.subheadline.weight(.semibold)).foregroundStyle(Color.muted).accessibilityAddTraits(.isHeader)
             row(Tune.southIndian)

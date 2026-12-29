@@ -85,6 +85,7 @@ TrendFrame/
 - **3D moments** flies from photo to photo. `SetLayers` pulls each photo apart the way 3D Photo does (`SubjectLayers`, `Relief`), and
   `SetStage.flown` moves a camera through it and past whoever stands in front, into the next one. The graphics chip bends the parts
   with a small shader. iPhones before the iPhone 11 can't load it, so there the processor does the same, more slowly.
+  With a built-in tune, every flight ends on the first beat of a bar (`Beat.swift`), so the tune decides how long the video is.
 - **From LineCut.** *From this week* and *Surprise me* (`Features/Surprise`, `PhotoSets/Surprise.swift`) choose good photos with
   Vision on the phone and make a video of them. They are the only parts that read the photo library, and they ask only when
   opened. Grain and Light (`FilmFinish.swift`), wide 16:9 sets (`PhotoSet.suitsWide`), fourteen built-in tunes (`Tune.swift`) or your own music (`MusicCard.swift`),
