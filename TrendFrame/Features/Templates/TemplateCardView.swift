@@ -5,6 +5,8 @@ struct TemplateCardView: View {
     let template: MotionTemplate
     /// Set where the words need more room than the picture.
     var pictureWidth: CGFloat?
+    /// Beside cards with a line more of words. The first card sets the height of a lazy row, and the others would shrink their pictures to fit.
+    var isBesideSets = false
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -42,7 +44,7 @@ struct TemplateCardView: View {
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(Color.muted)
-                    .lineLimit(1)
+                    .lineLimit(isBesideSets ? 2 : 1, reservesSpace: isBesideSets)
             }
             .padding(.horizontal, 2)
         }

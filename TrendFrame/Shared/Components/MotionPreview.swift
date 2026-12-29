@@ -103,7 +103,7 @@ enum CanvasFrameRenderer {
                                                   origin: CGPoint(x: -offset.x, y: -offset.y),
                                                   scale: tileSize / Double(GrainTile.pixelSize)))
 
-            case .layer, .panel, .shape, .text, .stroke, .gate:
+            case .layer, .relief, .panel, .shape, .text, .stroke, .gate:
                 // Only in layered scenes, whose previews show `CGFrameRenderer`'s own frames.
                 assertionFailure("A layered scene needs TemplateSample or FinishedMotionPreview")
             }

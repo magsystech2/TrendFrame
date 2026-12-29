@@ -36,9 +36,9 @@
   },
   {
     "id": "depth",
-    "name": "3D Depth",
-    "tagline": "Your photo, with real depth",
-    "best_for": "People & pets",
+    "name": "3D Photo",
+    "tagline": "One photo, moving in 3D",
+    "best_for": "People, pets & views",
     "palette": [
       "#141A12",
       "#7A7A3E",

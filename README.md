@@ -98,12 +98,16 @@ TrendFrame/
   draw the same list, so the preview matches the export. Looping templates end exactly where they start. A pan or a
   zoom below 1 gets just enough extra zoom, the same on every frame, to keep the photo's edge out of view, so a row can
   use the spec's plain `zoom 1.0`. Beat templates run a whole number of beats exactly on their `bpm`.
-- **Layered scenes.** 11 templates have a `scene` in their `model_config`. `SubjectLayers` cuts the subject out on the
-  phone with Vision and paints in the background behind it; `SceneComposer` then moves the two apart, puts a word
-  between them, or lays the photo out as a print, a photo strip or a contact sheet. `CGFrameRenderer` and `GPUFrameRenderer`
-  draw them, the live `MotionPreview` doesn't: use `TemplateSample` (gallery) or `FinishedMotionPreview` (the user's photo). A photo with no
-  clear subject gets a plain camera move. Vision can't cut subjects out in the Simulator: check those on an iPhone. The
-  gallery plays `tpl-<id>.mp4` with its still `tpl-<id>.jpg`; render both again when a scene changes.
+- **Layered scenes.** 11 templates have a `scene` in their `model_config`. `SubjectLayers` cuts the subject out on
+  the phone with Vision and paints in the background behind it; `SceneComposer` then moves the two apart, puts a word
+  between them, or lays the photo out as a print, a photo strip or a contact sheet. In 3D Photo, Orbit and Vertigo,
+  `Relief` also bends each of the two, so the ground, the walls and the sky move at their own pace. It uses the depth
+  an iPhone stores in Portrait photos and most photos of people and pets, and guesses it for all others.
+  `CGFrameRenderer` and `GPUFrameRenderer` draw them, the live `MotionPreview` doesn't: use `TemplateSample`
+  (gallery) or `FinishedMotionPreview` (the user's photo). A photo with no clear subject still moves in 3D there
+  (Vertigo only zooms), and gets a plain camera move in the others. Vision can't cut subjects out in the Simulator:
+  check those on an iPhone. The gallery plays `tpl-<id>.mp4` with its still `tpl-<id>.jpg`; render both again when a
+  scene changes.
 - **Fast exports.** Fixed color looks, the clarity version of the photo and the focus-pull blur are made once per
   clip, wide-color camera photos are converted to 8-bit sRGB once instead of on every frame, and the GPU draws the
   frames (`GPUFrameRenderer`). When it can't, as in the background or the Simulator, `CGFrameRenderer` draws the same

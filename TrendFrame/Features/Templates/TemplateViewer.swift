@@ -189,7 +189,7 @@ struct TemplateViewer: View {
             } else {
                 HStack(spacing: 10) {
                     if case .one = now {
-                        PhotosPicker(selection: $picks, maxSelectionCount: 1, matching: .images, photoLibrary: .shared()) { add("Add your photo") }.buttonStyle(PressableButtonStyle())
+                        PhotosPicker(selection: $picks, maxSelectionCount: 1, matching: .images, preferredItemEncoding: .current, photoLibrary: .shared()) { add("Add your photo") }.buttonStyle(PressableButtonStyle())
                     } else {
                         PhotosPicker(selection: $picks, maxSelectionCount: now.most == 1 ? 1 : now.most + 3, selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
                                      preferredItemEncoding: .current) { add(now.most == 1 ? "Add your photo" : "Add your photos") }.buttonStyle(PressableButtonStyle())

@@ -34,7 +34,7 @@ enum SceneComposer {
     /// The layers a scene draws from, for `SubjectLayers.make`.
     static func layers(for scene: SceneType) -> Set<PhotoLayer> {
         switch scene {
-        case .depth, .orbit, .dollyZoom: [.photo, .subject, .plate, .softPlate]
+        case .depth, .orbit, .dollyZoom: [.photo, .subject, .farPlate]
         case .drop: [.photo, .subject, .plate, .softPlate]
         case .colorPop: [.photo, .subject, .mono]
         case .cover: [.photo, .subject, .plate]
@@ -143,31 +143,44 @@ private struct Stage {
         ] + between + [.layer(.subject, transform: front, alpha: 1, blend: .normal)]
     }
 
-    // MARK: Depth
+    // MARK: 3D
 
-    /// The camera pushes past the background toward the subject while the lens finds focus.
+    /// The photo as a camera sees it that moved: far things, the ground and the subject each by
+    /// how near they are. `cover` keeps the photo's edges out of the frame, and `zoom` closes in
+    /// on the whole picture on top of that.
+    func relief(_ camera: (Relief) -> Relief.Camera, cover: (Relief) -> Double, zoom: Double) -> [DrawOp] {
+        guard let relief = info.relief else { return [.layer(.photo, transform: move(1.04 * zoom, about: focus), alpha: 1, blend: .normal)] }
+        var camera = camera(relief)
+        camera.toward = CGPoint(x: (focus.x - photoRect.minX) / photoRect.width, y: (focus.y - photoRect.minY) / photoRect.height)
+        let place = move(cover(relief), about: CGPoint(x: w / 2, y: h / 2)).concatenating(move(zoom, about: focus))
+        let back = relief.bend(front: false, camera)
+        guard hasSubject else { return [.relief(.photo, bend: back, transform: place, alpha: 1)] }
+        return [.relief(.farPlate, bend: back, transform: place, alpha: 1),
+                .relief(.subject, bend: relief.bend(front: true, camera), transform: place, alpha: 1)]
+    }
+
+    /// The camera slides past the photo from one side to the other and closes in on the subject.
     func depth() -> [DrawOp] {
-        let p = glide
-        return apart(back: move(mix(1.07, 1.12, p), dx: mix(0.018, -0.018, p), about: focus),
-                     front: move(mix(1.02, 1.2, p), dx: mix(-0.016, 0.016, p), about: focus),
-                     blur: step(0.08, 0.6))
-            + [vignette(0.34 * step(0, 0.6)), grain(0.05)]
+        let p = glide, reach = 0.045
+        return relief({ _ in Relief.Camera(x: mix(-reach, reach, p), push: 0.05 * p) }, cover: { $0.cover(x: reach, push: 0.05) }, zoom: mix(1, 1.08, p))
+            + [vignette(0.24 * step(0, 0.6)), grain(0.05)]
     }
 
     /// A small circle around the subject. Ends where it starts.
     func orbit() -> [DrawOp] {
-        let a = 2 * .pi * t
-        return apart(back: move(1.1, dx: -0.026 * cos(a), dy: -0.01 * sin(a), about: focus),
-                     front: move(1.055 + 0.012 * sin(a), dx: 0.018 * cos(a), dy: 0.006 * sin(a), about: focus),
-                     blur: 0.45)
-            + [vignette(0.26)]
+        let a = 2 * .pi * t, reach = 0.042, rise = 0.014
+        return relief({ _ in Relief.Camera(x: -reach * cos(a), y: -rise * sin(a), push: 0.02 + 0.02 * sin(a)) },
+                      cover: { $0.cover(x: reach, y: rise, push: 0.04) }, zoom: 1.01 + 0.01 * sin(a))
+            + [vignette(0.22)]
     }
 
     /// The film trick: the subject holds still while the world behind stretches.
     func dollyZoom() -> [DrawOp] {
         let p = Easing.inOut(t)
-        return apart(back: move(mix(1.02, 1.55, p), about: focus), front: move(mix(1.02, 1.0, p), about: focus),
-                     blur: 0.35 * p)
+        // Without a subject there is nothing to hold still, so the camera only closes in.
+        guard hasSubject else { return [.layer(.photo, transform: move(mix(1.02, 1.4, p), about: focus), alpha: 1, blend: .normal), vignette(0.2 + 0.25 * p), grain(0.05)] }
+        // Half again as large at the end, as far away as the photo goes.
+        return relief({ Relief.Camera(push: -0.52 * p / max(Double($0.pivot), 0.2), onlyBehind: true) }, cover: { _ in 1 }, zoom: mix(1.03, 1.005, p))
             + [vignette(0.2 + 0.25 * p), grain(0.05)]
     }
 

@@ -35,6 +35,7 @@ enum VideoRenderer {
     /// Encodes the clip to `url`. Reports 0...1 progress; honors task cancellation.
     static func render(
         image: CGImage,
+        depth: PhotoDepth? = nil,
         config: ModelConfig,
         settings: Settings,
         to url: URL,
@@ -81,7 +82,7 @@ enum VideoRenderer {
         let frameCount = max(1, Int((settings.duration * Double(settings.fps)).rounded()))
         // The template's color grade (and any focus-pull blur) is the same on every frame:
         // apply it to the photo once.
-        let photo = CGFrameRenderer.prepare(image, config: config, frameSize: settings.size)
+        let photo = CGFrameRenderer.prepare(image, depth: depth, config: config, frameSize: settings.size)
         // The GPU draws the frames. The few it can't, or refuses because the app is in the
         // background, are drawn on the processor: the same picture, only slower.
         let gpu = watermark == nil ? GPUFrameRenderer(photo, size: settings.size) : nil

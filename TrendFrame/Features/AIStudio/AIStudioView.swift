@@ -136,7 +136,7 @@ struct AIStudioView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             if let report { PickNotice(report: report) }
             HStack(spacing: 12) {
-                PhotosPicker(selection: $pickerItem, matching: .images) {
+                PhotosPicker(selection: $pickerItem, matching: .images, preferredItemEncoding: .current) {
                     pickerLabel(photo == nil ? "Library" : "Change photo", systemImage: "photo.on.rectangle")
                 }
                 if CameraBase.isAvailable {

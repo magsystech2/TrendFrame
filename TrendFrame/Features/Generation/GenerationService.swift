@@ -20,6 +20,8 @@ struct GenerationRequest: @unchecked Sendable {
     /// mock and a provider adapter ignore the fixes and only carry them to the clip, while the
     /// finish draws the print from `photoInfo.print`.
     var photoInfo: ClipPhotoInfo = .unknown
+    /// How near each part of the photo is, when it came with that.
+    var depth: PhotoDepth?
     /// Set for a design with several photos: the master is made from these, and `image` is only the
     /// first of them.
     var set: PhotoSetJob?
@@ -241,6 +243,7 @@ struct MockGenerationService: VideoGenerationService {
                     defer { if request.music != nil { try? FileManager.default.removeItem(at: silent) } }
                     try await VideoRenderer.render(
                         image: request.image,
+                        depth: request.depth,
                         config: config,
                         settings: settings,
                         to: silent,
