@@ -261,7 +261,7 @@ struct SceneType: Hashable, Sendable, Codable, ExpressibleByStringLiteral {
     /// Short name for the detail screen's motion chip.
     var label: String {
         switch self {
-        case .depth: "3D depth"
+        case .depth: "3D movement"
         case .orbit: "3D orbit"
         case .dollyZoom: "Dolly zoom"
         case .drop: "Build and drop"

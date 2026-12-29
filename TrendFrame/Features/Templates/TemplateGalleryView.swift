@@ -71,6 +71,8 @@ struct TemplateGalleryView: View {
 
     /// The newest designs, shown larger.
     private static let newest: [PhotoSet] = [.peopleFirst, .oneDay, .threeWords]
+    /// 3D Photo leads them. It keeps its place among the templates for one photo too.
+    private var newestPicks: [TemplatePick] { templates.filter { $0.id == "depth" }.map(TemplatePick.one) + Self.newest.map(TemplatePick.set) }
 
     /// What the page lists, in order.
     private var listed: [TemplatePick] {
@@ -158,16 +160,7 @@ struct TemplateGalleryView: View {
                     tabBar
                     if isHome { newestShelf; wideCard; setsShelf; singlesHeading }
                     LazyVGrid(columns: columns, spacing: 24) {
-                        ForEach(listed) { pick in
-                            NavigationLink(value: Route.look(pick, listed)) {
-                                switch pick {
-                                case .one(let template): TemplateCardView(template: template, pictureWidth: pictureWidth)
-                                case .set(let set): PhotoSetCard(set: set, pictureWidth: pictureWidth)
-                                }
-                            }
-                            .buttonStyle(PressableButtonStyle())
-                            .simultaneousGesture(TapGesture().onEnded { tapHaptic() })
-                        }
+                        ForEach(listed) { link($0, among: listed, pictureWidth: pictureWidth) }
                     }
                     .animation(.spring(response: 0.45, dampingFraction: 0.85), value: filter)
                     if listed.isEmpty, !templates.isEmpty {
@@ -459,7 +452,7 @@ struct TemplateGalleryView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(shelved) { setLink($0, among: shelved).frame(width: min(shelfWidth, 280)) }
+                    ForEach(shelved) { link(.set($0), among: shelved.map(TemplatePick.set)).frame(width: min(shelfWidth, 280)) }
                 }
             }
             .scrollClipDisabled()
@@ -469,8 +462,13 @@ struct TemplateGalleryView: View {
 
     private var shelved: [PhotoSet] { PhotoSet.allCases.filter { !Self.newest.contains($0) } }
 
-    private func setLink(_ set: PhotoSet, among sets: [PhotoSet]) -> some View {
-        NavigationLink(value: Route.look(.set(set), sets.map(TemplatePick.set))) { PhotoSetCard(set: set) }
+    private func link(_ pick: TemplatePick, among picks: [TemplatePick], pictureWidth: CGFloat? = nil, isShelf: Bool = false) -> some View {
+        NavigationLink(value: Route.look(pick, picks)) {
+            switch pick {
+            case .one(let template): TemplateCardView(template: template, pictureWidth: pictureWidth, isBesideSets: isShelf)
+            case .set(let set): PhotoSetCard(set: set, pictureWidth: pictureWidth)
+            }
+        }
         .buttonStyle(PressableButtonStyle())
         .simultaneousGesture(TapGesture().onEnded { tapHaptic() })
     }
@@ -559,7 +557,7 @@ struct TemplateGalleryView: View {
             Text("Newest designs").font(.display(.title2)).accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(Self.newest) { setLink($0, among: Self.newest).frame(width: min(shelfWidth * 1.6, 320)) }
+                    ForEach(newestPicks) { link($0, among: newestPicks, isShelf: true).frame(width: min(shelfWidth * 1.6, 320)) }
                 }
             }
             .scrollClipDisabled()

@@ -79,6 +79,8 @@ enum DrawOp {
 
     /// One layer of the photo, aspect-filled like `photo`.
     case layer(PhotoLayer, transform: CGAffineTransform, alpha: Double, blend: FrameBlend)
+    /// A layer in 3D: aspect-filled like `photo`, with its parts moved apart by how near they are.
+    case relief(PhotoLayer, bend: Relief.Bend, transform: CGAffineTransform, alpha: Double)
     /// A crop of a layer set into `rect`. `source` is in frame points, over the photo's own
     /// 9:16 framing.
     case panel(PhotoLayer, source: CGRect, rect: CGRect, corner: Double, transform: CGAffineTransform, alpha: Double)
@@ -102,7 +104,7 @@ enum DrawOp {
             color.a > 0.002
         case .radial(_, _, let stops, _), .linear(_, _, let stops, _), .streak(_, _, _, let stops, _):
             stops.contains { $0.color.a > 0.002 }
-        case .layer(_, _, let alpha, _), .panel(_, _, _, _, _, let alpha), .text(_, _, _, _, _, let alpha):
+        case .layer(_, _, let alpha, _), .relief(_, _, _, let alpha), .panel(_, _, _, _, _, let alpha), .text(_, _, _, _, _, let alpha):
             alpha > 0.002
         case .shape(let rects, _, let color, _, _):
             color.a > 0.002 && !rects.isEmpty
@@ -713,11 +715,12 @@ struct PreparedPhoto: @unchecked Sendable {
 enum CGFrameRenderer {
     /// Everything a clip draws its photo from, made once: the graded photo, and an
     /// out-of-focus copy when the template pulls focus, blurred for frames of `frameSize`.
-    static func prepare(_ photo: CGImage, config: ModelConfig, frameSize: CGSize) -> PreparedPhoto {
+    /// `depth` is the photo's own, for the 3D templates.
+    static func prepare(_ photo: CGImage, depth: PhotoDepth? = nil, config: ModelConfig, frameSize: CGSize) -> PreparedPhoto {
         let graded = gradedPhoto(photo, steps: FrameComposer.photoGrade(for: config))
         var prepared = PreparedPhoto(image: graded)
         if let scene = config.knownScene {
-            let layers = SubjectLayers.make(SceneComposer.layers(for: scene), from: graded, key: photo, frameSize: frameSize)
+            let layers = SubjectLayers.make(SceneComposer.layers(for: scene), from: graded, depth: depth, key: photo, frameSize: frameSize)
             prepared.image = layers.images[.photo] ?? graded
             prepared.layers = layers
             return prepared
@@ -862,6 +865,16 @@ enum CGFrameRenderer {
             case let .layer(layer, transform, alpha, blend):
                 guard let picture = photo.image(layer) else { break }
                 drawPhoto(picture, rect: photoRect, transform: transform, alpha: alpha, blend: blend, in: ctx)
+
+            case let .relief(layer, bend, transform, alpha):
+                guard let picture = photo.image(layer), let pixels = photo.layers?.pixels.of(layer, picture) else { break }
+                // From a pixel of the frame to one of the photo.
+                let back = transform.inverted()
+                    .concatenating(CGAffineTransform(translationX: -photoRect.minX, y: -photoRect.minY))
+                    .concatenating(CGAffineTransform(scaleX: CGFloat(picture.width) / photoRect.width, y: CGFloat(picture.height) / photoRect.height))
+                let area = bend.area(of: photo.info.part(layer), photoRect: photoRect, transform, frame: size)
+                guard let bent = bend.drawn(pixels, back, area: area) else { break }
+                drawPhoto(bent, rect: area, transform: .identity, alpha: alpha, blend: .normal, in: ctx)
 
             case let .panel(layer, source, rect, corner, transform, alpha):
                 guard let picture = photo.image(layer), source.width > 0 else { break }

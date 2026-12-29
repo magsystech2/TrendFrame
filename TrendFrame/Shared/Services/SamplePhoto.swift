@@ -9,10 +9,11 @@ enum SamplePhoto: String {
 
     init(for template: MotionTemplate) {
         self = switch template.id {
-        case "the-reveal", "cover-story", "color-pop": .lake
+        case "the-reveal", "depth", "color-pop": .lake
         case "golden-hour", "super-8": .skyline
-        case "memory-glow", "depth": .friends
-        case "photobooth", "orbit-3d": .dog
+        case "memory-glow": .friends
+        case "photobooth", "cover-story": .dog
+        case "orbit-3d": .crowd
         case "spotlight", "beat-drop-3d": .snow
         case "glow-up", "flash-on": .coffee
         case "instant-print", "vertigo-3d": .meadow

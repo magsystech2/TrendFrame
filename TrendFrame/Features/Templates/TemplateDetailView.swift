@@ -163,7 +163,7 @@ struct TemplateDetailView: View {
         // The action bar replaces the tab bar here, so the two never stack.
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
-        .photosPicker(isPresented: $showLibrary, selection: $pickerItem, matching: .images, photoLibrary: .shared())
+        .photosPicker(isPresented: $showLibrary, selection: $pickerItem, matching: .images, preferredItemEncoding: .current, photoLibrary: .shared())
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             Task { await loadPhoto(item) }
@@ -221,7 +221,7 @@ struct TemplateDetailView: View {
             } else if let lookPhoto {
                 // The export's own renderer plus the look: exactly what gets generated. It pauses
                 // while the generation flow covers this screen, which needs the cores.
-                FinishedMotionPreview(photo: lookPhoto, config: worded(previewHeadline).modelConfig, look: look, grain: grain, light: light,
+                FinishedMotionPreview(photo: lookPhoto, depth: chosenPhoto?.photoDepth, config: worded(previewHeadline).modelConfig, look: look, grain: grain, light: light,
                                       isPlaying: generationJob == nil && !isFramingLive, print: printContext)
                     .transition(.opacity)
             } else {
@@ -668,6 +668,9 @@ private final class FramedPhotoCache {
         if let memo, memo.source === source, memo.framing == framing { return memo.image }
         guard let cropped = framing.crop(source) else { return session.photo }
         let image = UIImage(cgImage: cropped, scale: 1, orientation: .up)
+        let size = CGSize(width: source.width, height: source.height), window = framing.window(photoSize: size)
+        image.photoDepth = session.original?.photoDepth?.cropped(to: CGRect(x: window.minX / size.width, y: window.minY / size.height,
+                                                                            width: window.width / size.width, height: window.height / size.height))
         memo = (source, framing, image)
         return image
     }

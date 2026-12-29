@@ -85,6 +85,7 @@ final class GenerationViewModel {
             watermark: !app.isPro,
             finish: finish,
             photoInfo: photoInfo,
+            depth: photo.photoDepth,
             set: set,
             music: music
         )

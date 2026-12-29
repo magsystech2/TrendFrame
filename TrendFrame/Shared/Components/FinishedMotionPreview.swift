@@ -24,6 +24,8 @@ struct FinishedMotionPreview: View {
     /// The photo, upright: the user's photo at about 2× the preview (`renderablePhoto(for:)`),
     /// or the template's artwork (`ArtworkCache.cgImage(for:)`).
     let photo: CGImage
+    /// The photo's own depth (`UIImage.photoDepth`), for the 3D templates.
+    var depth: PhotoDepth?
     let config: ModelConfig
     let look: LookID
     /// LineCut's film grain and warm light, as the export draws them.
@@ -54,7 +56,7 @@ struct FinishedMotionPreview: View {
         // switching never flashes black.
         .onChange(of: ClipFinish(look: look, grain: grain, light: light), initial: true) { _, finish in buffer.setFinish(finish) }
         .task(id: PumpSource(photo: ObjectIdentifier(photo), config: config, print: print)) {
-            buffer.load(LookPreviewPump(photo: photo, config: config, print: print))
+            buffer.load(LookPreviewPump(photo: photo, depth: depth, config: config, print: print))
         }
     }
 
@@ -224,6 +226,7 @@ actor LookPreviewPump {
     nonisolated let frameCount: Int
 
     private let photo: CGImage
+    private let depth: PhotoDepth?
     private let config: ModelConfig
     private let tuning: LookTuning
     private let size: CGSize
@@ -238,8 +241,9 @@ actor LookPreviewPump {
     private var prepared: PreparedPhoto?
     private var context: CGContext?
 
-    init(photo: CGImage, config: ModelConfig, size: CGSize = LookPreviewPump.frameSize, print: PrintContext = .none) {
+    init(photo: CGImage, depth: PhotoDepth? = nil, config: ModelConfig, size: CGSize = LookPreviewPump.frameSize, print: PrintContext = .none) {
         self.photo = photo
+        self.depth = depth
         self.config = config
         self.size = size
         self.print = print
@@ -259,7 +263,7 @@ actor LookPreviewPump {
         let look = finish.look
         let n = frameCount
         let i = (k % n + n) % n
-        if prepared == nil { prepared = CGFrameRenderer.prepare(photo, config: config, frameSize: size) }
+        if prepared == nil { prepared = CGFrameRenderer.prepare(photo, depth: depth, config: config, frameSize: size) }
         if context == nil { context = Self.bitmap(size) }
         guard let prepared = prepared, let context = context else { return nil }
 

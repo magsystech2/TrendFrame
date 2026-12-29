@@ -5,10 +5,15 @@ import UIKit
 enum ImageLoader {
     enum LoadError: Error { case unreadable }
 
-    /// Loads a picked photo. Works for HEIC/JPEG/PNG, including Simulator sample photos.
+    /// Loads a picked photo. Works for HEIC/JPEG/PNG, including Simulator sample photos. The depth
+    /// some photos carry comes along: only the original has it, so the pickers ask for `.current`.
     static func load(_ item: PhotosPickerItem) async throws -> UIImage {
-        guard let image = UIImage(data: try await item.handed(Data.self)) else { throw LoadError.unreadable }
-        return image
+        let data = try await item.handed(Data.self)
+        return try await Task.detached(priority: .userInitiated) {
+            guard let image = UIImage(data: data) else { throw LoadError.unreadable }
+            image.photoDepth = PhotoDepth.read(data)
+            return image
+        }.value
     }
 
     /// Bakes EXIF orientation into pixels and caps the long edge, producing a `CGImage`
@@ -26,6 +31,16 @@ enum ImageLoader {
         return UIGraphicsImageRenderer(size: target, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))
         }.cgImage
+    }
+}
+
+extension UIImage {
+    nonisolated(unsafe) private static var depthKey: UInt8 = 0
+
+    /// How near each part of the photo is, when it came with that: for the 3D templates.
+    var photoDepth: PhotoDepth? {
+        get { objc_getAssociatedObject(self, &Self.depthKey) as? PhotoDepth }
+        set { objc_setAssociatedObject(self, &Self.depthKey, newValue, .OBJC_ASSOCIATION_RETAIN) }
     }
 }
 

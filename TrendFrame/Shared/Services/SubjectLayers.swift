@@ -19,6 +19,8 @@ enum PhotoLayer: Hashable, Sendable {
     case plate
     /// The same background out of focus.
     case softPlate
+    /// The same background as a lens sees it that looks at the subject: a little soft.
+    case farPlate
     /// The whole photo out of focus.
     case softPhoto
     /// The photo in rich black and white.
@@ -39,14 +41,23 @@ struct SceneInfo: Equatable, Sendable {
     var cover: [Double] = []
     /// The upper part of the background is bright, so type over it should be dark.
     var isBrightAbove = false
+    /// How near its parts are, for the 3D scenes.
+    var relief: Relief?
 
     static let empty = SceneInfo(photoSize: CGSize(width: 9, height: 16))
+
+    /// The part of the photo a layer covers.
+    func part(_ layer: PhotoLayer) -> CGRect {
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+        return layer == .subject ? subject ?? whole : whole
+    }
 }
 
 /// The layers of one photo, made once per clip.
 struct SceneLayers: @unchecked Sendable {
     var info: SceneInfo
     var images: [PhotoLayer: CGImage]
+    let pixels = LayerPixels()
 }
 
 /// Cuts the subject out on the device with Vision and builds the layers a scene needs. The
@@ -56,12 +67,12 @@ enum SubjectLayers {
         .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, .cacheIntermediates: false,
     ])
 
-    static func make(_ needed: Set<PhotoLayer>, from photo: CGImage, key: CGImage, frameSize: CGSize) -> SceneLayers {
+    static func make(_ needed: Set<PhotoLayer>, from photo: CGImage, depth: PhotoDepth?, key: CGImage, frameSize: CGSize) -> SceneLayers {
         // Small frames are the live preview's: typing a new word there reuses the layers. `key` is
         // the photo before its conversion to sRGB, which makes a new image every time.
         let isPreview = frameSize.height <= 1000
         if isPreview, let made = Recent.shared.layers(of: key, for: needed, frameSize) { return made }
-        let layers = make(needed, fitted: fitted(photo, to: frameSize))
+        let layers = make(needed, fitted: fitted(photo, to: frameSize), depth: depth?.cropped(to: shown(photo, in: frameSize)))
         if isPreview { Recent.shared.keep(layers, of: key, for: needed, frameSize) }
         return layers
     }
@@ -85,12 +96,19 @@ enum SubjectLayers {
         return ctx.makeImage() ?? photo
     }
 
-    private static func make(_ needed: Set<PhotoLayer>, fitted photo: CGImage) -> SceneLayers {
+    /// The part of the photo that `fitted` keeps, in shares of it.
+    private static func shown(_ photo: CGImage, in frameSize: CGSize) -> CGRect {
+        let ratio = Double(frameSize.width / frameSize.height) / (Double(photo.width) / Double(photo.height))
+        return ratio < 1 ? CGRect(x: (1 - ratio) / 2, y: 0, width: ratio, height: 1) : CGRect(x: 0, y: (1 - 1 / ratio) / 2, width: 1, height: 1 / ratio)
+    }
+
+    private static func make(_ needed: Set<PhotoLayer>, fitted photo: CGImage, depth: PhotoDepth?) -> SceneLayers {
         let input = CIImage(cgImage: photo)
         let extent = input.extent
         let width = extent.width
         let found = Finder.find(in: photo)
         var info = SceneInfo(photoSize: extent.size, subject: found.bounds, face: found.face, cover: found.cover)
+        info.relief = Relief(parts: found.parts, depth: depth)
         var images: [PhotoLayer: CGImage] = [.photo: photo]
         let mask = found.mask.map { CIImage(cgImage: $0) }.map { mask in
             mask.transformed(by: CGAffineTransform(scaleX: extent.width / mask.extent.width, y: extent.height / mask.extent.height))
@@ -112,6 +130,7 @@ enum SubjectLayers {
                 }
             case .plate: image = mask == nil ? nil : plate
             case .softPlate: image = soften(plate, width * 0.016)
+            case .farPlate: image = mask == nil ? nil : soften(plate, width * 0.0025)
             case .softPhoto: image = soften(input, width * 0.03)
             case .mono: image = mono(input)
             case .film: image = film(input)
@@ -283,6 +302,8 @@ private enum Finder {
         var bounds: CGRect?
         var cover: [Double] = []
         var face: CGRect?
+        /// Which subject each cell of a `Relief` belongs to, from 1; 0 is the background.
+        var parts = [UInt8](repeating: 0, count: Relief.columns * Relief.rows)
     }
 
     static func find(in photo: CGImage) -> Found {
@@ -310,7 +331,19 @@ private enum Finder {
         found.mask = mask
         found.bounds = shape.bounds
         found.cover = shape.rows
+        found.parts = parts(of: result.instanceMask)
         return found
+    }
+
+    /// The subject in the middle of each cell. `labels` numbers them, over the whole picture.
+    private static func parts(of labels: CVPixelBuffer) -> [UInt8] {
+        CVPixelBufferLockBaseAddress(labels, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(labels, .readOnly) }
+        let width = CVPixelBufferGetWidth(labels), height = CVPixelBufferGetHeight(labels), line = CVPixelBufferGetBytesPerRow(labels)
+        guard let bytes = CVPixelBufferGetBaseAddress(labels)?.assumingMemoryBound(to: UInt8.self) else { return [UInt8](repeating: 0, count: Relief.columns * Relief.rows) }
+        return (0..<Relief.rows).flatMap { row in
+            (0..<Relief.columns).map { bytes[(2 * row + 1) * height / (2 * Relief.rows) * line + (2 * $0 + 1) * width / (2 * Relief.columns)] }
+        }
     }
 
     /// The mask's bounds (fractions, y down) and the share of the picture it covers.

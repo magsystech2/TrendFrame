@@ -107,7 +107,7 @@ struct GenerationProgressView: View {
             MotionPreview(image: Image(uiImage: photo), config: template.modelConfig)
         } else if let image = lookPhoto ?? FinishedMotionPreview.cachedRenderablePhoto(for: photo) {
             // The export's own renderer plus the look, as on the template screen.
-            FinishedMotionPreview(photo: image, config: template.modelConfig, look: look, grain: grain, light: light, print: print)
+            FinishedMotionPreview(photo: image, depth: photo.photoDepth, config: template.modelConfig, look: look, grain: grain, light: light, print: print)
         } else {
             // The photo is being prepared for the look: a moment.
             Color.black

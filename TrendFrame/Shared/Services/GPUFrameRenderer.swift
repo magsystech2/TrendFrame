@@ -23,6 +23,7 @@ final class GPUFrameRenderer: @unchecked Sendable {
     /// A scene's layers: the subject, its background and so on.
     private var layers: [PhotoLayer: MTLTexture] = [:]
     private let hasLayers: Bool
+    private let info: SceneInfo
     /// Words and pencil lines, drawn once by CoreGraphics and then used like a photo.
     private var drawings: [String: MTLTexture] = [:]
     private let lock = NSLock()
@@ -43,6 +44,7 @@ final class GPUFrameRenderer: @unchecked Sendable {
         soft = photo.soft.flatMap(kit.texture)
         clear = photo.clear.flatMap(kit.texture)
         hasLayers = photo.layers != nil
+        info = photo.info
         for (layer, picture) in photo.layers?.images ?? [:] where layer != .photo {
             guard let texture = kit.texture(picture) else { return nil }
             layers[layer] = texture
@@ -54,9 +56,10 @@ final class GPUFrameRenderer: @unchecked Sendable {
     /// Draws one frame's steps into `buffer` (32BGRA, Metal compatible). False when it didn't:
     /// the buffer then holds nothing useful.
     func draw(_ ops: [DrawOp], into buffer: CVPixelBuffer) async -> Bool {
-        guard let (steps, pictures) = steps(for: ops), !steps.isEmpty,
+        guard let (steps, pictures, bends) = steps(for: ops), !steps.isEmpty,
               let wrapped = wrap(buffer), let target = CVMetalTextureGetTexture(wrapped),
               let list = kit.device.makeBuffer(bytes: steps, length: steps.count * MemoryLayout<Step>.stride),
+              let moved = kit.device.makeBuffer(bytes: bends, length: bends.count * MemoryLayout<SIMD2<Float>>.stride),
               let commands = kit.queue.makeCommandBuffer()
         else { return false }
 
@@ -71,6 +74,7 @@ final class GPUFrameRenderer: @unchecked Sendable {
         encoder.setVertexBuffer(list, offset: 0, index: 0)
         encoder.setVertexBytes(&frame, length: MemoryLayout<SIMD2<Float>>.size, index: 1)
         encoder.setFragmentBuffer(list, offset: 0, index: 0)
+        encoder.setFragmentBuffer(moved, offset: 0, index: 1)
         for (index, texture) in [plain, soft ?? plain, clear ?? plain, kit.grain].enumerated() {
             encoder.setFragmentTexture(texture, index: index)
         }
@@ -113,7 +117,8 @@ final class GPUFrameRenderer: @unchecked Sendable {
     private struct Step {
         /// What to draw: 0–2 the photo (plain, soft, clear), 3 a band of it, 4 one color,
         /// 5 a radial gradient, 6 a linear one, 7 a streak, 8 grain, 9 a picture of its own in a
-        /// rounded rect, 10 a rounded rect in one color, 11 its shadow, 12 all but a rounded rect.
+        /// rounded rect, 10 a rounded rect in one color, 11 its shadow, 12 all but a rounded rect,
+        /// 13 a picture whose parts move apart, by the bend that starts at `places.x`.
         var kind: UInt32 = 0
         var blend: UInt32 = 0
         var stopCount: UInt32 = 0
@@ -136,13 +141,15 @@ final class GPUFrameRenderer: @unchecked Sendable {
         var colors = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
     }
 
-    /// The steps, and for each the picture only it uses. Nil when a step is more than the shader
-    /// takes (five colors, say). No template's is.
-    private func steps(for ops: [DrawOp]) -> ([Step], [MTLTexture?])? {
+    /// The steps, for each the picture only it uses, and the bends of the 3D ones. Nil when a step
+    /// is more than the shader takes (five colors, say). No template's is.
+    private func steps(for ops: [DrawOp]) -> ([Step], [MTLTexture?], [SIMD2<Float>])? {
         let whole = SIMD4<Float>(0, 0, Float(size.width), Float(size.height))
         var steps: [Step] = []
         steps.reserveCapacity(ops.count)
         var pictures: [MTLTexture?] = []
+        // Never empty: the shader always gets the buffer.
+        var bends = [SIMD2<Float>.zero]
         func add(_ step: Step, _ picture: MTLTexture? = nil) {
             guard step.box.z > step.box.x, step.box.w > step.box.y else { return }
             steps.append(step)
@@ -224,6 +231,16 @@ final class GPUFrameRenderer: @unchecked Sendable {
                 step.extra.x = Float(alpha)
                 aim(&step, transform, at: texture)
                 frame(&step, photoRect, corner: 0, transform)
+
+            case let .relief(layer, bend, transform, alpha):
+                guard let texture = texture(of: layer) else { continue }
+                picture = texture
+                step.kind = 13
+                step.extra.x = Float(alpha)
+                step.places.x = Float(bends.count)
+                bends += bend.shifts
+                step.box = box(bend.area(of: info.part(layer), photoRect: photoRect, transform, frame: size))
+                aim(&step, transform, at: texture)
 
             case let .panel(layer, source, rect, corner, transform, alpha):
                 guard let texture = texture(of: layer), source.width > 0 else { continue }
@@ -307,7 +324,7 @@ final class GPUFrameRenderer: @unchecked Sendable {
             }
             add(step, picture)
         }
-        return (steps, pictures)
+        return (steps, pictures, bends)
     }
 
     /// The same picture as `PreparedPhoto.image(_:)`.
@@ -506,6 +523,29 @@ private final class Kit: @unchecked Sendable {
         return sum / float(n * n);
     }
 
+    // The same for a picture whose parts move apart. `bends` has, for every cell of it, how far
+    // away what is seen there comes from. Between the cells it is in between.
+    static float4 bentAt(texture2d<float> picture, float2 point, constant Step &step, constant float2 *bends) {
+        constexpr uint columns = COLUMNS, rows = ROWS;
+        float2 size = float2(picture.get_width(), picture.get_height());
+        float3 middle = float3(point, 1);
+        float2 cell = clamp(float2(dot(step.across.xyz, middle), dot(step.down.xyz, middle)) / size * float2(columns, rows) - 0.5,
+                            0.0, float2(columns - 1, rows - 1));
+        uint2 low = min(uint2(cell), uint2(columns - 2, rows - 2));
+        float2 part = cell - float2(low);
+        constant float2 *from = bends + uint(step.places.x) + low.y * columns + low.x;
+        float2 shift = size * mix(mix(from[0], from[1], part.x), mix(from[columns], from[columns + 1], part.x), part.y);
+        uint n = step.samples;
+        float4 sum = 0;
+        for (uint y = 0; y < n; y++) {
+            for (uint x = 0; x < n; x++) {
+                float3 q = float3(point + (float2(x, y) + 0.5) / float(n) - 0.5, 1);
+                sum += eased(picture, float2(dot(step.across.xyz, q), dot(step.down.xyz, q)) + shift);
+            }
+        }
+        return sum / float(n * n);
+    }
+
     // How far a point of the frame is outside the step's rounded rect, in frame pixels.
     static float outside(float2 point, constant Step &step) {
         float3 q = float3(point, 1);
@@ -574,7 +614,7 @@ private final class Kit: @unchecked Sendable {
         return mix(under, mixed, alpha);
     }
 
-    fragment float4 paint(Spot in [[stage_in]], float4 under [[color(0)]], constant Step *steps [[buffer(0)]],
+    fragment float4 paint(Spot in [[stage_in]], float4 under [[color(0)]], constant Step *steps [[buffer(0)]], constant float2 *bends [[buffer(1)]],
                           texture2d<float> plain [[texture(0)]], texture2d<float> soft [[texture(1)]],
                           texture2d<float> clear [[texture(2)]], texture2d<float> grain [[texture(3)]],
                           texture2d<float> picture [[texture(4)]]) {
@@ -618,10 +658,15 @@ private final class Kit: @unchecked Sendable {
             case 10: top = step.colors[0]; top.a *= saturate(0.5 - outside(point, step)); break;
             case 11: top = step.colors[0]; top.a *= shadowAt(point, step); break;
             case 12: top = step.colors[0]; top.a *= saturate(0.5 + outside(point, step)); break;
+            case 13: {
+                float4 c = bentAt(picture, point, step, bends);
+                top = float4(c.a > 0 ? c.rgb / c.a : float3(0), c.a * step.extra.x);
+                break;
+            }
         }
         return float4(blended(step.blend, under.rgb, top.rgb, top.a), 1);
     }
-    """
+    """.replacingOccurrences(of: "COLUMNS", with: "\(Relief.columns)").replacingOccurrences(of: "ROWS", with: "\(Relief.rows)")
 }
 
 private extension RGBA {
