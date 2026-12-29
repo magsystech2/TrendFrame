@@ -31,6 +31,7 @@ private extension PhotoSet {
     /// What else someone might call it.
     var otherWords: String {
         switch self {
+        case .moments: "depth parallax people pets"
         case .holiday: "christmas new year winter"
         case .recap: "\(Calendar.current.component(.year, from: .now)) year memories"
         case .birthday: "party"

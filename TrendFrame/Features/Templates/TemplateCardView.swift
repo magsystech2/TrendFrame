@@ -13,6 +13,8 @@ struct TemplateCardView: View {
     /// Seen but not usable until the user subscribes.
     private var isLocked: Bool { template.requiresPro && !app.isPro }
 
+    /// Room for a second line, except with the largest text, where the words of every card differ.
+    private var isTall: Bool { isBesideSets && !textSize.isAccessibilitySize }
     /// Clip length for quick scanning, e.g. "6s".
     private var seconds: Int { Int(template.modelConfig.durationSeconds.rounded()) }
 
@@ -44,7 +46,7 @@ struct TemplateCardView: View {
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(Color.muted)
-                    .lineLimit(isBesideSets ? 2 : 1, reservesSpace: isBesideSets)
+                    .lineLimit(isTall ? 2 : 1, reservesSpace: isTall)
             }
             .padding(.horizontal, 2)
         }

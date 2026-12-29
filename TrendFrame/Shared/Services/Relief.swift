@@ -382,6 +382,19 @@ struct PhotoDepth: Equatable, Sendable {
         return PhotoDepth(width: across, height: down, values: (top..<top + down).flatMap { values[($0 * width + left)..<($0 * width + left + across)] })
     }
 
+    /// The same depth with at most this many places per side. A `Relief` has fewer still, and a set would keep millions of them for ten photos.
+    func reduced(to most: Int = 256) -> PhotoDepth {
+        let step = (max(width, height) + most - 1) / most, across = width / max(1, step), down = height / max(1, step)
+        guard step > 1, across > 8, down > 8 else { return self }
+        return PhotoDepth(width: across, height: down, values: (0..<down).flatMap { row in
+            (0..<across).map { column in
+                var sum: Float = 0
+                for y in row * step..<(row + 1) * step { for x in column * step..<(column + 1) * step { sum += values[y * width + x] } }
+                return sum / Float(step * step)
+            }
+        })
+    }
+
     /// The mean of what falls into each cell of a `Relief`.
     func grid() -> [Float] {
         let columns = Relief.columns, rows = Relief.rows

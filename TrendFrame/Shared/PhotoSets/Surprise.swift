@@ -142,8 +142,8 @@ enum Surprise {
         func styles(wide: Bool = false) -> [PhotoSet] {
             let all: [PhotoSet] = switch self {
             case .calm: [.recap, .filmCuts]
-            case .lively: [.photoDump, .storyText]
-            case .together: [.peopleFirst, .recap]
+            case .lively: [.photoDump, .storyText, .moments]
+            case .together: [.peopleFirst, .recap, .moments]
             }
             return all.filter { !wide || $0.suitsWide }
         }
