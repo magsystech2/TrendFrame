@@ -19,7 +19,7 @@ struct AIStudioView: View {
     /// Identifies the newest photo request, so a slow library load can't overwrite a newer choice.
     @State private var photoRequest = UUID()
     @State private var isLoadingPhoto = false
-    @State private var photoError: String?
+    @State private var report: PickReport?
     @State private var showCamera = false
     @State private var showPaywall = false
     @State private var job: GenerationJob?
@@ -92,11 +92,6 @@ struct AIStudioView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallView().environment(app)
         }
-        .popup { $0.alert("Photo unavailable", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
-            Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
-        } message: {
-            Text(photoError ?? "")
-        } }
     }
 
     // MARK: Sections
@@ -140,6 +135,7 @@ struct AIStudioView: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            if let report { PickNotice(report: report) }
             HStack(spacing: 12) {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     pickerLabel(photo == nil ? "Library" : "Change photo", systemImage: "photo.on.rectangle")
@@ -300,6 +296,7 @@ struct AIStudioView: View {
     private func loadPhoto(_ item: PhotosPickerItem) async {
         let request = UUID()
         photoRequest = request
+        report = nil
         isLoadingPhoto = true
         defer {
             if photoRequest == request { isLoadingPhoto = false }
@@ -311,13 +308,14 @@ struct AIStudioView: View {
             photo = image
         } catch {
             guard photoRequest == request else { return }
-            photoError = error.localizedDescription
+            report = PickReport(title: "Couldn't open that photo", why: PickTrouble.why(1, error))
         }
     }
 
     /// Camera photos arrive at once and replace any library load still in flight.
     private func choosePhoto(_ image: UIImage) {
         photoRequest = UUID()
+        report = nil
         isLoadingPhoto = false
         photo = image
     }

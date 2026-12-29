@@ -19,13 +19,12 @@ struct PhotoSetView: View {
     @State private var picks: [PhotosPickerItem] = []
     @State private var items: [PhotoSetItem] = []
     @State private var loading: Task<Void, Never>?
-    @State private var missing = 0
     @State private var preview: URL?
     @State private var isPreviewing = false
     @State private var isStarting = false
     @State private var job: Job?
     @State private var showPaywall = false
-    @State private var failed = false
+    @State private var report: PickReport?
     /// Whether the clips are heard in the video, and in the preview.
     @State private var sound = false
     @State private var isHeard = false
@@ -82,9 +81,11 @@ struct PhotoSetView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            ScrollViewReader { page in
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     player(height: max(260, min(560, proxy.size.height * 0.62)), width: proxy.size.width - 40)
+                    if let report { PickNotice(report: report, page: page) }
                     if set.suitsWide { shapePicker }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(set.title).font(.display(.title)).accessibilityAddTraits(.isHeader)
@@ -106,6 +107,7 @@ struct PhotoSetView: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
+            }
         }
         .background(Color.paper)
         .navigationBarTitleDisplayMode(.inline)
@@ -131,7 +133,6 @@ struct PhotoSetView: View {
         }
         .sheet(isPresented: $showPaywall) { PaywallView().environment(app) }
         .popup { $0.alert("Nothing changed", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction) } message: { Text(note ?? "") } }
-        .popup { $0.alert("Couldn't open those", isPresented: $failed) { Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction) } message: { Text("Those photos or clips couldn't be opened. Try other ones.") } }
     }
 
     // MARK: Preview
@@ -290,7 +291,6 @@ struct PhotoSetView: View {
         if set == .beforeAfter { text += " The older one goes first." }
         if set == .peopleFirst { text += " Those with faces go first." }
         if clipsRunShort { text += " A clip that's too short holds its last picture." }
-        if missing > 0 { text += " \(missing) couldn't be opened." }
         return text
     }
 
@@ -337,7 +337,7 @@ struct PhotoSetView: View {
         fill { add in
             for pick in picks {
                 guard !Task.isCancelled else { return }
-                add(await PhotoSetItem.load(pick))
+                do { add(.success(try await PhotoSetItem.load(pick))) } catch { add(.failure(error)) }
             }
         }
         self.picks = []
@@ -345,23 +345,27 @@ struct PhotoSetView: View {
 
     private func useSamples() {
         let count = spots
-        fill { add in for item in await PhotoSetItem.samples(count) { add(item) } }
+        fill { add in for item in await PhotoSetItem.samples(count) { add(.success(item)) } }
     }
 
-    private func fill(_ work: @escaping @MainActor (@MainActor (PhotoSetItem?) -> Void) async -> Void) {
+    private func fill(_ work: @escaping @MainActor (@MainActor (Result<PhotoSetItem, any Error>) -> Void) async -> Void) {
         loading?.cancel()
         fix?.cancel()
-        (items, missing, previousOrder, title) = ([], 0, nil, nil)
+        (items, report, previousOrder, title) = ([], nil, nil, nil)
         loading = Task { @MainActor in
+            var missing = 0, why: (any Error)?
             await work { item in
                 guard !Task.isCancelled else { return }
-                if let item { items.append(item) } else { missing += 1 }
+                switch item {
+                case .success(let item): items.append(item)
+                case .failure(let error): (missing, why) = (missing + 1, why ?? error)
+                }
             }
             guard !Task.isCancelled else { return }
             sort()
             loading = nil
             stamp()
-            if items.isEmpty { failed = true }
+            if missing > 0 { report = PickReport(title: items.isEmpty ? "Couldn't open \(missing == 1 ? "that one" : "those")" : "\(missing) couldn't be opened", why: PickTrouble.why(missing, why)) }
         }
     }
 
@@ -476,7 +480,7 @@ struct PhotoSetView: View {
         Task {
             let photos = await Task.detached(priority: .userInitiated) { items.compactMap { $0.photo() } }.value
             isStarting = false
-            guard photos.count == items.count else { failed = true; return }
+            guard photos.count == items.count else { report = PickReport(title: "Couldn't open those", why: "Choose your photos and clips again."); return }
             isHeard = false
             made.photos = photos
             job = Job(template: template, photo: items[0].picture, set: made)

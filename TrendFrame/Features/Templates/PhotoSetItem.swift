@@ -82,12 +82,11 @@ struct PhotoSetItem: Identifiable, Sendable {
     /// Sharp enough for 4K, where a photo fills the frame.
     private static let maxPixels = 2560
 
-    static func load(_ pick: PhotosPickerItem) async -> PhotoSetItem? {
+    static func load(_ pick: PhotosPickerItem) async throws -> PhotoSetItem {
         // A Live Photo offers both, and counts as a photo.
         let isPhoto = pick.supportedContentTypes.contains { $0.conforms(to: .image) || $0.conforms(to: .livePhoto) }
-        if isPhoto { return if let data = try? await pick.loadTransferable(type: Data.self) { await read(data) } else { nil } }
-        guard let file = try? await pick.loadTransferable(type: PickedClip.self)?.file else { return nil }
-        return await read(file)
+        guard let item = try await isPhoto ? read(pick.handed(Data.self)) : read(pick.handed(PickedClip.self).file) else { throw PhotoSetError.photos }
+        return item
     }
 
     static func read(_ file: SetClipFile) async -> PhotoSetItem? {

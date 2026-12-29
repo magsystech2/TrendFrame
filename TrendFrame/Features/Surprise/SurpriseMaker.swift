@@ -17,6 +17,9 @@ final class SurpriseMaker {
     /// The small video that plays on the page.
     private(set) var movie: URL?
     private(set) var wide = false
+    /// Set when photos that couldn't be opened leave no video, or a video without them.
+    private(set) var failure: PickReport?
+    private(set) var missing: PickReport?
 
     /// Always this week's photos. Otherwise a day of its own choosing.
     let week: Bool
@@ -75,7 +78,7 @@ final class SurpriseMaker {
         wanted = []
         run { [self] in
             note = "Choosing photos…"
-            guard try await fill(moment, keepsStyle: true) else { step = .nothing; return }
+            guard try await fill(moment, keepsStyle: true) else { nothing(); return }
             try await render()
         }
     }
@@ -85,7 +88,7 @@ final class SurpriseMaker {
         asked = next
         run { [self] in
             note = "Choosing photos…"
-            guard try await fill(moment) else { step = .nothing; return }
+            guard try await fill(moment) else { nothing(); return }
             try await render()
         }
     }
@@ -189,6 +192,11 @@ final class SurpriseMaker {
 
     func start() { if week { makeWeek() } else { surprise() } }
 
+    /// What someone picked, so that trying again means these photos and not another day.
+    private var tried: [PhotosPickerItem] = []
+
+    func retry() { if tried.isEmpty { start() } else { use(tried) } }
+
     private func mayLook() async -> Bool {
         note = "Looking through your photos…"
         var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
@@ -200,7 +208,7 @@ final class SurpriseMaker {
         run { [self] in
             guard await mayLook() else { step = .denied; return }
             let hidden = Swift.Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? []) // Surprise may have hidden some since
-            guard let week = await Task.detached(operation: { Surprise.week(Self.photos(), hidden: hidden) }).value, try await load(week) else { step = .nothing; return }
+            guard let week = await Task.detached(operation: { Surprise.week(Self.photos(), hidden: hidden) }).value, try await load(week) else { nothing(); return }
             try await render()
         }
     }
@@ -218,8 +226,29 @@ final class SurpriseMaker {
                 at += 1
                 if try await load(moments[at]) { try await render(); return }
             }
-            step = .nothing
+            nothing()
         }
+    }
+
+    /// There is nothing to make a video of: too few good photos, or too many that didn't open.
+    private func nothing() {
+        step = .nothing
+        if missed >= Surprise.fewest { tellAll("your photos", missed, PickTrouble()) }
+    }
+
+    private func tellAll(_ what: String, _ count: Int, _ error: (any Error)?) {
+        failure = PickReport(title: "Couldn't open \(what)", why: PickTrouble.why(count, error))
+        step = .failed
+    }
+
+    /// How many photos of the library didn't open, and when the last whole one did.
+    private var missed = 0
+    private var opened = ContinuousClock.now
+
+    /// Going through every day without a photo that opens would take minutes.
+    private func miss() throws {
+        missed += 1
+        if missed >= Surprise.fewest, opened.duration(to: .now) > .seconds(20) { throw PickTrouble() }
     }
 
     /// Never shows this day's photos again, and moves on.
@@ -233,14 +262,17 @@ final class SurpriseMaker {
 
     func use(_ picks: [PhotosPickerItem]) {
         run { [self] in
+            tried = picks
             note = "Getting your photos ready…"
-            var found: [PhotoSetItem] = []
+            var found: [PhotoSetItem] = [], why: (any Error)?
             for pick in picks {
                 try Task.checkCancellation()
-                if let item = await PhotoSetItem.load(pick) { found.append(item) }
+                do { found.append(try await PhotoSetItem.load(pick)) } catch { why = why ?? error }
             }
             try Task.checkCancellation()
-            guard !found.isEmpty else { step = .failed; return }
+            let count = picks.count - found.count
+            guard !found.isEmpty else { tellAll(count == 1 ? "that photo" : "those photos", count, why); return }
+            if count > 0 { missing = PickReport(title: "\(count) couldn't be opened", why: PickTrouble.why(count, why)) }
             (items, ranks) = (found, [:])
             (title, shown, detail) = ("Good times", [], "you chose")
             pick()
@@ -292,7 +324,10 @@ final class SurpriseMaker {
         work = Task {
             await before?.value
             guard !Task.isCancelled else { return }
-            do { try await job() } catch { if !Task.isCancelled { step = .failed } }
+            (failure, missing, missed, opened, tried) = (nil, nil, 0, .now, [])
+            do { try await job() } catch {
+                if !Task.isCancelled { if error is PickTrouble { tellAll("your photos", missed, error) } else { step = .failed } }
+            }
             if !Task.isCancelled { pending = nil }
         }
     }
@@ -358,7 +393,9 @@ final class SurpriseMaker {
         var seen: [Looked] = []
         for photo in sample {
             try Task.checkCancellation()
-            guard let asset = assets[photo.id], let small = await Self.image(asset, side: 448), let look = await Self.look(small, id: photo.id, favorite: photo.favorite, feeling: week) else { continue }
+            guard let asset = assets[photo.id] else { continue }
+            guard let small = await Self.image(asset, side: 448) else { try miss(); continue }
+            guard let look = await Self.look(small, id: photo.id, favorite: photo.favorite, feeling: week) else { continue }
             seen.append(look)
         }
         good = Self.withoutLookalikes(seen)
@@ -379,7 +416,10 @@ final class SurpriseMaker {
         var found: [PhotoSetItem] = [], ranks: [UUID: Double] = [:], sources: [UUID: String] = [:]
         for id in Surprise.choose(best.map(\.id), scores: scores) {
             try Task.checkCancellation()
-            guard let asset = assets[id], let whole = await Self.image(asset, side: 1920), let data = whole.jpegData(compressionQuality: 0.92), var item = await PhotoSetItem.read(data) else { continue }
+            guard let asset = assets[id] else { continue }
+            guard let whole = await Self.image(asset, side: 1920) else { try miss(); continue }
+            opened = .now
+            guard let data = whole.jpegData(compressionQuality: 0.92), var item = await PhotoSetItem.read(data) else { continue }
             item.taken = asset.creationDate
             found.append(item)
             ranks[item.id] = scores[id]
