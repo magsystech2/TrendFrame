@@ -38,6 +38,10 @@ struct TemplateGalleryView: View {
     @State private var wasAway = false
     @State private var surprise = SurpriseMaker()
     @State private var opened: Opened?
+    /// What the camera on this page took, and the video made from it.
+    @State private var isFilming = false
+    @State private var shots: [Shot] = []
+    @State private var own: SurpriseMaker?
     @State private var wasSurprise = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
@@ -59,10 +63,10 @@ struct TemplateGalleryView: View {
     private enum Route: Hashable {
         /// A template, full screen, with the ones around it.
         case look(TemplatePick, [TemplatePick])
-        case fill(TemplatePick, [PhotosPickerItem])
+        case fill(TemplatePick, [PhotosPickerItem], [Shot])
         case wideRecap
     }
-    private enum Opened: Int, Identifiable { case week, surprise; var id: Int { rawValue } }
+    private enum Opened: Int, Identifiable { case week, surprise, own; var id: Int { rawValue } }
     private var isLooking: Bool { if case .look = path.last { true } else { false } }
 
     /// The newest designs, shown larger.
@@ -186,14 +190,19 @@ struct TemplateGalleryView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .look(let pick, let all): TemplateViewer(first: pick, all: all) { path.append(.fill($0, $1)) }
-                case .fill(.one(let template), let picks): TemplateDetailView(template: template, session: photoSession, look: $look, picked: picks.first)
-                case .fill(.set(let set), let picks): PhotoSetView(set: set, picks: picks)
+                case .look(let pick, let all): TemplateViewer(first: pick, all: all) { path.append(.fill($0, $1, $2)) }
+                case .fill(.one(let template), let picks, let shots): TemplateDetailView(template: template, session: photoSession, look: $look, picked: picks.first, shot: shots.first)
+                case .fill(.set(let set), let picks, let shots): PhotoSetView(set: set, picks: picks, shots: shots)
                 case .wideRecap: PhotoSetView(set: .recap, wide: true)
                 }
             }
-            .fullScreenCover(item: $opened, onDismiss: { weekly.close(); if wasSurprise { wasSurprise = false; surprise.close() }; Task { await weekly.peek() } }) { which in
-                SurpriseView(maker: which == .week ? weekly : surprise, around: scheme).environment(app).environment(finishCoordinator)
+            .fullScreenCover(isPresented: $isFilming, onDismiss: {
+                guard !shots.isEmpty else { return }
+                own = SurpriseMaker(shots: shots)
+                (shots, opened) = ([], .own)
+            }) { CameraView(most: 10, seconds: 3) { shots = $0 }.environment(app) }
+            .fullScreenCover(item: $opened, onDismiss: { weekly.close(); own?.close(); own = nil; if wasSurprise { wasSurprise = false; surprise.close() }; Task { await weekly.peek() } }) { which in
+                SurpriseView(maker: which == .week ? weekly : which == .own ? own ?? surprise : surprise, around: scheme).environment(app).environment(finishCoordinator)
             }
             .onChange(of: hero?.id, initial: true) { _, id in
                 heroID = id
@@ -215,8 +224,8 @@ struct TemplateGalleryView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .background: wasAway = true; photoSession.suspend(); weekly.suspend(); surprise.suspend()
-            case .active: photoSession.resume(); weekly.resume(); surprise.resume()
+            case .background: wasAway = true; photoSession.suspend(); weekly.suspend(); surprise.suspend(); own?.suspend()
+            case .active: photoSession.resume(); weekly.resume(); surprise.resume(); own?.resume()
                 let isNewVisit = wasAway && opened == nil
                 wasAway = false
                 if isNewVisit, path.isEmpty { turnHero() }
@@ -247,6 +256,13 @@ struct TemplateGalleryView: View {
         HStack(spacing: 12) {
             Wordmark()
             Spacer(minLength: 0)
+            if CameraBase.isAvailable {
+                Button { tapHaptic(); isFilming = true } label: {
+                    Image(systemName: "camera.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.ink)
+                        .frame(width: 44, height: 44).background(Color.lift, in: .rect(cornerRadius: Radius.control)).contentShape(.rect(cornerRadius: Radius.control))
+                }
+                .buttonStyle(PressableButtonStyle()).accessibilityLabel("Camera")
+            }
             if !app.isPro {
                 Button { showPaywall = true } label: {
                     Text("Go Pro")

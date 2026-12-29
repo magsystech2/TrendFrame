@@ -12,6 +12,8 @@ enum TemplatePick: Hashable, Identifiable {
     var most: Int { switch self { case .one: 1; case .set(let set): set.most } }
     var seconds: Int { switch self { case .one(let template): Int(template.modelConfig.durationSeconds.rounded()); case .set(let set): set.seconds } }
     var count: String { switch self { case .one: "1 photo"; case .set(let set): set.count } }
+    /// How long a clip should run. Nothing where only a photo fits.
+    var longest: Double? { if case .set(let set) = self { set.longest(set.lines.map(\.text)) } else { nil } }
     var requiresPro: Bool { if case .one(let template) = self { template.requiresPro } else { false } }
 
     /// Every word of a search has to be somewhere in the name, the line under it or its other words.
@@ -46,10 +48,12 @@ private extension PhotoSet {
 /// button to put your own photos in. From LineCut.
 struct TemplateViewer: View {
     let all: [TemplatePick]
-    /// Opens the page that makes the video, with any photos already chosen.
-    let fill: (TemplatePick, [PhotosPickerItem]) -> Void
+    /// Opens the page that makes the video, with any photos already chosen or taken.
+    let fill: (TemplatePick, [PhotosPickerItem], [Shot]) -> Void
     @State private var now: TemplatePick
     @State private var picks: [PhotosPickerItem] = []
+    @State private var isFilming = false
+    @State private var shots: [Shot] = []
     @State private var showPaywall = false
     /// How far the finger has moved the picture, and whether that is up and down.
     @State private var pull: CGFloat = 0
@@ -64,7 +68,7 @@ struct TemplateViewer: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(first: TemplatePick, all: [TemplatePick], fill: @escaping (TemplatePick, [PhotosPickerItem]) -> Void) {
+    init(first: TemplatePick, all: [TemplatePick], fill: @escaping (TemplatePick, [PhotosPickerItem], [Shot]) -> Void) {
         self.all = all.contains(first) ? all : [first]
         self.fill = fill
         _now = State(initialValue: first)
@@ -141,8 +145,11 @@ struct TemplateViewer: View {
         .sheet(isPresented: $showPaywall) { PaywallView().environment(app) }
         .onChange(of: picks) { _, chosen in
             guard !chosen.isEmpty else { return }
-            fill(now, chosen)
+            fill(now, chosen, [])
             picks = []
+        }
+        .fullScreenCover(isPresented: $isFilming, onDismiss: { if !shots.isEmpty { fill(now, [], shots); shots = [] } }) {
+            CameraView(most: now.most, seconds: now.longest) { shots = $0 }.environment(app)
         }
     }
 
@@ -179,13 +186,24 @@ struct TemplateViewer: View {
             }
             if isLocked {
                 PrimaryButton(title: "Unlock with Pro", systemImage: "lock.open.fill") { showPaywall = true }
-            } else if case .one = now {
-                PhotosPicker(selection: $picks, maxSelectionCount: 1, matching: .images, photoLibrary: .shared()) { add("Add your photo") }.buttonStyle(PressableButtonStyle())
             } else {
-                PhotosPicker(selection: $picks, maxSelectionCount: now.most == 1 ? 1 : now.most + 3, selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
-                             preferredItemEncoding: .current) { add(now.most == 1 ? "Add your photo" : "Add your photos") }.buttonStyle(PressableButtonStyle())
+                HStack(spacing: 10) {
+                    if case .one = now {
+                        PhotosPicker(selection: $picks, maxSelectionCount: 1, matching: .images, photoLibrary: .shared()) { add("Add your photo") }.buttonStyle(PressableButtonStyle())
+                    } else {
+                        PhotosPicker(selection: $picks, maxSelectionCount: now.most == 1 ? 1 : now.most + 3, selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
+                                     preferredItemEncoding: .current) { add(now.most == 1 ? "Add your photo" : "Add your photos") }.buttonStyle(PressableButtonStyle())
+                    }
+                    if CameraBase.isAvailable {
+                        Button { isFilming = true } label: {
+                            Image(systemName: "camera.fill").font(.headline).foregroundStyle(.white).frame(width: 54, height: 54)
+                                .background(.white.opacity(0.22), in: .rect(cornerRadius: Radius.control)).contentShape(.rect(cornerRadius: Radius.control))
+                        }
+                        .buttonStyle(PressableButtonStyle()).accessibilityLabel("Camera")
+                    }
+                }
             }
-            Button { fill(now, []) } label: {
+            Button { fill(now, [], []) } label: {
                 Text(now.most == 1 ? "Open without a photo" : "Open without photos").font(.subheadline.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
             }
             .buttonStyle(.plain)

@@ -23,7 +23,9 @@ final class SurpriseMaker {
 
     /// Always this week's photos. Otherwise a day of its own choosing.
     let week: Bool
-    init(week: Bool = false) { self.week = week }
+    /// What the camera just took, to make a video of instead.
+    let shots: [Shot]
+    init(week: Bool = false, shots: [Shot] = []) { (self.week, self.shots) = (week, shots) }
 
     private var moments: [Surprise.Moment] = []
     private var at = -1
@@ -37,8 +39,8 @@ final class SurpriseMaker {
     var fromLibrary: Bool { !shown.isEmpty }
     var seconds: Int { Int(set.slots(Surprise.texts(set, title: title)).reduce(0) { $0 + $1.length }.rounded()) }
     var facts: String {
-        let count = composed.items.count
-        return "\(count) photo\(count == 1 ? "" : "s") \(detail), \(seconds) seconds, \(set.title) style" + (week && fromLibrary ? ", \(mood.rawValue) mood" : "")
+        let items = composed.items, count = items.count, clips = items.count { $0.clip != nil }
+        return "\(count) \(clips == 0 ? "photo" : clips == count ? "clip" : "shot")\(count == 1 ? "" : "s") \(detail), \(seconds) seconds, \(set.title) style" + (week && fromLibrary ? ", \(mood.rawValue) mood" : "")
     }
 
     private static let key = "surprise.hidden"
@@ -108,7 +110,7 @@ final class SurpriseMaker {
     /// which someone just asked for.
     func open() {
         visible = true
-        if step == .ready { show() } else if step != .working, week || Self.allowed { start() } else if step == .denied { step = .welcome }
+        if step == .ready { show() } else if step != .working, week || !shots.isEmpty || Self.allowed { start() } else if step == .denied { step = .welcome }
     }
 
     private func show() {
@@ -121,7 +123,7 @@ final class SurpriseMaker {
     /// Called when the page closes. Surprise makes the next video right away, ready for the next visit.
     func close() {
         visible = false
-        if week {
+        if week || !shots.isEmpty {
             work?.cancel()
             (pending, interrupted) = (nil, nil)
             drop()
@@ -137,7 +139,7 @@ final class SurpriseMaker {
 
     /// Gets a video ready after the app opens, for people who have used Surprise before.
     func prepare() {
-        if !week, step == .welcome, !visible, Self.allowed, UserDefaults.standard.string(forKey: Self.lastKey) != nil { surprise() }
+        if !week, shots.isEmpty, step == .welcome, !visible, Self.allowed, UserDefaults.standard.string(forKey: Self.lastKey) != nil { surprise() }
     }
 
     /// iOS refuses the GPU in the background, so work stops there and starts again on return.
@@ -190,12 +192,13 @@ final class SurpriseMaker {
         (recent, peeked) = (found, few)
     }
 
-    func start() { if week { makeWeek() } else { surprise() } }
+    func start() { if !shots.isEmpty { use(shots.map { shot in { try await PhotoSetItem.load(shot) } }, "you took") } else if week { makeWeek() } else { surprise() } }
 
     /// What someone picked, so that trying again means these photos and not another day.
     private var tried: [PhotosPickerItem] = []
 
     func retry() { if tried.isEmpty { start() } else { use(tried) } }
+    func use(_ picks: [PhotosPickerItem]) { use(picks.map { pick in { try await PhotoSetItem.load(pick) } }, "you chose", picks) }
 
     private func mayLook() async -> Bool {
         note = "Looking through your photos…"
@@ -260,21 +263,21 @@ final class SurpriseMaker {
 
     func showHidden() { hidden = []; moments = []; at = -1; if step == .nothing { surprise() } }
 
-    func use(_ picks: [PhotosPickerItem]) {
+    private func use(_ loads: [() async throws -> PhotoSetItem], _ detail: String, _ picks: [PhotosPickerItem] = []) {
         run { [self] in
             tried = picks
             note = "Getting your photos ready…"
             var found: [PhotoSetItem] = [], why: (any Error)?
-            for pick in picks {
+            for load in loads {
                 try Task.checkCancellation()
-                do { found.append(try await PhotoSetItem.load(pick)) } catch { why = why ?? error }
+                do { found.append(try await load()) } catch { why = why ?? error }
             }
             try Task.checkCancellation()
-            let count = picks.count - found.count
+            let count = loads.count - found.count
             guard !found.isEmpty else { tellAll(count == 1 ? "that photo" : "those photos", count, why); return }
             if count > 0 { missing = PickReport(title: "\(count) couldn't be opened", why: PickTrouble.why(count, why)) }
             (items, ranks) = (found, [:])
-            (title, shown, detail) = ("Good times", [], "you chose")
+            (title, shown, self.detail) = ("Good times", [], detail)
             pick()
             try await render()
         }

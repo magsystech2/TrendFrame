@@ -83,6 +83,23 @@ final class PhotoSaver {
         return try await save(url)
     }
 
+    static let keepsKey = "camera.keeps"
+
+    /// What the camera took. It asks once, and a no is fine: the video doesn't need it.
+    func keep(_ shots: [Shot]) async {
+        guard [.authorized, .limited].contains(await PHPhotoLibrary.requestAuthorization(for: .addOnly)) else { return }
+        for shot in shots {
+            try? await PHPhotoLibrary.shared().performChanges {
+                let new = PHAssetCreationRequest.forAsset()
+                new.creationDate = shot.taken
+                switch shot.kind {
+                case .photo(let data): new.addResource(with: .photo, data: data, options: nil)
+                case .clip(let file): new.addResource(with: .video, fileURL: file.url, options: nil)
+                }
+            }
+        }
+    }
+
     /// Only full access can tell that the copy was deleted.
     private func isStillThere(_ id: String) -> Bool {
         guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { return true }

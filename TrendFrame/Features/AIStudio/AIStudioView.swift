@@ -81,8 +81,7 @@ struct AIStudioView: View {
             }
         }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPage { image in choosePhoto(image) }
-                .ignoresSafeArea()
+            CameraView { shots in if case .photo(let data)? = shots.first?.kind, let image = UIImage(data: data) { choosePhoto(image) } }.environment(app)
         }
         .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, finish: job.finish, photoInfo: job.photoInfo)
@@ -140,7 +139,7 @@ struct AIStudioView: View {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     pickerLabel(photo == nil ? "Library" : "Change photo", systemImage: "photo.on.rectangle")
                 }
-                if CameraPicker.isAvailable {
+                if CameraBase.isAvailable {
                     Button { showCamera = true } label: { pickerLabel("Camera", systemImage: "camera") }
                         .buttonStyle(PressableButtonStyle())
                 }

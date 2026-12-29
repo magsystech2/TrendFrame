@@ -13,6 +13,12 @@ extension PhotoSet {
     var count: String { self == .bigWords ? "One photo per word" : most == 1 ? "1 photo" : "\(most) photos" }
     var seconds: Int { Int(slots(lines.map(\.text)).reduce(0) { $0 + $1.length }.rounded()) }
 
+    /// How long the longest place shows one picture.
+    func longest(_ texts: [String]) -> Double {
+        let plan = PhotoSetPlan(self, texts: texts, photos: most)
+        return plan.runs.map { run in run.reduce(0) { $0 + plan.slots[$1].length } }.max() ?? 3
+    }
+
     var cover: UIImage? { UIImage(named: "\(templateID).jpg") }
     var wideSampleURL: URL? { Bundle.main.url(forResource: "\(templateID)-wide", withExtension: "mp4") }
     /// A moment near the middle, as a fraction of the video, when nothing is flashing or sliding in.
@@ -86,6 +92,12 @@ struct PhotoSetItem: Identifiable, Sendable {
         // A Live Photo offers both, and counts as a photo.
         let isPhoto = pick.supportedContentTypes.contains { $0.conforms(to: .image) || $0.conforms(to: .livePhoto) }
         guard let item = try await isPhoto ? read(pick.handed(Data.self)) : read(pick.handed(PickedClip.self).file) else { throw PhotoSetError.photos }
+        return item
+    }
+
+    static func load(_ shot: Shot) async throws -> PhotoSetItem {
+        guard var item = await { switch shot.kind { case .photo(let data): await read(data); case .clip(let file): await read(file) } }() else { throw PhotoSetError.photos }
+        item.taken = shot.taken
         return item
     }
 
