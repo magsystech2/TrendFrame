@@ -15,6 +15,7 @@ struct CameraSettings: View {
     @Binding var keeps: Bool
     @State private var mics: [Mic] = []
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var mayKeep: Bool { ![.denied, .restricted].contains(PHPhotoLibrary.authorizationStatus(for: .addOnly)) }
 
@@ -23,15 +24,15 @@ struct CameraSettings: View {
             Form {
                 Group {
                     Section {
-                        Toggle(isOn: $keeps) { Label("Save to Photos", systemImage: "square.and.arrow.down") }
+                        Toggle(isOn: $keeps) { name("Save to Photos", "square.and.arrow.down") }
                     } footer: {
                         Text(mayKeep ? "What you take is also kept in Photos, not just in the video." : "TrendFrame isn't allowed to add to Photos. You can change that in Settings.").foregroundStyle(Color.muted)
                     }
                     if hasDuo {
                         Section {
-                            Toggle(isOn: $duo) { Label("Two cameras", systemImage: "pip") }
+                            Toggle(isOn: $duo) { name("Two cameras", "pip") }
                             if duo {
-                                Toggle(isOn: $follows) { Label("Keep my face centered", systemImage: "face.dashed") }
+                                Toggle(isOn: $follows) { name("Keep my face centered", "face.dashed") }
                                 if follows {
                                     Picker("Face zoom", selection: $framing) { ForEach(Framing.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
                                 }
@@ -41,18 +42,18 @@ struct CameraSettings: View {
                                     Button("Upper right") { corner(0.81, 0.2) }
                                     Button("Lower left") { corner(0.19, 0.72) }
                                     Button("Lower right") { corner(0.81, 0.72) }
-                                } label: { Label("Move to a corner", systemImage: "arrow.up.left.and.arrow.down.right") }
+                                } label: { name("Move to a corner", "arrow.up.left.and.arrow.down.right") }
                             }
                         } footer: { if duo { Text("The small picture becomes part of what you take, so place it first.").foregroundStyle(Color.muted) } }
                     }
                     if films {
                         Section {
-                            Toggle(isOn: $steady) { Label("Steady video", systemImage: "gyroscope") }
+                            Toggle(isOn: $steady) { name("Steady video", "gyroscope") }
                             Picker(selection: $mic) {
                                 Text("Automatic").tag("")
                                 ForEach(mics) { Text($0.name).tag($0.id) }
                                 if !mic.isEmpty, !mics.contains(where: { $0.id == mic }) { Text("Not connected").tag(mic) }
-                            } label: { Label("Microphone", systemImage: "mic") }
+                            } label: { name("Microphone", "mic") }
                         }
                     }
                     Section { dial("Brightness", $bright, -2...2, abs(bright) < 0.05 ? "Normal" : bright.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()))) }
@@ -69,9 +70,14 @@ struct CameraSettings: View {
         .onAppear { mics = CameraBase.mics }
     }
 
+    /// A row's name. It leaves its picture out at the largest text sizes, so that no word has to break.
+    @ViewBuilder private func name(_ title: String, _ symbol: String) -> some View {
+        if textSize.isAccessibilitySize { Text(title) } else { Label(title, systemImage: symbol) }
+    }
+
     private func dial(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ shown: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack { Text(title); Spacer(); Text(shown).monospacedDigit().foregroundStyle(Color.muted) }.accessibilityHidden(true)
+            LabeledContent(title) { Text(shown).monospacedDigit().foregroundStyle(Color.muted) }.accessibilityHidden(true)
             Slider(value: value, in: range) { Text(title) }.accessibilityValue(shown)
         }
     }
