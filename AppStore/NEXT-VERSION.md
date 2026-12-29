@@ -1,4 +1,4 @@
-# TrendFrame 1.1: new templates and music
+# TrendFrame 1.1: new templates, music and a camera
 
 For the App Store page, once 1.0 is out and this version is ready.
 
@@ -8,17 +8,21 @@ For the App Store page, once 1.0 is out and this version is ready.
 >
 > Fourteen tunes made for TrendFrame, six of them with a South Indian feel. Tap one to hear it and add it to your video. You can still use your own music from Files.
 >
+> TrendFrame has its own camera now. Open it at the top of Create or from any template, take a few photos or film a few clips, tap Done, and your video is ready to make. It has a timer, a grid, zoom and a light, and on most iPhones it films with the front and back camera at once.
+>
 > Also: 4K videos from one photo are ready much sooner. The words in Birthday, Holiday, One day, List and Product stay clear of the buttons TikTok and Reels put on top. And photos you hide from Surprise me stay hidden, look-alikes included. When a photo can't be opened, the app now says why and what to do. On smaller iPhones, Make it now shows as soon as you open the app.
 
-**Description:** change "Add your own music from Files, film grain and a warm light" to "14 built-in tunes or your own music, film grain and a warm light".
+**Description:** change "Add your own music from Files, film grain and a warm light" to "14 built-in tunes or your own music, film grain and a warm light". Add a line below the photo sets: "- Take photos and clips with the built-in camera, front and back at once on most iPhones".
 
-**Website, on the day 1.1 goes on sale:** publish the draft `trendframe-1.1`. It changes "21 motion templates" to "16 motion templates" and "Your own music" to "14 tunes, or your own". Version 1.0 has 21, so not before.
+**Website, on the day 1.1 goes on sale:** publish the draft `trendframe-1.1`. It changes "21 motion templates" to "16 motion templates" and "Your own music" to "14 tunes, or your own". Version 1.0 has 21, so not before. It also adds the microphone and the camera's photos to the privacy policy: put that day's date there.
 
-**Review notes:** add "The fourteen tunes were written for this app and belong to the developer."
+**Review notes:** add "The fourteen tunes were written for this app and belong to the developer." And: "New in 1.1 is a camera, opened with the camera button at the top of Create. It asks for the camera, and for the microphone when you switch to Video. What it takes stays on the iPhone and is also added to Photos, which can be turned off in the camera's settings."
 
 Before sending it:
 
 - [ ] Merge this version into `main`, so the app finds `catalog/v2/templates.json` there. Without it the app works, but templates can't change without an update
+- [ ] On an iPhone, take a photo and film a clip of a few seconds with both cameras, make videos from them and listen to the clip's sound. The Simulator has no camera, so only the page around it is tested
+- [ ] There too: turn Camera off in Settings and open it again (TrendFrame should say how to turn it on), and take a call while filming (what was filmed so far should be kept)
 - [ ] Listen to all fourteen tunes on an iPhone, with headphones and without
 - [ ] Time a 6-second 4K video from one photo on an iPhone. In 1.0 it took over a minute on an iPhone 15 Pro Max
 - [ ] Make one video with a tune and one with your own song, and hear both in TikTok or Instagram

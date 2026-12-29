@@ -140,7 +140,8 @@ struct SurpriseView: View {
             Button("Choose photos myself", systemImage: "photo.on.rectangle") { choosing = true }
             if !maker.week, !maker.hidden.isEmpty { Button("Show hidden photos again", systemImage: "eye") { maker.showHidden() } }
         } label: { round("ellipsis") }
-        .disabled(busy).accessibilityLabel("More")
+        // What the camera just took is what this page is about.
+        .disabled(busy || !maker.shots.isEmpty).opacity(maker.shots.isEmpty ? 1 : 0).accessibilityHidden(!maker.shots.isEmpty).accessibilityLabel("More")
     }
 
     /// While the video is being made there is nothing to play, so it is only a note then.

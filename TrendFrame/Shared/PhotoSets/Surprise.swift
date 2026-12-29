@@ -99,8 +99,9 @@ enum Surprise {
         return ids.filter(best.contains)
     }
 
-    /// Calm styles that suit these photos.
+    /// Calm styles that suit these photos. In the longer ones, one or two shots from the camera would come back too often.
     static func styles(_ count: Int, people: Bool = false, oneDay: Bool = false, wide: Bool = false) -> [PhotoSet] {
+        if count < 3 { return [.storyText, .photoWords].filter { !wide || $0.suitsWide } }
         let calm: [PhotoSet] = count >= 6 ? [.recap, .filmCuts, .photoDump] : [.storyText, .recap, .filmCuts]
         return (calm + (people ? [.peopleFirst] : []) + (oneDay ? [.oneDay] : [])).filter { !wide || $0.suitsWide }
     }

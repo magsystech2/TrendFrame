@@ -48,7 +48,7 @@ struct Wordmark: View {
             .font(.custom("BodoniSvtyTwoITCTT-Book", fixedSize: min(size, 52)))
             .foregroundStyle(Color.ink)
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.5)
             .padding(.bottom, 3)
             .overlay(alignment: .bottom) { Rectangle().fill(Color.brass).frame(height: 1) }
             .accessibilityAddTraits(.isHeader)

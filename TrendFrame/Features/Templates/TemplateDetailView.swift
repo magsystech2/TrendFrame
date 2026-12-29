@@ -14,6 +14,8 @@ struct TemplateDetailView: View {
     @Binding var look: LookID
     /// Photos chosen on the full-screen page before this one opened.
     var picked: PhotosPickerItem?
+    /// Taken with the camera on the page before this one.
+    var shot: Shot?
 
     @Environment(AppModel.self) private var app
     /// Handed on to the generation flow's Result screen, which edits through it.
@@ -151,6 +153,7 @@ struct TemplateDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if let picked, !hasLoadedPicked { hasLoadedPicked = true; pickerItem = picked }
+            if let shot, !hasLoadedPicked { hasLoadedPicked = true; use(shot) }
             if isLocked, !hasSeenLockedHint {
                 showLockedHint = true
                 hasSeenLockedHint = true
@@ -179,8 +182,7 @@ struct TemplateDetailView: View {
             if !Task.isCancelled { previewHeadline = headline }
         }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPage { image in chooseOwnPhoto(image) }
-                .ignoresSafeArea()
+            CameraView { $0.first.map(use) }.environment(app)
         }
         .fullScreenCover(item: $generationJob, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, finish: job.finish, photoInfo: job.photoInfo, music: job.music)
@@ -408,7 +410,7 @@ struct TemplateDetailView: View {
 
     private var footerHint: String {
         if canFrame { return "We crop your photo to 9:16. Drag the preview to reposition it, pinch to zoom." }
-        return CameraPicker.isAvailable
+        return CameraBase.isAvailable
             ? "We crop your photo to 9:16 automatically."
             : "Camera isn't available here (e.g. in the Simulator). Use Library or Sample."
     }
@@ -518,7 +520,7 @@ struct TemplateDetailView: View {
     private var sourceButtons: some View {
         HStack(spacing: 10) {
             sourceButton("Library", systemImage: "photo.on.rectangle.angled", prominent: true) { showLibrary = true }
-            sourceButton("Camera", systemImage: "camera.fill", enabled: CameraPicker.isAvailable) { showCamera = true }
+            sourceButton("Camera", systemImage: "camera.fill", enabled: CameraBase.isAvailable) { showCamera = true }
             sourceButton("Sample", systemImage: "sparkles") { useSample() }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -531,24 +533,7 @@ struct TemplateDetailView: View {
         enabled: Bool = true,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: systemImage)
-                    .font(.body.weight(.semibold))
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity)
-            .foregroundStyle(prominent ? Color.onBrand : Color.primary)
-            .background(
-                prominent ? Color.brandFill : Color.lift,
-                in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-        }
+        Button(action: action) { SourceLabel(title: title, systemImage: systemImage, prominent: prominent) }
         .buttonStyle(PressableButtonStyle())
         .disabled(!enabled || isLoadingPhoto)
         .opacity(enabled ? 1 : 0.4)
@@ -560,7 +545,7 @@ struct TemplateDetailView: View {
             Button { showLibrary = true } label: {
                 Label("Photo Library", systemImage: "photo.on.rectangle.angled")
             }
-            if CameraPicker.isAvailable {
+            if CameraBase.isAvailable {
                 Button { showCamera = true } label: {
                     Label("Take Photo", systemImage: "camera")
                 }
@@ -633,7 +618,8 @@ struct TemplateDetailView: View {
     }
 
     /// Camera photos arrive at once and replace any library load still in flight.
-    private func chooseOwnPhoto(_ image: UIImage) {
+    private func use(_ shot: Shot) {
+        guard case .photo(let data) = shot.kind, let image = UIImage(data: data) else { return }
         photoRequest = UUID()
         report = nil
         isLoadingPhoto = false
@@ -722,4 +708,27 @@ struct GenerationJob: Identifiable {
     }
     .environment(AppModel())
     .environment(FinishCoordinator())
+}
+
+/// Library, Camera or Sample: a symbol over its name, three in a row.
+struct SourceLabel: View {
+    let title: String
+    let systemImage: String
+    var prominent = false
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Image(systemName: systemImage)
+                .font(.body.weight(.semibold))
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity)
+        .foregroundStyle(prominent ? Color.onBrand : Color.primary)
+        .background(prominent ? Color.brandFill : Color.lift, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+    }
 }

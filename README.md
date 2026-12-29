@@ -50,7 +50,8 @@ xcrun simctl launch booted com.magsystech2.trendframe
 | Reset the daily count | Settings → Developer → *Reset today's free videos* (Debug builds) |
 | Onboarding again | Settings → Replay Intro |
 
-The Camera button is enabled only when iOS reports a camera, so it is dimmed in Simulators that have none.
+Simulators have no camera, so the camera page says "No camera found" there. To try it anyway, put `back.jpg`, `front.jpg` and
+`clip1.mov` to `clip3.mov` in the app's Documents folder and start a Debug build with `-camera.demo YES`.
 
 ## How it works
 
@@ -59,7 +60,8 @@ TrendFrame/
 ├─ App/                      Entry point, tab shell, AppModel (entitlements, quota, prefs)
 ├─ Features/
 │  ├─ Onboarding/            2-step intro
-│  ├─ Templates/             Gallery, cards, detail + photo picking, camera wrapper
+│  ├─ Templates/             Gallery, cards, detail + photo picking
+│  ├─ Camera/                Photos and clips, front and back at once, timer, grid, zoom, settings
 │  ├─ Generation/            Service protocol + mock, view model, progress + result screens
 │  ├─ History/               SwiftData-backed grid + clip detail
 │  ├─ Paywall/               Simulated Pro purchase (weekly / monthly / yearly)
@@ -204,7 +206,7 @@ build yourself, use the `xcodebuild` command above; it must finish with 0 errors
   frame on the processor took an iPhone 15 Pro Max about 0.4 s, from a screen recording. On its GPU it isn't timed yet.
 - iOS 17 and iOS 18 at runtime (only the iOS 27.3 Simulator was installed; older versions were checked at compile
   time only).
-- Taking a photo with the camera.
+- The real cameras, their light and their sound. The Simulator has none; the camera page was tried with stand-in pictures.
 - Dynamic Type at runtime, including the Acknowledgements screen.
 - VoiceOver.
 

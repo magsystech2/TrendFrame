@@ -39,6 +39,11 @@ struct PhotoSetView: View {
     @State private var note: String?
     /// Chosen on the page before this one, to add as it opens.
     @State private var waiting: [PhotosPickerItem]
+    @State private var taken: [Shot]
+    @State private var isFilming = false
+    /// Choosing more, to go with the ones already here.
+    @State private var isAdding = false
+    @State private var more: [PhotosPickerItem] = []
     /// The name Surprise gave it, until the photos are replaced.
     @State private var title: String?
     @State private var isCopying = false
@@ -64,7 +69,7 @@ struct PhotoSetView: View {
                    isActive: scenePhase == .active && job == nil && loading == nil && fixing == nil)
     }
 
-    init(set: PhotoSet, picks: [PhotosPickerItem] = [], items: [PhotoSetItem] = [], texts: [String]? = nil, wide: Bool = false, title: String? = nil) {
+    init(set: PhotoSet, picks: [PhotosPickerItem] = [], shots: [Shot] = [], items: [PhotoSetItem] = [], texts: [String]? = nil, wide: Bool = false, title: String? = nil) {
         self.set = set
         _title = State(initialValue: title)
         let words = texts ?? set.lines.map(\.text)
@@ -72,10 +77,13 @@ struct PhotoSetView: View {
         _stamped = State(initialValue: Array(words.dropFirst()))
         _items = State(initialValue: items)
         _waiting = State(initialValue: picks)
+        _taken = State(initialValue: shots)
         _wide = State(initialValue: wide && set.suitsWide)
     }
 
     private var spots: Int { self.set.room(texts) }
+    /// A few more than it uses, so "Pick for me" has a choice.
+    private var limit: Int { self.set.most == 1 ? 1 : self.set.most + 3 }
     private var hasSound: Bool { song != nil || sound && hasClips }
     private var hasClips: Bool { items.prefix(spots).contains { $0.clip != nil } }
 
@@ -124,8 +132,16 @@ struct PhotoSetView: View {
         .onChange(of: picks) { _, now in if !now.isEmpty { load(now) } }
         .onChange(of: items.map(\.id)) { if loading == nil { stamp() } }
         .task(id: previewKey) { await makePreview() }
-        .onAppear { if !waiting.isEmpty { load(waiting); waiting = [] } }
-        .onDisappear { if job == nil { loading?.cancel(); fix?.cancel(); drop() } }
+        .onChange(of: more) { _, now in if !now.isEmpty { load(now, adding: true); more = [] } }
+        .onAppear {
+            if !waiting.isEmpty { load(waiting); waiting = [] }
+            if !taken.isEmpty { load(taken); taken = [] }
+        }
+        .onDisappear { if job == nil, !isFilming { loading?.cancel(); fix?.cancel(); drop() } }
+        .photosPicker(isPresented: $isAdding, selection: $more, maxSelectionCount: max(1, limit - items.count), selectionBehavior: .ordered, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
+        .fullScreenCover(isPresented: $isFilming) {
+            CameraView(most: items.isEmpty ? set.most : max(1, limit - items.count), seconds: set.longest(texts)) { load($0, adding: true) }.environment(app)
+        }
         .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, set: job.set)
                 .environment(app)
@@ -234,7 +250,12 @@ struct PhotoSetView: View {
 
     private var photosCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(items.contains { $0.clip != nil } ? "Your photos and clips" : "Your photos").font(.display(.title3)).accessibilityAddTraits(.isHeader)
+            let title = Text(items.contains { $0.clip != nil } ? "Your photos and clips" : "Your photos").font(.display(.title3)).accessibilityAddTraits(.isHeader)
+            // Beside the title and not after the last photo, where it would be out of sight.
+            ViewThatFits(in: .horizontal) {
+                HStack { title; Spacer(minLength: 8); addMenu }
+                VStack(alignment: .leading, spacing: 8) { title; addMenu }
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -281,6 +302,24 @@ struct PhotoSetView: View {
             Text(hint).font(.footnote).foregroundStyle(Color.muted)
         }
         .cardSurface()
+    }
+
+    private var addMenu: some View {
+        Menu {
+            if CameraBase.isAvailable { Button("Camera", systemImage: "camera") { film() } }
+            Button("Photos and clips", systemImage: "photo.on.rectangle.angled") { isAdding = true }
+        } label: {
+            Label("Add", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                .padding(.horizontal, 14).frame(minHeight: 44).background(Color.lift, in: .rect(cornerRadius: Radius.control)).contentShape(.rect(cornerRadius: Radius.control))
+        }
+        .disabled(loading != nil || fixing != nil || items.count >= limit).opacity(items.count < limit ? 1 : 0.4)
+        .accessibilityLabel("Add photos or clips")
+    }
+
+    private func film() {
+        // The camera needs the sound for itself.
+        isHeard = false
+        isFilming = true
     }
 
     private var hint: String {
@@ -333,8 +372,8 @@ struct PhotoSetView: View {
         }
     }
 
-    private func load(_ picks: [PhotosPickerItem]) {
-        fill { add in
+    private func load(_ picks: [PhotosPickerItem], adding: Bool = false) {
+        fill(adding: adding) { add in
             for pick in picks {
                 guard !Task.isCancelled else { return }
                 do { add(.success(try await PhotoSetItem.load(pick))) } catch { add(.failure(error)) }
@@ -343,15 +382,25 @@ struct PhotoSetView: View {
         self.picks = []
     }
 
+    private func load(_ shots: [Shot], adding: Bool = false) {
+        fill(adding: adding) { add in
+            for shot in shots {
+                guard !Task.isCancelled else { return }
+                do { add(.success(try await PhotoSetItem.load(shot))) } catch { add(.failure(error)) }
+            }
+        }
+    }
+
     private func useSamples() {
         let count = spots
         fill { add in for item in await PhotoSetItem.samples(count) { add(.success(item)) } }
     }
 
-    private func fill(_ work: @escaping @MainActor (@MainActor (Result<PhotoSetItem, any Error>) -> Void) async -> Void) {
+    private func fill(adding: Bool = false, _ work: @escaping @MainActor (@MainActor (Result<PhotoSetItem, any Error>) -> Void) async -> Void) {
         loading?.cancel()
         fix?.cancel()
-        (items, report, previousOrder, title) = ([], nil, nil, nil)
+        (items, report, previousOrder) = (adding ? items : [], nil, nil)
+        if items.isEmpty { title = nil }
         loading = Task { @MainActor in
             var missing = 0, why: (any Error)?
             await work { item in
@@ -420,16 +469,17 @@ struct PhotoSetView: View {
         // Large text gets a line per button.
         let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
         return VStack(spacing: 8) {
-            row {
-                if items.isEmpty, loading == nil {
-                    picker {
-                        Label(set.most == 1 ? "Photo or clip" : "Photos and clips", systemImage: "photo.badge.plus")
-                            .font(.headline).foregroundStyle(Color.onBrand)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(Color.brandFill, in: .rect(cornerRadius: Radius.control))
-                    }
-                    Button(action: useSamples) { quiet("Sample", "sparkles") }.buttonStyle(PressableButtonStyle())
-                } else {
+            if items.isEmpty, loading == nil {
+                HStack(spacing: 10) {
+                    picker { SourceLabel(title: "Library", systemImage: "photo.on.rectangle.angled", prominent: true) }
+                        .accessibilityLabel(set.most == 1 ? "Choose a photo or clip" : "Choose photos and clips")
+                    Button(action: film) { SourceLabel(title: "Camera", systemImage: "camera.fill") }.buttonStyle(PressableButtonStyle())
+                        .disabled(!CameraBase.isAvailable).opacity(CameraBase.isAvailable ? 1 : 0.4)
+                    Button(action: useSamples) { SourceLabel(title: "Sample", systemImage: "sparkles") }.buttonStyle(PressableButtonStyle())
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                row {
                     picker { quiet("Change", "photo.on.rectangle.angled") }.disabled(loading != nil)
                     PrimaryButton(title: loading == nil ? "Make video" : "Adding…", systemImage: loading == nil ? "wand.and.stars" : nil,
                                   isLoading: loading != nil || isStarting) { make() }
@@ -448,7 +498,7 @@ struct PhotoSetView: View {
     }
 
     private func picker(@ViewBuilder _ label: () -> some View) -> some View {
-        PhotosPicker(selection: $picks, maxSelectionCount: set.most == 1 ? 1 : set.most + 3, selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
+        PhotosPicker(selection: $picks, maxSelectionCount: limit, selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
                      preferredItemEncoding: .current, label: label)
             .buttonStyle(PressableButtonStyle())
     }

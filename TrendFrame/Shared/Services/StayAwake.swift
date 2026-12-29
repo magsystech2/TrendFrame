@@ -4,7 +4,7 @@ import UIKit
 /// the background, which stops the render and starts it over.
 @MainActor
 enum StayAwake {
-    enum Reason { case generation, finish }
+    enum Reason { case generation, finish, camera }
     private static var reasons: Set<Reason> = []
 
     static func set(_ on: Bool, for reason: Reason) {
