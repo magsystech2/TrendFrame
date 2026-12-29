@@ -50,8 +50,9 @@ xcrun simctl launch booted com.magsystech2.trendframe
 | Reset the daily count | Settings → Developer → *Reset today's free videos* (Debug builds) |
 | Onboarding again | Settings → Replay Intro |
 
-Simulators have no camera, so the camera page says "No camera found" there. To try it anyway, put `back.jpg`, `front.jpg` and
-`clip1.mov` to `clip3.mov` in the app's Documents folder and start a Debug build with `-camera.demo YES`.
+Simulators have no camera, so TrendFrame leaves its camera buttons out there, or dims them. To try the camera page anyway,
+put `back.jpg`, `front.jpg` and `clip1.mov` to `clip3.mov` in the app's Documents folder and start a Debug build with
+`-camera.demo YES`.
 
 ## How it works
 

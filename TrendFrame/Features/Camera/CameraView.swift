@@ -102,7 +102,7 @@ struct CameraView: View {
             }
         }
         .environment(\.colorScheme, .dark).preferredColorScheme(.dark)
-        .statusBarHidden(light && isFront)
+        .statusBarHidden() // the clock was hard to read over a bright picture
         .task { await start() }
         .onAppear { TunePlayer.shared.stop(); StayAwake.set(true, for: .camera) }
         .onDisappear {
@@ -278,18 +278,31 @@ struct CameraView: View {
             Spacer(minLength: 0)
             if phase == .counting { Text("\(countdown)").font(.system(size: 96, weight: .bold)).foregroundStyle(.white).shadow(radius: 8) }
             Spacer(minLength: 0)
-            if lens.steps.count > 1 { zoomSteps.padding(.bottom, 10) }
-            middle.frame(height: 44)
-            Text(hint).font(.caption.weight(.semibold)).foregroundStyle(.white).shadow(color: .black.opacity(0.7), radius: 3).frame(height: gap)
+            if lens.steps.count > 1 { zoomSteps.padding(.bottom, 10).frame(maxWidth: .infinity, alignment: rows) }
+            middle.frame(height: 44).frame(maxWidth: .infinity, alignment: rows)
+            Text(hint).font(.caption.weight(.semibold)).foregroundStyle(.white).shadow(color: .black.opacity(0.7), radius: 3).frame(height: gap).frame(maxWidth: .infinity, alignment: rows)
             bottom
         }
+        .animation(reduceMotion ? nil : .snappy, value: rows)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { screen = $0 }
         .padding(.horizontal, 16)
+        .padding(.top, headroom)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
     /// Room above the shutter, so that Photo and Video sit wholly inside the picture on a tall iPhone too.
     private var gap: Double { max(30, screen.maxY - 92 - (screen.width + 32) * 16 / 9 + 10) }
+
+    /// An iPhone with a Home button keeps no edge free at the top once the clock is gone.
+    private var headroom: Double { screen.width > 0 && screen.minY < 20 ? 10 : 0 }
+
+    /// The zoom and what's below it step aside too, when the small picture comes under them.
+    private var rows: Alignment {
+        guard duo != nil, screen.width > 0 else { return .center }
+        let width = screen.width + 32, place = inset.rect(in: CGSize(width: width, height: width * 16 / 9)), end = screen.maxY - 76 - gap
+        guard place.minY - 22 < end, place.maxY + 22 > end - 98, abs(place.midX - width / 2) < place.width / 2 + 14 + 93 else { return .center }
+        return place.midX > width / 2 ? .leading : .trailing
+    }
 
     /// The tools step aside when the small picture comes under them.
     private var railOnLeft: Bool {
@@ -487,7 +500,7 @@ struct CameraView: View {
                 PrimaryButton(title: shot.isClip ? "Use clip" : "Use photo") { finish() }
             }
         }
-        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
+        .padding(.horizontal, 16).padding(.top, 4 + headroom).padding(.bottom, 8)
         .background(Color.black.ignoresSafeArea())
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
@@ -650,7 +663,8 @@ struct CameraView: View {
             Text(phase == .off ? "Allow Camera for TrendFrame in Settings, or choose a photo instead." : "TrendFrame can't use a camera on this device. You can choose a photo instead.").foregroundStyle(Color.muted)
         } actions: {
             if phase == .off {
-                PrimaryButton(title: "Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                Button { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } } label: { Text("Open Settings").foregroundStyle(Color.onBrand) }
+                    .buttonStyle(.borderedProminent).tint(Color.brandFill).buttonBorderShape(.roundedRectangle(radius: Radius.control)).controlSize(.large)
             }
             Button { dismiss() } label: { Text("Close").frame(minWidth: 88, minHeight: 44).contentShape(Rectangle()) }
         }
