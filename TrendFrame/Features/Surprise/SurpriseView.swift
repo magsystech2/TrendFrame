@@ -65,7 +65,8 @@ struct SurpriseView: View {
             .environment(app)
         }
         .sheet(isPresented: $showPaywall) { PaywallView().environment(app) }
-        .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
+        // The gallery says when this page has closed too: nothing may come up over it.
+        .fullScreenCover(item: $job) { job in
             GenerationFlowView(template: job.template, photo: job.photo, set: job.set).environment(app).environment(finishCoordinator)
         }
         .popup { $0.alert("Don't show these photos again?", isPresented: $hiding) {

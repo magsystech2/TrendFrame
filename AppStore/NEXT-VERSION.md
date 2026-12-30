@@ -22,6 +22,8 @@ For the App Store page, once 1.0 is out and this version is ready.
 
 Before sending it:
 
+- [ ] In App Store Connect, add an introductory offer to the monthly plan: pay as you go, 1 month, $0.69 (85% off $4.99), in every country where it is sold. Until then the app never shows the first-month offer. An account that used the 3 free days of weekly can't get it, and the other way round
+- [ ] On an iPhone with a sandbox account, save a video and close it: the offer comes up. Buy it: Apple's sheet should say $0.69 for the first month, then $4.99
 - [ ] Merge this version into `main`, so the app finds `catalog/v2/templates.json` there. Without it the app works, but templates can't change without an update
 - [x] On an iPhone, take a photo and film a clip of a few seconds with both cameras, make videos from them and listen to the clip's sound. Tried on an iPhone on December 29: it works
 - [ ] On an iPhone 17 or later, take a selfie photo and film a selfie clip: both should be upright. That selfie camera sits differently, and none has been tried yet

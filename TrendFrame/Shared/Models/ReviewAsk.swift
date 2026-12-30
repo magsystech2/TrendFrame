@@ -1,6 +1,6 @@
 import Foundation
 
-/// When to ask for an App Store review: once a few videos have saved well, seldom, and never soon
+/// When to ask for an App Store review: once a few videos were saved or shared, seldom, and never soon
 /// after something went wrong. It only remembers what it needs for that, on the device.
 struct ReviewAsk: Codable, Equatable {
     /// Different clips, so saving one again and again counts once.

@@ -29,6 +29,8 @@ struct ClipThumbnail: View {
 struct ShareRow: View {
     let url: URL
     let title: String
+    /// The clip the file belongs to, as for `SaveToPhotosButton`.
+    let clipID: UUID
     /// Shown at the top of the share sheet; without it iOS shows a generic file icon.
     var thumbnailURL: URL?
 
@@ -117,7 +119,7 @@ struct ShareRow: View {
             defer { opening = nil }
             do {
                 let id = try await PhotoSaver.shared.saveOnce(url)
-                if await !target.open(assetID: id) { notice = .failed(target) }
+                if await target.open(assetID: id) { ReviewPrompt.shared.savedWell(clipID) } else { notice = .failed(target) }
             } catch PhotoSaver.Problem.denied, PhotoSaver.Problem.restricted {
                 notice = .denied
             } catch {

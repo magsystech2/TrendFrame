@@ -30,8 +30,9 @@ final class PurchaseStore {
 
     private(set) var loadState: LoadState = .idle
     private(set) var products: [SubscriptionPlan: Product] = [:]
-    /// Plans whose introductory offer (the free trial) this Apple Account can still use.
-    private var trialEligible: Set<SubscriptionPlan> = []
+    /// Plans whose introductory offer (free days, or a first month for less) this Apple Account can still use.
+    /// It can use one of them: after the free days there is no cheaper first month, and the other way round.
+    private var offerEligible: Set<SubscriptionPlan> = []
 
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private var updatesTask: Task<Void, Never>?
@@ -70,16 +71,16 @@ final class PurchaseStore {
                     map[plan] = product
                 }
             }
-            let eligible = await Self.trialEligible(in: map)
+            let eligible = await Self.offerEligible(in: map)
             products = map
-            trialEligible = eligible
+            offerEligible = eligible
             loadState = map.isEmpty ? .failed : .loaded
         } catch {
             loadState = .failed
         }
     }
 
-    private static func trialEligible(in products: [SubscriptionPlan: Product]) async -> Set<SubscriptionPlan> {
+    private static func offerEligible(in products: [SubscriptionPlan: Product]) async -> Set<SubscriptionPlan> {
         var eligible: Set<SubscriptionPlan> = []
         for (plan, product) in products {
             if await product.subscription?.isEligibleForIntroOffer ?? false { eligible.insert(plan) }
@@ -128,7 +129,7 @@ final class PurchaseStore {
     /// Free days before the first charge, only while this Apple Account can still use the offer.
     func trialDays(for plan: SubscriptionPlan) -> Int? {
         guard let product = products[plan] else { return Self.showsPlannedOffers ? plan.trialDays : nil }
-        guard trialEligible.contains(plan),
+        guard offerEligible.contains(plan),
               let offer = product.subscription?.introductoryOffer,
               offer.paymentMode == .freeTrial
         else { return nil }
@@ -141,6 +142,17 @@ final class PurchaseStore {
         @unknown default: unitDays = 1
         }
         return unitDays * offer.period.value * offer.periodCount
+    }
+
+    /// The first month for less, only while this Apple Account can still use that offer.
+    func firstMonth(of plan: SubscriptionPlan) -> FirstMonth? {
+        guard let product = products[plan] else { return Self.showsPlannedOffers ? plan.firstMonth : nil }
+        guard offerEligible.contains(plan),
+              let offer = product.subscription?.introductoryOffer,
+              offer.paymentMode != .freeTrial,
+              offer.period.unit == .month, offer.period.value * offer.periodCount == 1
+        else { return nil }
+        return FirstMonth(price: offer.displayPrice, amount: offer.price, then: product.displayPrice, full: product.price)
     }
 
     /// Yearly vs paying monthly for 12 months.
@@ -158,7 +170,7 @@ final class PurchaseStore {
             guard let days = trialDays(for: plan) else { return nil }
             return days == 1 ? "1 DAY FREE" : "\(days) DAYS FREE"
         case .monthly:
-            return nil
+            return firstMonth(of: plan).map { "\($0.percent)% OFF 1ST MONTH" }
         case .yearly:
             guard products[plan] != nil || Self.showsPlannedOffers else { return "BEST VALUE" }
             return "BEST VALUE · SAVE \(yearlySavingsPercent)%"
@@ -168,12 +180,15 @@ final class PurchaseStore {
     /// The line under the plan's name in the picker.
     func rowSubtitle(for plan: SubscriptionPlan) -> String {
         if let days = trialDays(for: plan) { return "\(days)-day free trial" }
+        if let month = firstMonth(of: plan) { return "First month \(month.price)" }
         return perWeekLabel(for: plan)
     }
 
-    /// The main button: starts the trial when there is one, so the offer is never a surprise.
-    func ctaTitle(for plan: SubscriptionPlan) -> String {
+    /// The main button: starts the trial or the cheaper first month when there is one, so the offer is never a surprise.
+    /// A page that is about the first month keeps showing the one it opened with.
+    func ctaTitle(for plan: SubscriptionPlan, _ month: FirstMonth? = nil) -> String {
         if let days = trialDays(for: plan) { return "Start \(days)-day free trial" }
+        if let month = month ?? firstMonth(of: plan) { return "Get your first month for \(month.price)" }
         return "Continue with \(plan.title)"
     }
 
@@ -185,6 +200,7 @@ final class PurchaseStore {
         if let days = trialDays(for: plan) {
             return "\(days) \(days == 1 ? "day" : "days") free, then \(renewal)"
         }
+        if let month = firstMonth(of: plan) { return "\(month.price) for the first month, then \(renewal)" }
         return renewal
     }
 
@@ -269,7 +285,7 @@ final class PurchaseStore {
             active = true
         }
         app?.setSubscription(active: active)
-        // A trial can be used up while the app stays open, so the offer is checked again too.
-        trialEligible = await Self.trialEligible(in: products)
+        // An offer can be used up while the app stays open, so that is checked again too.
+        offerEligible = await Self.offerEligible(in: products)
     }
 }

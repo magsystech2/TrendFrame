@@ -12,6 +12,7 @@ struct PhotoSetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.isInCover) private var isInCover
 
     @State private var texts: [String]
     /// The words under each photo of One day, as last written by the app.
@@ -150,7 +151,7 @@ struct PhotoSetView: View {
         .fullScreenCover(isPresented: $isFilming) {
             CameraView(most: items.isEmpty ? set.most : max(1, limit - items.count), seconds: set.longest(texts, beat: beat)) { load($0, adding: true) }.environment(app)
         }
-        .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
+        .fullScreenCover(item: $job, onDismiss: { if !isInCover { ReviewPrompt.shared.finishedPageClosed() } }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, set: job.set)
                 .environment(app)
                 .environment(finishCoordinator)

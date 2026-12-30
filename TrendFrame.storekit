@@ -57,6 +57,13 @@
           "familyShareable" : false,
           "groupNumber" : 2,
           "internalID" : "6740000002",
+          "introductoryOffer" : {
+            "displayPrice" : "0.69",
+            "internalID" : "5B8E6C2A-0000-4000-8000-000000000002",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "payAsYouGo",
+            "subscriptionPeriod" : "P1M"
+          },
           "localizations" : [
             {
               "description" : "Unlimited videos, 4K, no watermark and every template.",

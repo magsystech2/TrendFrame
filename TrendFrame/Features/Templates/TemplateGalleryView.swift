@@ -194,8 +194,8 @@ struct TemplateGalleryView: View {
                 own = SurpriseMaker(shots: shots)
                 (shots, opened) = ([], .own)
             }) { CameraView(most: 10, seconds: 3) { shots = $0 }.environment(app) }
-            .fullScreenCover(item: $opened, onDismiss: { weekly.close(); own?.close(); own = nil; if wasSurprise { wasSurprise = false; surprise.close() }; Task { await weekly.peek() } }) { which in
-                SurpriseView(maker: which == .week ? weekly : which == .own ? own ?? surprise : surprise, around: scheme).environment(app).environment(finishCoordinator)
+            .fullScreenCover(item: $opened, onDismiss: { ReviewPrompt.shared.finishedPageClosed(); weekly.close(); own?.close(); own = nil; if wasSurprise { wasSurprise = false; surprise.close() }; Task { await weekly.peek() } }) { which in
+                SurpriseView(maker: which == .week ? weekly : which == .own ? own ?? surprise : surprise, around: scheme).environment(app).environment(finishCoordinator).environment(\.isInCover, true)
             }
             .onChange(of: hero?.id, initial: true) { _, id in
                 heroID = id
