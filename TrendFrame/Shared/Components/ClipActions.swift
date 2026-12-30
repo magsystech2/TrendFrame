@@ -152,6 +152,8 @@ struct ShareRow: View {
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(Color.muted)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .frame(maxWidth: .infinity)
     }

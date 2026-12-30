@@ -337,8 +337,11 @@ struct PhotoSetView: View {
     }
 
     private var hint: String {
-        var text = items.contains { $0.clip == nil } ? "Tap a photo to restore it, change its look or move it." : "Tap one to move or remove it."
-        if items.count < spots, loading == nil { text = "\(items.count) of \(spots) chosen. They repeat to fill the rest. " + text }
+        let isPhoto = items.isEmpty || items.contains { $0.clip == nil }, isAlone = (loading == nil ? items.count : expected) == 1
+        var text = isPhoto ? "Tap a photo to restore it, change its look or move it." : "Tap one to move or remove it."
+        // One alone has nowhere to move to.
+        if isAlone { text = isPhoto ? "Tap the photo to restore it or change its look." : "Tap the clip to remove it." }
+        if items.count < spots, loading == nil { text = "\(items.count) of \(spots) chosen. \(isAlone ? "It repeats" : "They repeat") to fill the rest. " + text }
         if items.count > spots { text = spots == 1 ? "Only the first one is used. " + text : "Only the first \(spots) fit. " + text }
         if set == .oneDay { text += " They start in the order they were taken." }
         if set == .beforeAfter { text += " The older one goes first." }

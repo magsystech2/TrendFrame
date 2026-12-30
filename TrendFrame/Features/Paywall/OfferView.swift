@@ -47,7 +47,7 @@ struct OfferView: View {
         // Pro can also arrive from an approval or another device while this is open. When the page with all
         // plans is on top, it says when.
         .onChange(of: app.isPro) { _, isPro in
-            if isPro && !flow.isBuying && !showPlans { dismiss() }
+            if isPro && !flow.isBusy && !showPlans { dismiss() }
         }
     }
 
@@ -95,7 +95,7 @@ struct OfferView: View {
 
     private var prices: some View {
         VStack(spacing: 0) {
-            price("Today", "First month of Pro", month.price)
+            price("Today", "First month of TrendFrame Pro", month.price)
             Rectangle().fill(Color.hairline).frame(height: 0.75)
             price("From \(renewal.formatted(.dateTime.month(.abbreviated).day()))", "Every month until you cancel", month.then)
         }
@@ -130,7 +130,7 @@ struct OfferView: View {
             ) {
                 Task { if await flow.buy(.monthly) { dismiss() } }
             }
-            .disabled(flow.didBuy)
+            .disabled(flow.didBuy || flow.isRestoring)
             Text(note)
                 .font(.caption2)
                 .foregroundStyle(Color.muted)
@@ -144,7 +144,7 @@ struct OfferView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
                 .disabled(flow.isBuying || flow.didBuy)
-            ProLinks(title: "All plans", isDisabled: flow.isBuying || flow.didBuy) { showPlans = true }
+            ProLinks(flow: flow, allPlans: { showPlans = true }) { dismiss() }
         }
     }
 

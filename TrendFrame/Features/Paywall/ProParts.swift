@@ -11,7 +11,7 @@ struct ProFeature: Identifiable {
         ProFeature(symbol: "infinity", title: "Unlimited videos", detail: "No more 3-a-day limit"),
         ProFeature(symbol: "4k.tv", title: "4K export", detail: "Crisp on every screen"),
         ProFeature(symbol: "drop.halffull", title: "No watermark", detail: "Your content, clean"),
-        ProFeature(symbol: "lock.open.fill", title: "Every template", detail: "Unlock all, plus early access"),
+        ProFeature(symbol: "lock.open.fill", title: "Every template", detail: "Nothing is locked"),
         ProFeature(symbol: "checkmark.seal", title: "Cancel anytime", detail: "No commitment"),
     ]
 }
@@ -49,22 +49,44 @@ struct ProFeatureGrid: View {
     }
 }
 
-/// The small links under a purchase button: one action, then the terms and the privacy policy.
+/// The small links under a purchase button: the other plans, what was bought before, the terms and the privacy policy.
 struct ProLinks: View {
-    let title: String
-    var isDisabled = false
-    let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+    let flow: PurchaseFlow
+    /// Set on a page that shows a single plan.
+    var allPlans: (() -> Void)?
+    /// Pro is back on.
+    let onRestored: () -> Void
 
     var body: some View {
-        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
-        row {
-            Button(action: action) { label(title) }.buttonStyle(.plain).disabled(isDisabled)
-            Link(destination: AppLinks.terms) { label("Terms") }
-            Link(destination: AppLinks.privacy) { label("Privacy") }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) { actions; documents }
+            // Larger text, or an iPhone SE: two short rows instead of names cut in half.
+            VStack(spacing: 0) {
+                HStack(spacing: 4) { actions }
+                HStack(spacing: 4) { documents }
+            }
+            VStack(spacing: 4) { actions; documents }
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(Color.muted)
+    }
+
+    @ViewBuilder private var actions: some View {
+        Group {
+            if let allPlans { Button(action: allPlans) { label("All plans") } }
+            Button { Task { if await flow.restore() { onRestored() } } } label: {
+                // The shorter word keeps the place of the longer one, so the rows below stay put.
+                label("Restore Purchases").opacity(flow.isRestoring ? 0 : 1).overlay { if flow.isRestoring { Text("Restoring…") } }
+            }
+            .accessibilityLabel(flow.isRestoring ? "Restoring" : "Restore Purchases")
+        }
+        .buttonStyle(.plain)
+        .disabled(flow.isBusy || flow.didBuy)
+    }
+
+    @ViewBuilder private var documents: some View {
+        Link(destination: AppLinks.terms) { label("Terms") }
+        Link(destination: AppLinks.privacy) { label("Privacy") }
     }
 
     private func label(_ text: String) -> some View {

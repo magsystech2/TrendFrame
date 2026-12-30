@@ -67,12 +67,6 @@ The name and the subtitle stay as in 1.0.
 
 **TestFlight:** builds 6 (December 29, 2026) and 7 (December 30) of 1.1 are there, for testing only. Build 7 adds the first-month offer. Buying there is a test and costs nothing. The next build number is 8.
 
-**Small things for build 8:**
-
-- The first two cards in the template grid don't start on the same line when one has a longer description (`TemplateGalleryView`, grid items without `alignment: .top`)
-- The first-month offer says "Pro", not "TrendFrame Pro", and Restore Purchases is only behind "All plans"
-- VoiceOver still reads "Unlock all, plus early access", but no template is early access any more
-
 Before sending it:
 
 - [ ] Publish the new privacy policy (see above)

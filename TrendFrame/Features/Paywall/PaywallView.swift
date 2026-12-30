@@ -16,8 +16,6 @@ struct PaywallView: View {
     /// Yearly keeps the BEST VALUE tag at the top of the list.
     @State private var selected: SubscriptionPlan
     @State private var flow = PurchaseFlow()
-    @State private var isRestoring = false
-    @State private var restoreMessage: String?
     private let store = PurchaseStore.shared
     @Namespace private var selection
 
@@ -45,17 +43,9 @@ struct PaywallView: View {
         // A purchase in flight can't be abandoned by swiping the sheet away.
         .interactiveDismissDisabled(flow.isBuying)
         .reports(flow, haptics: app.hapticsEnabled)
-        .popup { $0.alert("Nothing to Restore", isPresented: Binding(
-            get: { restoreMessage != nil },
-            set: { if !$0 { restoreMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
-        } message: {
-            Text(restoreMessage ?? "")
-        } }
         // Pro can also arrive from an approval or another device while this is open.
         .onChange(of: app.isPro) { _, isPro in
-            if isPro && !flow.isBuying && !isRestoring { finish() }
+            if isPro && !flow.isBusy { finish() }
         }
         // Reload the plans if the first try failed (no connection at launch, for example).
         .task { if store.loadState != .loaded { await store.loadProducts() } }
@@ -185,7 +175,7 @@ struct PaywallView: View {
             ) {
                 Task { if await flow.buy(selected) { finish() } }
             }
-            .disabled(flow.didBuy || isRestoring || !store.canPurchase)
+            .disabled(flow.didBuy || flow.isRestoring || !store.canPurchase)
 
             if store.isLoadingPlans && !store.canPurchase {
                 ProgressView("Loading plans").font(.caption).frame(minHeight: 44)
@@ -207,7 +197,7 @@ struct PaywallView: View {
                 .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
 
-            ProLinks(title: isRestoring ? "Restoring…" : "Restore Purchases", isDisabled: flow.isBuying || isRestoring || flow.didBuy) { Task { await restore() } }
+            ProLinks(flow: flow) { finish() }
         }
     }
 
@@ -224,25 +214,6 @@ struct PaywallView: View {
 
     private func finish() {
         if let onPro { onPro() } else { dismiss() }
-    }
-
-    @MainActor
-    private func restore() async {
-        guard !isRestoring else { return }
-        isRestoring = true
-        defer { isRestoring = false }
-        do {
-            guard let isPro = try await store.restore() else { return }
-            if isPro {
-                finish()
-            } else {
-                restoreMessage = "No previous TrendFrame Pro purchase was found for this Apple Account."
-            }
-        } catch StoreKitError.userCancelled {
-            // They closed Apple's sign-in: nothing went wrong, so say nothing.
-        } catch {
-            flow.problem = PurchaseStore.message(for: error)
-        }
     }
 }
 

@@ -95,7 +95,8 @@ struct TemplateGalleryView: View {
     /// The shelf's cards widen with the text, so their names stay whole.
     @ScaledMetric(relativeTo: .headline) private var shelfWidth = 132.0
     /// Two columns cut the names short at the largest text sizes. There each template has the whole width, with a smaller picture.
-    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 16), count: textSize.isAccessibilitySize ? 1 : 2) }
+    /// Some cards have a line more of words. The pictures of a row start on one line anyway.
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: textSize.isAccessibilitySize ? 1 : 2) }
     private var pictureWidth: CGFloat? { textSize.isAccessibilitySize ? 220 : nil }
 
     /// The catalog can be replaced by a newer download while the app is open. Reading its
@@ -322,7 +323,8 @@ struct TemplateGalleryView: View {
             .padding(.horizontal, 12)
             .frame(minHeight: 32)
             .background(Color.lift, in: .rect(cornerRadius: 10))
-                .accessibilityLabel("TrendFrame Pro. Unlimited videos.")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("TrendFrame Pro. Unlimited videos.")
         } else {
             Button {
                 showPaywall = true

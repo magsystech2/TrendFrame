@@ -197,7 +197,7 @@ struct SurpriseView: View {
     private func side(_ title: String, _ symbol: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Label(title, systemImage: symbol).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 48).background(.white.opacity(0.14), in: .rect(cornerRadius: Radius.control)).contentShape(.rect(cornerRadius: Radius.control))
+                .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 48).background(.white.opacity(0.14), in: .rect(cornerRadius: Radius.control)).contentShape(.rect(cornerRadius: Radius.control))
         }
         .buttonStyle(PressableButtonStyle()).disabled(busy)
     }
@@ -292,9 +292,8 @@ private struct StylePicker: View {
                         grid {
                             tile(.quote)
                             ForEach(TemplateCatalog.all) { template in
-                                button(template.name, isNow: false) { one(template) } picture: {
+                                button(template.name, isNow: false, isLocked: template.requiresPro && !app.isPro) { one(template) } picture: {
                                     ArtworkCache.poster(for: template).resizable().scaledToFill()
-                                        .overlay(alignment: .topTrailing) { if template.requiresPro, !app.isPro { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.white).padding(6).background(.black.opacity(0.55), in: .circle).padding(6) } }
                                 }
                                 .accessibilityHint(template.requiresPro && !app.isPro ? "Pro only" : "")
                             }
@@ -316,12 +315,16 @@ private struct StylePicker: View {
         button(set.title, isNow: set == now) { if set != now { choose(set) } } picture: { if let cover = set.cover { Image(uiImage: cover).resizable().scaledToFill() } }
     }
 
-    private func button(_ title: String, isNow: Bool, _ act: @escaping () -> Void, @ViewBuilder picture: () -> some View) -> some View {
+    private func button(_ title: String, isNow: Bool, isLocked: Bool = false, _ act: @escaping () -> Void, @ViewBuilder picture: () -> some View) -> some View {
         Button { dismiss(); act() } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Color.black.aspectRatio(9 / 14, contentMode: .fit).overlay(content: picture).clipShape(.rect(cornerRadius: 12))
+                    // On the tile, not on the taller picture, which is cut at the top.
+                    .overlay(alignment: .topTrailing) {
+                        if isLocked { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.white).padding(6).background(.black.opacity(0.55), in: .circle).padding(6) }
+                    }
                     .overlay { if isNow { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.brass, lineWidth: 3) } }
-                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7)
             }
             .contentShape(.rect)
         }
