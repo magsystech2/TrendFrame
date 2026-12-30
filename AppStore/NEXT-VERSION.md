@@ -62,7 +62,7 @@ The name and the subtitle stay as in 1.0.
 > - Faces: found on the device, to help make videos: which photos and styles to use, framing, and keeping effects off faces. Nobody is recognized, and nothing about faces is shared or sent. The camera captures no depth or face map; 3D Photo can use the depth already in a Portrait photo. The privacy policy has a part about faces.
 > Smaller changes are in What's New.
 
-**Website, on the day 1.1 goes on sale:** publish the draft `trendframe-1.1`. It changes "21 motion templates" to "16 motion templates" "15 photo sets" to "16 photo sets", and "Your own music" to "14 tunes, or your own". Version 1.0 has 21, so not before. Leave its privacy policy out: the live one is newer.
+**Website, on the day 1.1 goes on sale:** publish the website branch `trendframe-on-sale`. TrendFrame leaves "In development" and gets its own part on the home page: App Store button, five of 1.1's store pictures, 16 motion templates, 16 photo sets, 14 tunes. Version 1.0 has other numbers, so not before.
 
 **Privacy policy:** the new text has been live since December 30, 2026, before 1.1 went to review. It covers the camera, the microphone, finding faces, saving to Photos, and backups. If one of these changes in the app, change the policy first.
 
