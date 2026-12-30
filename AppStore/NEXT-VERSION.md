@@ -1,6 +1,6 @@
 # TrendFrame 1.1: new templates, music and a camera
 
-Version 1.1 has been filled in at App Store Connect since December 30, 2026, as a draft: the texts and pictures below, the review notes and build 7. It has not been sent for review. Like 1.0, it goes on sale by itself once Apple approves it.
+Version 1.1 has been filled in at App Store Connect since December 30, 2026, as a draft: the texts and pictures below, the review notes and build 8. It has not been sent for review. Like 1.0, it goes on sale by itself once Apple approves it.
 
 The name and the subtitle stay as in 1.0.
 
@@ -65,7 +65,7 @@ The name and the subtitle stay as in 1.0.
 
 **Privacy policy, before 1.1 is sent for review:** the live one says the camera is used "only while you take a photo", and doesn't mention the microphone or that camera shots go to Photos. App Review reads it, so the draft's new text has to be live by then.
 
-**TestFlight:** builds 6 (December 29, 2026) and 7 (December 30) of 1.1 are there, for testing only. Build 7 adds the first-month offer. Buying there is a test and costs nothing. The next build number is 8.
+**TestFlight:** builds 6 (December 29, 2026), 7 and 8 (December 30) of 1.1 are there, for testing only. Build 7 adds the first-month offer. Build 8 puts Restore Purchases on it, lines up the template cards, and shows whole words with larger text and on small iPhones. Buying there is a test and costs nothing. The next build number is 9.
 
 Before sending it:
 
