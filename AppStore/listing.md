@@ -1,6 +1,6 @@
-# App Store text (draft)
+# App Store text
 
-Not submitted. Check every line against the build that ships.
+Version 1.0 has been on sale with these texts since December 30, 2026. The texts for 1.1 are in `NEXT-VERSION.md`.
 
 | Field | Text | Limit |
 |---|---|---|
@@ -35,14 +35,15 @@ Support URL: https://magsystech.com/trendframe/support
 
 ## Screenshots, in order
 
-The finished pictures are in `AppStore/screenshots`, in both iPhone sizes.
+The finished pictures are in `AppStore/screenshots`, in both iPhone sizes. These are the seven for 1.1; 1.0 went on sale with five.
 
-1. Several photos becoming one video: a photo set playing, with the photos it was made from (not the welcome screens).
-2. The template gallery.
-3. A template with the user's photo framed and a look chosen.
-4. The text editor.
-5. Restore or Colorize, before and after, using a picture you have the rights to.
-6. The tunes, with one chosen. For 1.1 only: 1.0 has no built-in music.
+1. Several photos becoming one video: Photo dump, with the photos it was made from (not the welcome screens).
+2. 3D moments, filling the screen.
+3. The photo sets in the template gallery.
+4. A template with the user's photo framed and a look chosen.
+5. The text editor.
+6. Colorize, before and after, using a picture you have the rights to.
+7. The tunes, with one chosen. They are new in 1.1.
 
 ## Photos access
 

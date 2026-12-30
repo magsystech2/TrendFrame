@@ -48,4 +48,4 @@ The TestFlight version (1.0, build 1) was also tried on a real iPhone that day, 
 ## 5. After launch
 
 - [ ] Test the photo drop and clapperboard icons against the photo stack, with a product page test in App Store Connect. All three are in the app from build 3.
-- [ ] Music inside TrendFrame: fourteen tunes written for it, six of them with a South Indian feel, with eight new templates, as version 1.1. See `NEXT-VERSION.md`.
+- [ ] Music inside TrendFrame: fourteen tunes written for it, six of them with a South Indian feel, with eight new templates, as version 1.1. See `NEXT-VERSION.md`. Its store page is filled in, but it has not been sent for review.
