@@ -18,11 +18,11 @@ For the App Store page, once 1.0 is out and this version is ready.
 
 **Review notes:** add "The fourteen tunes were written for this app and belong to the developer." And: "New in 1.1 is a camera, opened with the camera button at the top of Create. It asks for the camera, and for the microphone when you switch to Video. What it takes stays on the iPhone and is also added to Photos, which can be turned off in the camera's settings."
 
-**TestFlight:** build 6 of 1.1 is there since December 29, 2026, for testing only. The next build number is 7.
+**TestFlight:** build 6 of 1.1 is there since December 29, 2026, for testing only. Build 7 adds the first-month offer. The next build number is 8.
 
 Before sending it:
 
-- [ ] In App Store Connect, add an introductory offer to the monthly plan: pay as you go, 1 month, $0.69 (85% off $4.99), in every country where it is sold. Until then the app never shows the first-month offer. An account that used the 3 free days of weekly can't get it, and the other way round
+- [x] In App Store Connect, add an introductory offer to the monthly plan: pay as you go, 1 month, $0.69 (85% off $4.99). Done on December 30, 2026, in all 175 countries and regions, without an end date. In 67 of them Apple's suggested price saved less than 85% (€0.99 of €5.99), so they got a lower one (€0.89). It also counts for people who buy monthly in 1.0, which doesn't mention it. An account that used the 3 free days of weekly can't get it, and the other way round
 - [ ] On an iPhone with a sandbox account, save a video and close it: the offer comes up. Buy it: Apple's sheet should say $0.69 for the first month, then $4.99
 - [ ] Merge this version into `main`, so the app finds `catalog/v2/templates.json` there. Without it the app works, but templates can't change without an update
 - [x] On an iPhone, take a photo and film a clip of a few seconds with both cameras, make videos from them and listen to the clip's sound. Tried on an iPhone on December 29: it works
