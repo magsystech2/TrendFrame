@@ -1,6 +1,6 @@
 # TrendFrame 1.1: new templates, music and a camera
 
-Version 1.1 has been filled in at App Store Connect since December 30, 2026, as a draft: the texts and pictures below, the review notes and build 8. It has not been sent for review. Like 1.0, it goes on sale by itself once Apple approves it.
+Version 1.1 with build 8 went to Apple for review on December 30, 2026, at 6:20 PM Eastern, with the texts, pictures and review notes below. Like 1.0, it goes on sale by itself once Apple approves it.
 
 The name and the subtitle stay as in 1.0.
 
@@ -58,21 +58,22 @@ The name and the subtitle stay as in 1.0.
 > - 3D moments, a new photo set. Free, like all sets.
 > - A camera, opened at the top of Create. It asks for the camera, for the microphone when set to Video, and for adding to Photos after Done. What it takes is also added to Photos, unless Save to Photos is off in its settings. TrendFrame uploads nothing.
 > - 14 tunes, made for our own apps without samples or songs by others. Photo sets change on their beat.
-> - Monthly: first month $0.69, then $4.99 (US), for accounts that have not used an introductory offer. It is on the Pro page (Go Pro, Monthly). Without Pro it may also come up after a video is saved with Save to Photos and its page is closed, with price, renewal date, terms and Not now. At most 3 times, 30 days apart.
+> - Monthly: first month $0.69, then $4.99 (US), for accounts that have not used an introductory offer. It is on the Pro page (Go Pro, Monthly). Without Pro it may also come up after a video is saved or shared and its page is closed, with price, renewal date, terms and Not now. At most 3 times, 30 days apart.
+> - Faces: found on the device, to help make videos: which photos and styles to use, framing, and keeping effects off faces. Nobody is recognized, and nothing about faces is shared or sent. The camera captures no depth or face map; 3D Photo can use the depth already in a Portrait photo. The privacy policy has a part about faces.
 > Smaller changes are in What's New.
 
-**Website, on the day 1.1 goes on sale:** publish the draft `trendframe-1.1`. It changes "21 motion templates" to "16 motion templates" "15 photo sets" to "16 photo sets", and "Your own music" to "14 tunes, or your own". Version 1.0 has 21, so not before. It also adds the microphone and the camera's photos to the privacy policy. That part goes live earlier: see below.
+**Website, on the day 1.1 goes on sale:** publish the draft `trendframe-1.1`. It changes "21 motion templates" to "16 motion templates" "15 photo sets" to "16 photo sets", and "Your own music" to "14 tunes, or your own". Version 1.0 has 21, so not before. Leave its privacy policy out: the live one is newer.
 
-**Privacy policy, before 1.1 is sent for review:** the live one says the camera is used "only while you take a photo", and doesn't mention the microphone or that camera shots go to Photos. App Review reads it, so the draft's new text has to be live by then.
+**Privacy policy:** the new text has been live since December 30, 2026, before 1.1 went to review. It covers the camera, the microphone, finding faces, saving to Photos, and backups. If one of these changes in the app, change the policy first.
 
 **TestFlight:** builds 6 (December 29, 2026), 7 and 8 (December 30) of 1.1 are there, for testing only. Build 7 adds the first-month offer. Build 8 puts Restore Purchases on it, lines up the template cards, and shows whole words with larger text and on small iPhones. Buying there is a test and costs nothing. The next build number is 9.
 
-Before sending it:
+Checks. The open ones are still worth doing on an iPhone:
 
-- [ ] Publish the new privacy policy (see above)
+- [x] Publish the new privacy policy (see above). Done on December 30, 2026
 - [x] In App Store Connect, add an introductory offer to the monthly plan: pay as you go, 1 month, $0.69 (85% off $4.99). Done on December 30, 2026, in all 175 countries and regions, without an end date. In 67 of them Apple's suggested price saved less than 85% (€0.99 of €5.99), so they got a lower one (€0.89). It also counts for people who buy monthly in 1.0, which doesn't mention it. An account that used the 3 free days of weekly can't get it, and the other way round
 - [ ] On an iPhone, with the app from TestFlight, save a video and close it: the offer comes up. Buy it: Apple's sheet should say $0.69 for the first month, then $4.99. In the simulator the offer came up on December 30 with Apple's own price: $0.69 today, $4.99 a month later
-- [ ] Merge this version into `main`, so the app finds `catalog/v2/templates.json` there. Without it the app works, but templates can't change without an update
+- [ ] Merge this version into `main`. The template list the app reads there, `catalog/v2/templates.json`, is already in place and the same as in this version
 - [x] On an iPhone, take a photo and film a clip of a few seconds with both cameras, make videos from them and listen to the clip's sound. Tried on an iPhone on December 29: it works
 - [ ] On an iPhone 17 or later, take a selfie photo and film a selfie clip: both should be upright. That selfie camera sits differently, and none has been tried yet
 - [ ] There too: turn Camera off in Settings and open it again (TrendFrame should say how to turn it on), and take a call while filming (what was filmed so far should be kept)
