@@ -52,4 +52,7 @@ enum SubscriptionPlan: String, CaseIterable, Identifiable {
         self == .weekly ? 3 : nil
     }
 
+    /// The planned first month of the monthly plan: 85% off. It must match the introductory offer in
+    /// App Store Connect, and like `trialDays` it only shows in debug builds without App Store products.
+    static let plannedFirstMonth = "$0.69"
 }

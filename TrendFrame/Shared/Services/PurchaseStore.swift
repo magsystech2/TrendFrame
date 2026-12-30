@@ -9,6 +9,19 @@ import StoreKit
 /// from the App Store products, so what it shows is what will be charged. Debug builds fall back to a
 /// demo purchase when no products load (no StoreKit file, no sandbox), so the Simulator flows still
 /// work; release builds never do.
+/// The monthly plan's cheaper first month, as the App Store has it for this Apple Account.
+struct FirstMonthOffer: Equatable {
+    let price: String
+    /// Rounded down to a multiple of 5, so it never promises more than it gives.
+    let percentOff: Int
+
+    static func percentOff(_ price: Decimal, from regular: Decimal) -> Int {
+        guard regular > 0, price < regular else { return 0 }
+        let off = NSDecimalNumber(decimal: (1 - price / regular) * 100).doubleValue
+        return Int(off / 5) * 5
+    }
+}
+
 @MainActor
 @Observable
 final class PurchaseStore {
@@ -30,7 +43,7 @@ final class PurchaseStore {
 
     private(set) var loadState: LoadState = .idle
     private(set) var products: [SubscriptionPlan: Product] = [:]
-    /// Plans whose introductory offer (the free trial) this Apple Account can still use.
+    /// Plans whose introductory offer (free trial or cheaper first month) this Apple Account can still use.
     private var trialEligible: Set<SubscriptionPlan> = []
 
     @ObservationIgnored private weak var app: AppModel?
@@ -143,6 +156,25 @@ final class PurchaseStore {
         return unitDays * offer.period.value * offer.periodCount
     }
 
+    /// The monthly plan's introductory offer: one month, paid, for less. Apple allows one
+    /// introductory offer per person across all three plans, so the weekly trial uses it up too.
+    var firstMonthOffer: FirstMonthOffer? {
+        guard let product = products[.monthly] else {
+            guard Self.showsPlannedOffers, products.isEmpty else { return nil }
+            return FirstMonthOffer(price: SubscriptionPlan.plannedFirstMonth, percentOff: 85)
+        }
+        guard trialEligible.contains(.monthly),
+              let intro = product.subscription?.introductoryOffer,
+              intro.paymentMode != .freeTrial,
+              intro.period.unit == .month, intro.period.value == 1, intro.periodCount == 1
+        else { return nil }
+        let percent = FirstMonthOffer.percentOff(intro.price, from: product.price)
+        return percent > 0 ? FirstMonthOffer(price: intro.displayPrice, percentOff: percent) : nil
+    }
+
+    /// The offer, while there is someone to offer it to.
+    var openOffer: FirstMonthOffer? { app?.isPro == false ? firstMonthOffer : nil }
+
     /// Yearly vs paying monthly for 12 months.
     var yearlySavingsPercent: Int {
         guard let yearly = products[.yearly]?.price, let monthly = products[.monthly]?.price, monthly > 0 else {
@@ -158,7 +190,7 @@ final class PurchaseStore {
             guard let days = trialDays(for: plan) else { return nil }
             return days == 1 ? "1 DAY FREE" : "\(days) DAYS FREE"
         case .monthly:
-            return nil
+            return firstMonthOffer.map { "FIRST MONTH \($0.percentOff)% OFF" }
         case .yearly:
             guard products[plan] != nil || Self.showsPlannedOffers else { return "BEST VALUE" }
             return "BEST VALUE · SAVE \(yearlySavingsPercent)%"
@@ -168,12 +200,14 @@ final class PurchaseStore {
     /// The line under the plan's name in the picker.
     func rowSubtitle(for plan: SubscriptionPlan) -> String {
         if let days = trialDays(for: plan) { return "\(days)-day free trial" }
+        if plan == .monthly, let offer = firstMonthOffer { return "\(offer.price) for the first month" }
         return perWeekLabel(for: plan)
     }
 
     /// The main button: starts the trial when there is one, so the offer is never a surprise.
     func ctaTitle(for plan: SubscriptionPlan) -> String {
         if let days = trialDays(for: plan) { return "Start \(days)-day free trial" }
+        if plan == .monthly, let offer = firstMonthOffer { return "Get the first month for \(offer.price)" }
         return "Continue with \(plan.title)"
     }
 
@@ -185,6 +219,7 @@ final class PurchaseStore {
         if let days = trialDays(for: plan) {
             return "\(days) \(days == 1 ? "day" : "days") free, then \(renewal)"
         }
+        if plan == .monthly, let offer = firstMonthOffer { return "\(offer.price) for the first month, then \(renewal)" }
         return renewal
     }
 

@@ -30,20 +30,30 @@ final class ReviewPrompt {
     func savedWell(_ clipID: UUID) {
         ask.savedWell(clipID)
         justSaved = true
+        OfferPrompt.shared.liked()
     }
 
     /// Making, editing or saving a video failed.
     func wentWrong() {
         ask.wentWrong()
         justSaved = false
+        OfferPrompt.shared.wentWrong()
     }
 
     func didAsk() { ask.didAsk() }
 
-    /// The page about a finished video has closed.
+    /// The page about a finished video has closed. The Pro offer and the review request never share a moment.
     func finishedPageClosed() {
-        if justSaved, isDue { moment += 1 }
+        if !OfferPrompt.shared.finishedPageClosed(), justSaved, isDue { moment += 1 }
         justSaved = false
+    }
+
+    /// In the foreground with no sheet, cover, alert or dialog on screen.
+    static var isQuiet: Bool {
+        UIApplication.shared.applicationState == .active
+            && UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+                .allSatisfy { $0.presentedViewController == nil }
     }
 }
 
@@ -64,17 +74,9 @@ private struct ReviewRequest: ViewModifier {
             guard ReviewPrompt.shared.moment > 0 else { return }
             // Let the page finish closing first.
             try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, ReviewPrompt.shared.isDue, !isBusy(), Self.isQuiet else { return }
+            guard !Task.isCancelled, ReviewPrompt.shared.isDue, !isBusy(), ReviewPrompt.isQuiet else { return }
             ReviewPrompt.shared.didAsk()
             requestReview()
         }
-    }
-
-    /// In the foreground with no sheet, cover, alert or dialog on screen.
-    @MainActor private static var isQuiet: Bool {
-        UIApplication.shared.applicationState == .active
-            && UIApplication.shared.connectedScenes
-                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
-                .allSatisfy { $0.presentedViewController == nil }
     }
 }

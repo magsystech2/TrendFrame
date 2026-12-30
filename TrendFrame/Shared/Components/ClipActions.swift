@@ -117,7 +117,7 @@ struct ShareRow: View {
             defer { opening = nil }
             do {
                 let id = try await PhotoSaver.shared.saveOnce(url)
-                if await !target.open(assetID: id) { notice = .failed(target) }
+                if await target.open(assetID: id) { OfferPrompt.shared.liked() } else { notice = .failed(target) }
             } catch PhotoSaver.Problem.denied, PhotoSaver.Problem.restricted {
                 notice = .denied
             } catch {
