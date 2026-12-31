@@ -20,8 +20,12 @@ For the App Store page, once 1.0 is out and this version is ready.
 
 **TestFlight:** build 6 of 1.1 is there since December 29, 2026, for testing only. The next build number is 7.
 
+**First-month offer:** after someone saves or shares a video, and at most every 14 days and 3 times in all, the app offers Monthly at 85% off for the first month. Nothing about it shows until the offer exists in App Store Connect.
+
 Before sending it:
 
+- [ ] In App Store Connect, add an introductory offer to Monthly: Pay up front, 1 month, $0.69 in the US. That is 86% off $4.99, shown as 85%. If Monthly's price changes, change this one too. Apple gives each person one introductory offer across the three plans, so someone who used Weekly's free trial won't see it
+- [ ] In TestFlight, with a sandbox account that never subscribed: save a video, close it, and claim the offer
 - [ ] Merge this version into `main`, so the app finds `catalog/v2/templates.json` there. Without it the app works, but templates can't change without an update
 - [x] On an iPhone, take a photo and film a clip of a few seconds with both cameras, make videos from them and listen to the clip's sound. Tried on an iPhone on December 29: it works
 - [ ] On an iPhone 17 or later, take a selfie photo and film a selfie clip: both should be upright. That selfie camera sits differently, and none has been tried yet
