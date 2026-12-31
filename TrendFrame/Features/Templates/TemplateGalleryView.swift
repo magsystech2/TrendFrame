@@ -95,7 +95,8 @@ struct TemplateGalleryView: View {
     /// The shelf's cards widen with the text, so their names stay whole.
     @ScaledMetric(relativeTo: .headline) private var shelfWidth = 132.0
     /// Two columns cut the names short at the largest text sizes. There each template has the whole width, with a smaller picture.
-    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 16), count: textSize.isAccessibilitySize ? 1 : 2) }
+    /// Some cards have a line more of words. The pictures of a row start on one line anyway.
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: textSize.isAccessibilitySize ? 1 : 2) }
     private var pictureWidth: CGFloat? { textSize.isAccessibilitySize ? 220 : nil }
 
     /// The catalog can be replaced by a newer download while the app is open. Reading its
@@ -194,8 +195,8 @@ struct TemplateGalleryView: View {
                 own = SurpriseMaker(shots: shots)
                 (shots, opened) = ([], .own)
             }) { CameraView(most: 10, seconds: 3) { shots = $0 }.environment(app) }
-            .fullScreenCover(item: $opened, onDismiss: { weekly.close(); own?.close(); own = nil; if wasSurprise { wasSurprise = false; surprise.close() }; OfferPrompt.shared.outerPageClosed(); Task { await weekly.peek() } }) { which in
-                SurpriseView(maker: which == .week ? weekly : which == .own ? own ?? surprise : surprise, around: scheme).environment(app).environment(finishCoordinator)
+            .fullScreenCover(item: $opened, onDismiss: { ReviewPrompt.shared.finishedPageClosed(); weekly.close(); own?.close(); own = nil; if wasSurprise { wasSurprise = false; surprise.close() }; Task { await weekly.peek() } }) { which in
+                SurpriseView(maker: which == .week ? weekly : which == .own ? own ?? surprise : surprise, around: scheme).environment(app).environment(finishCoordinator).environment(\.isInCover, true)
             }
             .onChange(of: hero?.id, initial: true) { _, id in
                 heroID = id
@@ -322,7 +323,8 @@ struct TemplateGalleryView: View {
             .padding(.horizontal, 12)
             .frame(minHeight: 32)
             .background(Color.lift, in: .rect(cornerRadius: 10))
-                .accessibilityLabel("TrendFrame Pro. Unlimited videos.")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("TrendFrame Pro. Unlimited videos.")
         } else {
             Button {
                 showPaywall = true

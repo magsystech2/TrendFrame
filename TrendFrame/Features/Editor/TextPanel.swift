@@ -20,6 +20,8 @@ struct TextPanel: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
+    /// Room for "Motion", the longest label, at every text size.
+    @ScaledMetric(relativeTo: .footnote) private var labelRoom: CGFloat = 45
 
     private var isAccessibilitySize: Bool { dynamicTypeSize.isAccessibilitySize }
     private var animation: Animation {
@@ -58,7 +60,8 @@ struct TextPanel: View {
                 Text(title)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.muted)
-                    .frame(width: 52, alignment: .leading)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(width: max(52, labelRoom), alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
                 content()
             }

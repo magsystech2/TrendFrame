@@ -20,6 +20,7 @@ struct TemplateDetailView: View {
     @Environment(AppModel.self) private var app
     /// Handed on to the generation flow's Result screen, which edits through it.
     @Environment(FinishCoordinator.self) private var finishCoordinator
+    @Environment(\.isInCover) private var isInCover
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// This template's sample photo, when the user taps Sample (not carried over).
@@ -184,7 +185,7 @@ struct TemplateDetailView: View {
         .fullScreenCover(isPresented: $showCamera) {
             CameraView { $0.first.map(use) }.environment(app)
         }
-        .fullScreenCover(item: $generationJob, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
+        .fullScreenCover(item: $generationJob, onDismiss: { if !isInCover { ReviewPrompt.shared.finishedPageClosed() } }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, finish: job.finish, photoInfo: job.photoInfo, music: job.music)
                 .environment(app)
                 .environment(finishCoordinator)

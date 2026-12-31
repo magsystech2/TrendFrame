@@ -14,29 +14,18 @@ struct PaywallView: View {
 
     /// Weekly with its free trial starts selected: the plan most people choose in this category.
     /// Yearly keeps the BEST VALUE tag at the top of the list.
-    @State private var selected: SubscriptionPlan = .weekly
-    @State private var isPurchasing = false
-    @State private var isRestoring = false
-    @State private var didPurchase = false
-    @State private var restoreMessage: String?
-    @State private var purchaseMessage: String?
+    @State private var selected: SubscriptionPlan
+    @State private var flow = PurchaseFlow()
     private let store = PurchaseStore.shared
     @Namespace private var selection
 
-    private struct Feature: Identifiable {
-        let symbol: String
-        let title: String
-        let detail: String
-        var id: String { title }
-    }
+    /// Closes this page once Pro is on. The offer's page passes its own, so that both go at once.
+    private let onPro: (() -> Void)?
 
-    private let features: [Feature] = [
-        Feature(symbol: "infinity", title: "Unlimited videos", detail: "No more 3-a-day limit"),
-        Feature(symbol: "4k.tv", title: "4K export", detail: "Crisp on every screen"),
-        Feature(symbol: "drop.halffull", title: "No watermark", detail: "Your content, clean"),
-        Feature(symbol: "lock.open.fill", title: "Every template", detail: "Unlock all, plus early access"),
-        Feature(symbol: "checkmark.seal", title: "Cancel anytime", detail: "No commitment"),
-    ]
+    init(selecting plan: SubscriptionPlan = .weekly, onPro: (() -> Void)? = nil) {
+        _selected = State(initialValue: plan)
+        self.onPro = onPro
+    }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -49,30 +38,14 @@ struct PaywallView: View {
                     .scrollIndicatorsFlash(onAppear: true)
             }
 
-            closeButton
+            ProCloseButton(isDisabled: flow.isBuying) { dismiss() }
         }
         // A purchase in flight can't be abandoned by swiping the sheet away.
-        .interactiveDismissDisabled(isPurchasing)
-        .sensoryFeedback(.success, trigger: didPurchase) { _, purchased in purchased && app.hapticsEnabled }
-        .popup { $0.alert("Nothing to Restore", isPresented: Binding(
-            get: { restoreMessage != nil },
-            set: { if !$0 { restoreMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
-        } message: {
-            Text(restoreMessage ?? "")
-        } }
-        .popup { $0.alert("Purchase Problem", isPresented: Binding(
-            get: { purchaseMessage != nil },
-            set: { if !$0 { purchaseMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}.keyboardShortcut(.defaultAction)
-        } message: {
-            Text(purchaseMessage ?? "")
-        } }
+        .interactiveDismissDisabled(flow.isBuying)
+        .reports(flow, haptics: app.hapticsEnabled)
         // Pro can also arrive from an approval or another device while this is open.
         .onChange(of: app.isPro) { _, isPro in
-            if isPro && !isPurchasing && !isRestoring { dismiss() }
+            if isPro && !flow.isBusy { finish() }
         }
         // Reload the plans if the first try failed (no connection at launch, for example).
         .task { if store.loadState != .loaded { await store.loadProducts() } }
@@ -83,7 +56,7 @@ struct PaywallView: View {
     private func page(compact: Bool) -> some View {
         VStack(spacing: compact ? 12 : 15) {
             hero(compact: compact)
-            featureGrid
+            ProFeatureGrid()
             planPicker
             Text("Free plan: \(AppModel.freeDailyLimit) videos per day with watermark.")
                 .font(.footnote)
@@ -97,24 +70,6 @@ struct PaywallView: View {
     }
 
     private var background: some View { Color.paper.ignoresSafeArea() }
-
-    private var closeButton: some View {
-        Button {
-            dismiss()
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Color.muted)
-                .frame(width: 32, height: 32)
-                .background(Color.lift, in: Circle())
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .disabled(isPurchasing)
-        .padding(.trailing, 12)
-        .padding(.top, 8)
-        .accessibilityLabel("Close")
-    }
 
     private func hero(compact: Bool) -> some View {
         VStack(spacing: compact ? 8 : 12) {
@@ -138,31 +93,6 @@ struct PaywallView: View {
         .foregroundStyle(Color.ink)
     }
 
-    private var featureGrid: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: typeSize.isAccessibilitySize ? 1 : 2),
-            alignment: .leading,
-            spacing: 12
-        ) {
-            ForEach(features) { feature in
-                HStack(spacing: 10) {
-                    Image(systemName: feature.symbol)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.brass)
-                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                        .frame(width: 32, height: 32)
-                        .background(Color.lift, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    Text(feature.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(feature.title). \(feature.detail)")
-            }
-        }
-    }
-
     private var planPicker: some View {
         VStack(spacing: 10) {
             ForEach(SubscriptionPlan.allCases.reversed()) { plan in
@@ -172,7 +102,7 @@ struct PaywallView: View {
                     planRow(plan)
                 }
                 .buttonStyle(PressableButtonStyle(scale: 0.98))
-                .disabled(isPurchasing || didPurchase)
+                .disabled(flow.isBuying || flow.didBuy)
                 .accessibilityAddTraits(selected == plan ? .isSelected : [])
             }
         }
@@ -239,13 +169,13 @@ struct PaywallView: View {
     private var purchaseBar: some View {
         VStack(spacing: 8) {
             PrimaryButton(
-                title: didPurchase ? "You're Pro!" : store.ctaTitle(for: selected),
-                systemImage: didPurchase ? "checkmark" : nil,
-                isLoading: isPurchasing
+                title: flow.didBuy ? "You're Pro!" : store.ctaTitle(for: selected),
+                systemImage: flow.didBuy ? "checkmark" : nil,
+                isLoading: flow.isBuying && !flow.didBuy
             ) {
-                Task { await purchase() }
+                Task { if await flow.buy(selected) { finish() } }
             }
-            .disabled(didPurchase || isRestoring || !store.canPurchase)
+            .disabled(flow.didBuy || flow.isRestoring || !store.canPurchase)
 
             if store.isLoadingPlans && !store.canPurchase {
                 ProgressView("Loading plans").font(.caption).frame(minHeight: 44)
@@ -267,38 +197,11 @@ struct PaywallView: View {
                 .foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center)
 
-            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
-            row {
-                footerButton(isRestoring ? "Restoring…" : "Restore Purchases") { Task { await restore() } }
-                    .disabled(isPurchasing || isRestoring || didPurchase)
-                footerLink("Terms", url: AppLinks.terms.absoluteString)
-                footerLink("Privacy", url: AppLinks.privacy.absoluteString)
-            }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(Color.muted)
+            ProLinks(flow: flow) { finish() }
         }
     }
 
-    private func footerButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .padding(.horizontal, 8)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func footerLink(_ title: String, url: String) -> some View {
-        Link(destination: URL(string: url)!) {
-            Text(title)
-                .padding(.horizontal, 8)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-    }
-
-    /// The small print under the button: the price after any trial, how it renews and how to stop it.
+    /// The small print under the button: the price after any offer, how it renews and how to stop it.
     private var billingNote: String {
         var text = "\(store.billingLine(for: selected)) Manage or cancel in your Apple Account settings."
         #if DEBUG
@@ -309,44 +212,8 @@ struct PaywallView: View {
 
     // MARK: StoreKit
 
-    @MainActor
-    private func purchase() async {
-        guard !isPurchasing else { return }
-        isPurchasing = true
-        defer { isPurchasing = false }
-        do {
-            switch try await store.purchase(selected) {
-            case .purchased:
-                didPurchase = true
-                try? await Task.sleep(nanoseconds: 800_000_000)
-                dismiss()
-            case .pending:
-                purchaseMessage = "Your purchase is waiting for approval. TrendFrame Pro turns on as soon as it goes through."
-            case .cancelled:
-                break
-            }
-        } catch {
-            purchaseMessage = PurchaseStore.message(for: error)
-        }
-    }
-
-    @MainActor
-    private func restore() async {
-        guard !isRestoring else { return }
-        isRestoring = true
-        defer { isRestoring = false }
-        do {
-            guard let isPro = try await store.restore() else { return }
-            if isPro {
-                dismiss()
-            } else {
-                restoreMessage = "No previous TrendFrame Pro purchase was found for this Apple Account."
-            }
-        } catch StoreKitError.userCancelled {
-            // They closed Apple's sign-in: nothing went wrong, so say nothing.
-        } catch {
-            purchaseMessage = PurchaseStore.message(for: error)
-        }
+    private func finish() {
+        if let onPro { onPro() } else { dismiss() }
     }
 }
 

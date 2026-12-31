@@ -2,7 +2,8 @@ import StoreKit
 import SwiftUI
 import UIKit
 
-/// Keeps `ReviewAsk` in UserDefaults and says when a quiet moment for the request has come.
+/// Keeps `ReviewAsk` in UserDefaults and says when a quiet moment for the request has come. When it isn't due,
+/// that moment goes to `OfferPrompt`, so nobody ever gets both at once.
 @MainActor
 @Observable
 final class ReviewPrompt {
@@ -12,7 +13,8 @@ final class ReviewPrompt {
     private(set) var moment = 0
 
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var justSaved = false
+    /// The clip that was saved or shared on the page that is open.
+    @ObservationIgnored private var saved: UUID?
     @ObservationIgnored private var ask: ReviewAsk {
         didSet { defaults.set(try? JSONEncoder().encode(ask), forKey: Self.key) }
     }
@@ -26,35 +28,38 @@ final class ReviewPrompt {
 
     var isDue: Bool { ask.isDue() }
 
-    /// A clip is now in Photos.
+    /// A clip is now in Photos, or in the app it was shared to.
     func savedWell(_ clipID: UUID) {
         ask.savedWell(clipID)
-        justSaved = true
-        OfferPrompt.shared.liked()
+        saved = clipID
     }
 
     /// Making, editing or saving a video failed.
     func wentWrong() {
         ask.wentWrong()
-        justSaved = false
-        OfferPrompt.shared.wentWrong()
+        saved = nil
+        OfferPrompt.shared.wait()
     }
 
-    func didAsk() { ask.didAsk() }
+    /// Pro has just been offered. A question about the app right after that would come at a bad time.
+    func wait() { ask.wentWrong() }
 
-    /// The page about a finished video has closed. The Pro offer and the review request never share a moment.
+    func didAsk() {
+        ask.didAsk()
+        OfferPrompt.shared.wait()
+    }
+
+    /// The page about a finished video has closed.
     func finishedPageClosed() {
-        if !OfferPrompt.shared.finishedPageClosed(), justSaved, isDue { moment += 1 }
-        justSaved = false
+        if let saved { if isDue { moment += 1 } else { OfferPrompt.shared.goodMoment(with: saved) } }
+        saved = nil
     }
+}
 
-    /// In the foreground with no sheet, cover, alert or dialog on screen.
-    static var isQuiet: Bool {
-        UIApplication.shared.applicationState == .active
-            && UIApplication.shared.connectedScenes
-                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
-                .allSatisfy { $0.presentedViewController == nil }
-    }
+extension EnvironmentValues {
+    /// Set on pages inside a cover. Nothing can come up while that is open, so whoever opened it says when
+    /// the page of a finished video has closed.
+    @Entry var isInCover = false
 }
 
 extension View {
@@ -74,9 +79,18 @@ private struct ReviewRequest: ViewModifier {
             guard ReviewPrompt.shared.moment > 0 else { return }
             // Let the page finish closing first.
             try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, ReviewPrompt.shared.isDue, !isBusy(), ReviewPrompt.isQuiet else { return }
+            guard !Task.isCancelled, ReviewPrompt.shared.isDue, !isBusy(), UIApplication.shared.isQuiet else { return }
             ReviewPrompt.shared.didAsk()
             requestReview()
         }
+    }
+}
+
+extension UIApplication {
+    /// In the foreground with no sheet, cover, alert or dialog on screen.
+    var isQuiet: Bool {
+        applicationState == .active && connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+            .allSatisfy { $0.presentedViewController == nil }
     }
 }

@@ -22,14 +22,15 @@ struct TemplateCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             TemplateSample(template: template)
                 .aspectRatio(9 / 16, contentMode: .fit)
-                .overlay(alignment: .topLeading) {
-                    if let badge = template.primaryBadge {
-                        TagBadge(kind: badge).padding(10)
+                .overlay(alignment: .top) {
+                    // In one row, so a wide badge makes room for the lock on a small iPhone.
+                    HStack(alignment: .top, spacing: 6) {
+                        if let badge = template.primaryBadge { TagBadge(kind: badge).lineLimit(1).minimumScaleFactor(0.7) }
+                        Spacer(minLength: 0)
+                        // Early access has its own lock in the badge; every other Pro template gets this one.
+                        if isLocked, template.primaryBadge != .earlyAccess { ProLockChip() }
                     }
-                }
-                .overlay(alignment: .topTrailing) {
-                    // Early access has its own lock in the badge; every other Pro template gets this one.
-                    if isLocked, template.primaryBadge != .earlyAccess { ProLockChip().padding(10) }
+                    .padding(10)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 .frame(maxWidth: pictureWidth)
@@ -41,7 +42,7 @@ struct TemplateCardView: View {
                 Text(template.tagline)
                     .font(.caption)
                     .foregroundStyle(Color.muted)
-                    .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                    .lineLimit(isTall ? 1 : nil)
                 Text("\(seconds)s")
                     .font(.caption)
                     .monospacedDigit()

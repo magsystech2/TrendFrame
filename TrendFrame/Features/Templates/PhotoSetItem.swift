@@ -168,13 +168,21 @@ struct PhotoSetCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(set.title).font(.display(.headline)).foregroundStyle(.primary)
                 if isOnShelf, !textSize.isAccessibilitySize {
-                    Text("\(set.detail)\n\(set.count) · \(set.seconds)s").font(.caption).monospacedDigit().foregroundStyle(Color.muted).lineSpacing(2).lineLimit(3, reservesSpace: true)
+                    // The count has a line of its own, where long words can't push it out.
+                    Text(verbatim: " ").font(.caption).lineSpacing(2).lineLimit(3, reservesSpace: true).frame(maxWidth: .infinity)
+                        .overlay(alignment: .topLeading) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(set.detail).lineSpacing(2).lineLimit(2)
+                                Text("\(set.count) · \(set.seconds)s").monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                            .font(.caption).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                        }
                 } else {
                     Text(set.detail).font(.caption).foregroundStyle(Color.muted)
                     Text("\(set.count) · \(set.seconds)s").font(.caption).monospacedDigit().foregroundStyle(Color.muted)
                 }
             }
-            .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+            .lineLimit(isOnShelf && !textSize.isAccessibilitySize ? 2 : nil)
             .padding(.horizontal, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

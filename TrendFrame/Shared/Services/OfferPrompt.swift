@@ -1,20 +1,19 @@
+import SwiftData
 import SwiftUI
 
-/// Keeps `OfferAsk` in UserDefaults and says when the first-month offer may be shown: a video was
-/// saved or sent to another app, its page has closed, and the App Store still has the offer for
-/// this person.
+/// Keeps `OfferAsk` in UserDefaults and says when a good moment for Pro's first-month offer has come:
+/// the page of a video that was just saved or shared has closed.
 @MainActor
 @Observable
 final class OfferPrompt {
     static let shared = OfferPrompt()
 
-    /// Goes up each time the offer is due and a finished page has just closed.
+    /// Goes up each time the offer is due at such a moment.
     private(set) var moment = 0
+    /// The video that was saved or shared.
+    private(set) var clipID: UUID?
 
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var justLiked = false
-    /// The moment came while another page was still open (Surprise me): it waits for that to close.
-    @ObservationIgnored fileprivate var isWaiting = false
     @ObservationIgnored private var ask: OfferAsk {
         didSet { defaults.set(try? JSONEncoder().encode(ask), forKey: Self.key) }
     }
@@ -26,63 +25,74 @@ final class OfferPrompt {
         ask = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(OfferAsk.self, from: $0) } ?? OfferAsk()
     }
 
-    var isDue: Bool { ask.isDue() && PurchaseStore.shared.openOffer != nil }
+    var isDue: Bool { ask.isDue() }
 
-    /// A video was saved to Photos or opened in another app.
-    func liked() { justLiked = true }
-
-    /// Making, editing or saving a video failed: not a moment to sell anything.
-    func wentWrong() { (justLiked, isWaiting) = (false, false) }
-
-    func didShow() { ask.didShow() }
-
-    /// The page about a finished video has closed. Returns whether the offer takes this moment.
-    func finishedPageClosed() -> Bool {
-        defer { justLiked = false }
-        guard justLiked, isDue else { return false }
-        moment += 1
-        return true
-    }
-
-    /// A page that finished videos open from has closed too.
-    func outerPageClosed() {
-        guard isWaiting else { return }
-        isWaiting = false
+    func goodMoment(with clipID: UUID) {
+        guard isDue else { return }
+        self.clipID = clipID
         moment += 1
     }
+
+    /// Not now: something went wrong, or the app has just asked for a review.
+    func wait() { ask.wait() }
+
+    func didShow() {
+        ask.didShow()
+        ReviewPrompt.shared.wait()
+    }
+
+    #if DEBUG
+    /// Settings, Developer: starts over and shows it right away.
+    func showNow() {
+        ask = OfferAsk()
+        moment += 1
+    }
+    #endif
 }
 
 extension View {
-    /// The first-month offer, over the whole app, after a finished page has closed and only while
-    /// nothing else is going on.
-    func showsFirstMonthOffer(isBusy: @escaping @MainActor () -> Bool) -> some View {
-        modifier(FirstMonthOfferHost(isBusy: isBusy))
+    /// Pro's first month for less, as a small page that is as easy to close as to accept. Only while nothing
+    /// else is going on, and only when the App Store has the offer for this Apple Account.
+    func offersFirstMonth(isBusy: @escaping @MainActor () -> Bool) -> some View {
+        modifier(FirstMonthOffer(isBusy: isBusy))
     }
 }
 
-private struct FirstMonthOfferHost: ViewModifier {
+private struct FirstMonthOffer: ViewModifier {
     let isBusy: @MainActor () -> Bool
-    @State private var offer: FirstMonthOffer?
+    @Environment(AppModel.self) private var app
+    @Environment(\.modelContext) private var modelContext
+    @State private var offer: Offer?
+
+    private struct Offer: Identifiable {
+        let id = UUID()
+        let month: FirstMonth
+        let picture: UIImage?
+    }
 
     func body(content: Content) -> some View {
         content
-            // The popup is the only thing VoiceOver and a keyboard can reach while it is up.
-            .accessibilityHidden(offer != nil)
-            .disabled(offer != nil)
-            .overlay {
-                if let offer {
-                    OfferPopup(offer: offer) { self.offer = nil }
-                }
-            }
-            .task(id: OfferPrompt.shared.moment) {
-                guard OfferPrompt.shared.moment > 0, offer == nil else { return }
-                // Let the page finish closing first.
-                try? await Task.sleep(for: .seconds(0.8))
-                guard !Task.isCancelled, OfferPrompt.shared.isDue, !isBusy() else { return }
-                guard ReviewPrompt.isQuiet else { OfferPrompt.shared.isWaiting = true; return }
-                guard let found = PurchaseStore.shared.openOffer else { return }
-                OfferPrompt.shared.didShow()
-                offer = found
-            }
+            .task(id: OfferPrompt.shared.moment) { await show() }
+            .sheet(item: $offer) { OfferView(month: $0.month, picture: $0.picture).environment(app) }
+    }
+
+    private func show() async {
+        let prompt = OfferPrompt.shared, store = PurchaseStore.shared
+        guard prompt.moment > 0, !app.isPro else { return }
+        let closed = ContinuousClock.now
+        if store.loadState == .failed { await store.loadProducts() }
+        let picture = await picture(of: prompt.clipID)
+        // Let the page finish closing first. When the App Store answers too late, the next moment will do:
+        // nothing comes up once someone has moved on.
+        try? await Task.sleep(until: closed + .seconds(1))
+        guard !Task.isCancelled, closed.duration(to: .now) < .seconds(3), !app.isPro, prompt.isDue, !isBusy(), UIApplication.shared.isQuiet, let month = store.firstMonth(of: .monthly) else { return }
+        prompt.didShow()
+        offer = Offer(month: month, picture: picture)
+    }
+
+    private func picture(of id: UUID?) async -> UIImage? {
+        guard let id, let clip = try? modelContext.fetch(FetchDescriptor<Clip>(predicate: #Predicate { $0.id == id })).first else { return nil }
+        let path = clip.thumbnailURL.path
+        return await Task.detached(priority: .utility) { UIImage(contentsOfFile: path) }.value
     }
 }

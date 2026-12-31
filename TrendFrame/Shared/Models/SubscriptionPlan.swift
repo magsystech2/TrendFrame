@@ -52,7 +52,26 @@ enum SubscriptionPlan: String, CaseIterable, Identifiable {
         self == .weekly ? 3 : nil
     }
 
-    /// The planned first month of the monthly plan: 85% off. It must match the introductory offer in
-    /// App Store Connect, and like `trialDays` it only shows in debug builds without App Store products.
-    static let plannedFirstMonth = "$0.69"
+    /// The planned lower price of the first month, only on the monthly plan. It must match the introductory
+    /// offer in App Store Connect too, and stands in for the App Store's own only before the products load.
+    var firstMonth: FirstMonth? {
+        self == .monthly ? FirstMonth(price: "$0.69", amount: Decimal(string: "0.69")!, then: price, full: Decimal(string: "4.99")!) : nil
+    }
+}
+
+/// A plan's first month for less.
+struct FirstMonth: Equatable {
+    let price: String
+    /// What every month after it costs.
+    let then: String
+    /// What it saves, in steps of five and never more than it really does.
+    let percent: Int
+
+    init?(price: String, amount: Decimal, then: String, full: Decimal) {
+        guard full > 0, amount < full else { return nil }
+        percent = Int(NSDecimalNumber(decimal: (1 - amount / full) * 20).doubleValue) * 5
+        guard percent > 0 else { return nil }
+        self.price = price
+        self.then = then
+    }
 }

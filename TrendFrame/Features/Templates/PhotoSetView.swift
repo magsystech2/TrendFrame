@@ -12,6 +12,7 @@ struct PhotoSetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.isInCover) private var isInCover
 
     @State private var texts: [String]
     /// The words under each photo of One day, as last written by the app.
@@ -150,7 +151,7 @@ struct PhotoSetView: View {
         .fullScreenCover(isPresented: $isFilming) {
             CameraView(most: items.isEmpty ? set.most : max(1, limit - items.count), seconds: set.longest(texts, beat: beat)) { load($0, adding: true) }.environment(app)
         }
-        .fullScreenCover(item: $job, onDismiss: { ReviewPrompt.shared.finishedPageClosed() }) { job in
+        .fullScreenCover(item: $job, onDismiss: { if !isInCover { ReviewPrompt.shared.finishedPageClosed() } }) { job in
             GenerationFlowView(template: job.template, photo: job.photo, set: job.set)
                 .environment(app)
                 .environment(finishCoordinator)
@@ -336,8 +337,11 @@ struct PhotoSetView: View {
     }
 
     private var hint: String {
-        var text = items.contains { $0.clip == nil } ? "Tap a photo to restore it, change its look or move it." : "Tap one to move or remove it."
-        if items.count < spots, loading == nil { text = "\(items.count) of \(spots) chosen. They repeat to fill the rest. " + text }
+        let isPhoto = items.isEmpty || items.contains { $0.clip == nil }, isAlone = (loading == nil ? items.count : expected) == 1
+        var text = isPhoto ? "Tap a photo to restore it, change its look or move it." : "Tap one to move or remove it."
+        // One alone has nowhere to move to.
+        if isAlone { text = isPhoto ? "Tap the photo to restore it or change its look." : "Tap the clip to remove it." }
+        if items.count < spots, loading == nil { text = "\(items.count) of \(spots) chosen. \(isAlone ? "It repeats" : "They repeat") to fill the rest. " + text }
         if items.count > spots { text = spots == 1 ? "Only the first one is used. " + text : "Only the first \(spots) fit. " + text }
         if set == .oneDay { text += " They start in the order they were taken." }
         if set == .beforeAfter { text += " The older one goes first." }

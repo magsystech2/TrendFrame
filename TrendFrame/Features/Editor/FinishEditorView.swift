@@ -114,6 +114,17 @@ private struct FinishEditorContent: View {
     // MARK: Top bar
 
     private var topBar: some View {
+        // Bars don't grow much with the text size, as in the system's own, and only as far as nothing is cut off.
+        ViewThatFits(in: .horizontal) {
+            topBarRow.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            topBarRow.dynamicTypeSize(...DynamicTypeSize.xLarge)
+            topBarRow.dynamicTypeSize(...DynamicTypeSize.large)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: topBarHeight)
+    }
+
+    private var topBarRow: some View {
         HStack(spacing: 8) {
             Button {
                 if model.hasChanges { confirmsDiscard = true } else { dismiss() }
@@ -145,10 +156,6 @@ private struct FinishEditorContent: View {
             .accessibilityLabel("Done")
             .accessibilityHint("Saves your edit and closes the editor")
         }
-        .padding(.horizontal, 16)
-        .frame(height: topBarHeight)
-        // Bars don't grow with the text size, as in the system's own.
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     /// Text and Look, as one two-segment control with 44 pt segments.
@@ -252,7 +259,7 @@ private struct FinishEditorContent: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Video preview")
-        .accessibilityValue("\(model.previewDescription). \(isPlaying ? "Playing" : "Paused")")
+        .accessibilityValue(model.loadError ?? "\(model.previewDescription). \(isPlaying ? "Playing" : "Paused")")
         .accessibilityAddTraits(.isImage)
         .accessibilityAction(named: "Play") { setPlaying(true) }
         .accessibilityAction(named: "Pause") { setPlaying(false) }
@@ -419,6 +426,9 @@ struct EditorGuides: View {
                     Text(isPro ? "KEEP CLEAR" : "WATERMARK AREA")
                         .font(.system(size: 9, weight: .heavy))
                         .tracking(0.6)
+                        // The preview is small on an iPhone SE: a little smaller, but whole.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)

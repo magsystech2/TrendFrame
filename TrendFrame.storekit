@@ -60,7 +60,8 @@
           "introductoryOffer" : {
             "displayPrice" : "0.69",
             "internalID" : "5B8E6C2A-0000-4000-8000-000000000002",
-            "paymentMode" : "payUpFront",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "payAsYouGo",
             "subscriptionPeriod" : "P1M"
           },
           "localizations" : [

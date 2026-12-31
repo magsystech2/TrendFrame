@@ -349,7 +349,7 @@ struct CameraView: View {
                     let ran = max(0, now.date.timeIntervalSince(began)), enough = ran >= (seconds ?? 0)
                     Label("0:\(String(format: "%02d", Int(ran)))", systemImage: enough ? "checkmark" : "record.circle").font(.headline.monospacedDigit())
                         .padding(.horizontal, 12).padding(.vertical, 6).background(.red, in: .capsule)
-                        .accessibilityLabel("Filming, \(Int(ran)) seconds\(enough ? ", long enough" : "")")
+                        .accessibilityLabel("Filming, \(Int(ran) == 1 ? "1 second" : "\(Int(ran)) seconds")\(enough ? ", long enough" : "")")
                 }
             } else if most > 1, !shots.isEmpty {
                 Text("\(shots.count) of \(most)").font(.headline.monospacedDigit()).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.68), in: .capsule)
@@ -602,6 +602,12 @@ struct CameraView: View {
             guard !Task.isCancelled else { return }
             if films {
                 (began, phase) = (.now, .filming)
+                if camera.loudness == nil {
+                    // Said over the shutter's new name, or a silent clip would be a surprise.
+                    var words = AttributedString("No sound")
+                    words.accessibilitySpeechAnnouncementPriority = .high
+                    AccessibilityNotification.Announcement(words).post()
+                }
                 camera.record(upTo: Self.longest) { url in Task { @MainActor in await keep(clip: url) } }
             } else {
                 phase = .saving

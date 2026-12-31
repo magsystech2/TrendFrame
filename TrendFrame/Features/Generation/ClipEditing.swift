@@ -142,7 +142,9 @@ struct ClipEditRow: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
+                // Both get half the row, and the longer one may need a little more than that.
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 52)
         }
         .buttonStyle(EditCapsuleStyle())
@@ -179,7 +181,7 @@ struct ClipShareControls: View {
         VStack(spacing: 14) {
             let title = "\(clip.name) · TrendFrame"
             if progress != nil {
-                ShareRow(url: clip.videoURL, title: title, thumbnailURL: clip.thumbnailURL)
+                ShareRow(url: clip.videoURL, title: title, clipID: clip.id, thumbnailURL: clip.thumbnailURL)
                     .opacity(0.4)
                     .disabled(true)
                     // One inert element instead of four dimmed buttons.
@@ -187,7 +189,7 @@ struct ClipShareControls: View {
                     .accessibilityLabel("Share")
                     .accessibilityHint("Available when your video is ready")
             } else {
-                ShareRow(url: clip.videoURL, title: title, thumbnailURL: clip.thumbnailURL)
+                ShareRow(url: clip.videoURL, title: title, clipID: clip.id, thumbnailURL: clip.thumbnailURL)
             }
 
             if let progress {

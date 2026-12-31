@@ -136,6 +136,9 @@ struct GenerationProgressView: View {
                         .font(.subheadline.weight(current ? .semibold : .regular))
                         .foregroundStyle(done || current ? Color.ink : Color.muted)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(item.title(for: set))
+                .accessibilityValue(done ? "Done" : current ? "In progress" : "Waiting")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

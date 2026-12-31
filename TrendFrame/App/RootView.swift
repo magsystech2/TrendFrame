@@ -85,7 +85,7 @@ struct RootView: View {
                 .tag(AppTab.settings)
         }
         .asksForReview(isBusy: { finishCoordinator.isRendering })
-        .showsFirstMonthOffer(isBusy: { finishCoordinator.isRendering })
+        .offersFirstMonth(isBusy: { finishCoordinator.isRendering })
     }
 
     /// Once per launch, delete video files that no clip refers to, e.g. from a render

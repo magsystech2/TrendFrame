@@ -81,6 +81,7 @@ struct SettingsView: View {
                 Section {
                     Toggle("Simulate Pro", isOn: $app.simulatesPro)
                     Button("Reset today's free videos") { app.resetDailyUsage() }
+                    Button("Show the first-month offer") { OfferPrompt.shared.showNow() }.disabled(app.isPro)
                 } header: {
                     Text("Developer")
                 } footer: {
